@@ -1,17 +1,17 @@
-use std::iter;
+use std::{collections::HashMap, iter};
 
 use itertools::Itertools;
+use rtlola_frontend::mir;
 
-use super::{Expr, ExprKind, Guard, IfStmt, Stmt, StreamIr, StreamReference, Type};
+use super::{
+    memory::{Memory, Parameter, StreamBuffer, StreamMemory},
+    Expr, ExprKind, Guard, IfStmt, Stmt, StreamIr, StreamReference, Type,
+};
 
 impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
     type Error = LoweringError;
 
     fn try_from(value: rtlola_frontend::RtLolaMir) -> Result<Self, Self::Error> {
-        let sr2name = value
-            .all_streams()
-            .map(|sr| (sr.into(), value.stream(sr).name().to_string()))
-            .collect();
         let rtlola_frontend::RtLolaMir {
             inputs,
             outputs,
@@ -25,55 +25,41 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
         } = value;
 
         let layer_0 = Stmt::parallel(inputs.into_iter().map(|input| StreamIr::lower_input(input)));
-        let mut outputs = outputs
+        let (sr2memory, stmts): (HashMap<StreamReference, Memory>, Vec<_>) = outputs
             .into_iter()
             .map(|o| {
-                let rtlola_frontend::mir::OutputStream {
-                    name: _,
-                    kind: _,
-                    ty,
-                    spawn,
-                    eval,
-                    close,
-                    accesses: _,
-                    accessed_by: _,
-                    aggregated_by: _,
-                    memory_bound,
-                    layer,
-                    reference,
-                    params,
-                    tags: _,
-                } = o;
-                let sr = reference.into();
-                let spawn = StreamIr::lower_spawn(sr, spawn)?;
-                let (shift, eval) = StreamIr::lower_eval(sr, eval)?;
-                let close = StreamIr::lower_close(sr, close);
-                Ok([
-                    (layer.spawn_layer().into(), spawn),
-                    (layer.shift_layer().into(), shift),
-                    (layer.evaluation_layer().into(), eval),
-                    (MyLayer::Close, close),
-                ])
+                let sr = o.reference.into();
+                let (mem, stmts) = StreamIr::lower_output(o)?;
+                Ok(((sr, mem), stmts))
             })
-            .flatten_ok()
-            .collect::<Result<Vec<_>, _>>()?;
-        outputs.sort_by_key(|(layer, _stmt)| *layer);
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .unzip();
+
+        let stmts = stmts
+            .into_iter()
+            .flatten()
+            .sorted_by_key(|(layer, _stmt)| *layer);
         let layers = Stmt::seq(
-            iter::once(layer_0).chain(
-                outputs
-                    .into_iter()
-                    .chunk_by(|(layer, _stmt)| *layer)
-                    .into_iter()
-                    .map(|(_layer, stmts)| {
-                        Stmt::parallel(stmts.into_iter().map(|(_layer, stmt)| stmt))
-                    }),
-            ),
+            iter::once(layer_0).chain(stmts.chunk_by(|(layer, _stmt)| *layer).into_iter().map(
+                |(_layer, stmts)| Stmt::parallel(stmts.into_iter().map(|(_layer, stmt)| stmt)),
+            )),
         );
 
         Ok(StreamIr {
             stmt: layers,
-            sr2name,
+            sr2memory,
+            wref2window: todo!(),
         })
+    }
+}
+
+impl From<rtlola_frontend::mir::MemorizationBound> for StreamBuffer {
+    fn from(value: rtlola_frontend::mir::MemorizationBound) -> Self {
+        match value {
+            mir::MemorizationBound::Unbounded => StreamBuffer::UnBounded,
+            mir::MemorizationBound::Bounded(b) => StreamBuffer::Bounded(b as usize),
+        }
     }
 }
 
@@ -89,10 +75,74 @@ impl From<rtlola_frontend::mir::Layer> for MyLayer {
     }
 }
 
+impl From<rtlola_frontend::mir::Parameter> for Parameter {
+    fn from(value: rtlola_frontend::mir::Parameter) -> Self {
+        let rtlola_frontend::mir::Parameter { name, ty, idx: _ } = value;
+        Parameter {
+            name,
+            ty: ty.into(),
+        }
+    }
+}
+
 impl StreamIr {
     fn lower_input(input: rtlola_frontend::mir::InputStream) -> Stmt {
         let sr = input.reference.into();
         Stmt::seq([Stmt::Shift(sr), Stmt::Input(sr)]).filter(super::Guard::Stream(sr))
+    }
+
+    fn lower_output(
+        output: rtlola_frontend::mir::OutputStream,
+    ) -> Result<(Memory, [(MyLayer, Stmt); 4]), LoweringError> {
+        let rtlola_frontend::mir::OutputStream {
+            name,
+            kind: _,
+            ty,
+            spawn,
+            eval,
+            close,
+            accesses: _,
+            accessed_by: _,
+            aggregated_by: _,
+            memory_bound,
+            layer,
+            reference,
+            params,
+            tags: _,
+        } = output;
+        let sr = reference.into();
+        let parameter = params.into_iter().map(|p| p.into()).collect();
+        let has_spawn = spawn.condition.is_some(); //???
+        let has_close = close.condition.is_some(); //???
+        let spawn = StreamIr::lower_spawn(sr, spawn)?;
+        let (shift, eval) = StreamIr::lower_eval(sr, eval)?;
+        let shift = shift.iterate(sr, &parameter);
+        let eval = eval.iterate(sr, &parameter);
+        let close = StreamIr::lower_close(sr, close).iterate(sr, &parameter);
+        let mem = Memory {
+            buffer: parameter
+                .is_empty()
+                .then(|| StreamMemory::Dynamic {
+                    buffer: memory_bound.into(),
+                    has_spawn,
+                    has_close,
+                })
+                .unwrap_or_else(|| StreamMemory::Instances {
+                    buffer: memory_bound.into(),
+                    parameter,
+                }),
+            ty: ty.into(),
+            name,
+        };
+        Ok((
+            mem,
+            [
+                (layer.spawn_layer().into(), spawn),
+                (layer.shift_layer().into(), shift),
+                (layer.evaluation_layer().into(), eval),
+                (MyLayer::Close, close),
+            ],
+        ))
     }
 
     fn lower_spawn(
@@ -211,6 +261,17 @@ impl Stmt {
 
     fn parallel(iter: impl IntoIterator<Item = Stmt>) -> Self {
         Stmt::Parallel(iter.into_iter().collect())
+    }
+
+    fn iterate(self, sr: StreamReference, parameter: &Vec<Parameter>) -> Self {
+        if parameter.is_empty() {
+            self.filter(Guard::Alive(sr))
+        } else {
+            Stmt::Iterate {
+                sr: sr,
+                stmt: Box::new(self),
+            }
+        }
     }
 }
 

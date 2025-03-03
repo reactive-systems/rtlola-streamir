@@ -1,11 +1,17 @@
 use std::{collections::HashMap, time::Duration};
+
+use memory::Memory;
+use windows::Window;
 mod lowering;
+mod memory;
 mod print;
+mod windows;
 
 #[derive(Debug, Clone)]
 pub struct StreamIr {
     stmt: Stmt,
-    sr2name: HashMap<StreamReference, String>,
+    sr2memory: HashMap<StreamReference, Memory>,
+    wref2window: HashMap<WindowReference, Window>,
 }
 
 #[derive(Debug, Clone)]
@@ -83,6 +89,9 @@ pub enum StreamReference {
     In(usize),
     Out(usize),
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WindowReference {}
 
 #[derive(Debug, Clone, Copy)]
 pub enum Type {}
