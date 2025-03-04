@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use itertools::Itertools;
 
-use super::{Expr, ExprKind, Guard, IfStmt, Stmt, StreamReference};
+use super::{expressions::ExprKind, Expr, Guard, IfStmt, Stmt, StreamReference, Type};
 
 #[derive(Debug, Clone, Copy)]
 struct StreamIrPrinter<'a, G> {
@@ -116,7 +116,7 @@ impl<'a> std::fmt::Display for StreamIrPrinter<'a, Expr> {
 impl<'a> std::fmt::Display for StreamIrPrinter<'a, ExprKind> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.g {
-            ExprKind::Constant => todo!(),
+            _ => todo!(),
         }
     }
 }
@@ -147,6 +147,22 @@ impl<'a> std::fmt::Display for StreamIrPrinter<'a, Guard> {
                     self.display(rhs.as_ref())
                 )
             }
+            Guard::Constant => write!(f, "true"),
+        }
+    }
+}
+
+impl std::fmt::Display for Type {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Type::Int(i) => write!(f, "Int{i}"),
+            Type::UInt(i) => write!(f, "UInt{i}"),
+            Type::Bool => write!(f, "Bool"),
+            Type::String => write!(f, "String"),
+            Type::Float32 => write!(f, "Float32"),
+            Type::Float64 => write!(f, "Float64"),
+            Type::Option(inner) => write!(f, "{inner}?"),
+            Type::Tuple(items) => write!(f, "({})", items.iter().map(|i| i.to_string()).join(", ")),
         }
     }
 }

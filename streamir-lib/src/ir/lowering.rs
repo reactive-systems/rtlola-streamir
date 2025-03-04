@@ -1,11 +1,15 @@
-use std::{collections::HashMap, iter};
+mod expressions;
 
+use std::{collections::HashMap, convert, iter};
+
+use expressions::convert_stream_expression;
 use itertools::Itertools;
-use rtlola_frontend::mir;
+use rtlola_frontend::mir::{self, FixedTy};
 
 use super::{
+    expressions::{Expr, ExprKind},
     memory::{Memory, Parameter, StreamBuffer, StreamMemory},
-    Expr, ExprKind, Guard, IfStmt, Stmt, StreamIr, StreamReference, Type,
+    Guard, IfStmt, Stmt, StreamIr, StreamReference, Type, WindowReference,
 };
 
 impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
@@ -118,7 +122,7 @@ impl StreamIr {
         let (shift, eval) = StreamIr::lower_eval(sr, eval)?;
         let shift = shift.iterate(sr, &parameter);
         let eval = eval.iterate(sr, &parameter);
-        let close = StreamIr::lower_close(sr, close).iterate(sr, &parameter);
+        let close = StreamIr::lower_close(sr, close)?.iterate(sr, &parameter);
         let mem = Memory {
             buffer: parameter
                 .is_empty()
@@ -156,7 +160,7 @@ impl StreamIr {
         } = spawn;
         let pacing: Guard = pacing.into();
         let guard: Guard = if let Some(condition) = condition {
-            pacing.and(condition.into())
+            pacing.and(condition.try_into()?)
         } else {
             pacing
         };
@@ -195,7 +199,7 @@ impl StreamIr {
                          }| {
                             let pacing: Guard = pacing.into();
                             let guard: Guard = if let Some(condition) = condition {
-                                pacing.and(condition.into())
+                                pacing.and(condition.try_into()?)
                             } else {
                                 pacing
                             };
@@ -213,7 +217,7 @@ impl StreamIr {
                      }| {
                         let pacing: Guard = pacing.into();
                         let guard: Guard = if let Some(condition) = condition {
-                            pacing.and(condition.into())
+                            pacing.and(condition.try_into()?)
                         } else {
                             pacing
                         };
@@ -224,17 +228,20 @@ impl StreamIr {
         Ok((construct(Box::new(shift))?, construct(Box::new(eval))?))
     }
 
-    fn lower_close(sr: StreamReference, close: rtlola_frontend::mir::Close) -> Stmt {
+    fn lower_close(
+        sr: StreamReference,
+        close: rtlola_frontend::mir::Close,
+    ) -> Result<Stmt, LoweringError> {
         let rtlola_frontend::mir::Close {
             condition, pacing, ..
         } = close;
         let pacing: Guard = pacing.into();
         let guard: Guard = if let Some(condition) = condition {
-            pacing.and(condition.into())
+            pacing.and(condition.try_into()?)
         } else {
             pacing
         };
-        Stmt::Close(sr).filter(guard)
+        Ok(Stmt::Close(sr).filter(guard))
     }
 }
 
@@ -284,15 +291,48 @@ impl Guard {
     }
 }
 
-impl From<rtlola_frontend::mir::Expression> for Guard {
-    fn from(value: rtlola_frontend::mir::Expression) -> Self {
-        todo!()
+impl TryFrom<rtlola_frontend::mir::Expression> for Guard {
+    type Error = LoweringError;
+    fn try_from(value: rtlola_frontend::mir::Expression) -> Result<Self, LoweringError> {
+        Ok(Guard::Dynamic(value.try_into()?))
     }
 }
 
 impl From<rtlola_frontend::mir::PacingType> for Guard {
     fn from(value: rtlola_frontend::mir::PacingType) -> Self {
-        todo!()
+        match value {
+            mir::PacingType::GlobalPeriodic(quantity) => todo!(),
+            mir::PacingType::LocalPeriodic(quantity) => todo!(),
+            mir::PacingType::Event(activation_condition) => activation_condition.into(),
+            mir::PacingType::Constant => Guard::Constant,
+        }
+    }
+}
+
+impl From<rtlola_frontend::mir::ActivationCondition> for Guard {
+    fn from(value: rtlola_frontend::mir::ActivationCondition) -> Self {
+        match value {
+            mir::ActivationCondition::Conjunction(activation_conditions) => activation_conditions
+                .into_iter()
+                .map(Guard::from)
+                .reduce(|lhs, rhs| Guard::And {
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                })
+                .unwrap(),
+            mir::ActivationCondition::Disjunction(activation_conditions) => activation_conditions
+                .into_iter()
+                .map(Guard::from)
+                .reduce(|lhs, rhs| Guard::Or {
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                })
+                .unwrap(),
+            mir::ActivationCondition::Stream(stream_reference) => {
+                Guard::Stream(stream_reference.into())
+            }
+            mir::ActivationCondition::True => Guard::Constant,
+        }
     }
 }
 
@@ -305,34 +345,71 @@ impl From<rtlola_frontend::mir::StreamReference> for StreamReference {
     }
 }
 
+impl From<rtlola_frontend::mir::WindowReference> for WindowReference {
+    fn from(value: rtlola_frontend::mir::WindowReference) -> Self {
+        match value {
+            mir::WindowReference::Sliding(i) => WindowReference::Sliding(i),
+            mir::WindowReference::Discrete(i) => WindowReference::Discrete(i),
+            mir::WindowReference::Instance(i) => WindowReference::Instance(i),
+        }
+    }
+}
+
 impl TryFrom<rtlola_frontend::mir::Expression> for Expr {
     type Error = LoweringError;
 
     fn try_from(value: rtlola_frontend::mir::Expression) -> Result<Self, Self::Error> {
-        Ok(Self {
-            ty: value.ty.into(),
-            kind: value.kind.try_into()?,
-        })
+        convert_stream_expression(value, None)
     }
 }
 
 impl From<rtlola_frontend::mir::Type> for Type {
     fn from(value: rtlola_frontend::mir::Type) -> Self {
-        todo!()
-    }
-}
-
-impl TryFrom<rtlola_frontend::mir::ExpressionKind> for ExprKind {
-    type Error = LoweringError;
-
-    fn try_from(value: rtlola_frontend::mir::ExpressionKind) -> Result<Self, Self::Error> {
-        todo!()
+        match value {
+            rtlola_frontend::mir::Type::Bool => Type::Bool,
+            rtlola_frontend::mir::Type::Int(rtlola_frontend::mir::IntTy::Int8) => Type::Int(8),
+            rtlola_frontend::mir::Type::Int(rtlola_frontend::mir::IntTy::Int16) => Type::Int(16),
+            rtlola_frontend::mir::Type::Int(rtlola_frontend::mir::IntTy::Int32) => Type::Int(32),
+            rtlola_frontend::mir::Type::Int(rtlola_frontend::mir::IntTy::Int64) => Type::Int(64),
+            rtlola_frontend::mir::Type::UInt(rtlola_frontend::mir::UIntTy::UInt8) => Type::UInt(8),
+            rtlola_frontend::mir::Type::UInt(rtlola_frontend::mir::UIntTy::UInt16) => {
+                Type::UInt(16)
+            }
+            rtlola_frontend::mir::Type::UInt(rtlola_frontend::mir::UIntTy::UInt32) => {
+                Type::UInt(32)
+            }
+            rtlola_frontend::mir::Type::UInt(rtlola_frontend::mir::UIntTy::UInt64) => {
+                Type::UInt(64)
+            }
+            rtlola_frontend::mir::Type::Float(rtlola_frontend::mir::FloatTy::Float32) => {
+                Type::Float32
+            }
+            rtlola_frontend::mir::Type::Float(rtlola_frontend::mir::FloatTy::Float64) => {
+                Type::Float64
+            }
+            rtlola_frontend::mir::Type::String => Type::String,
+            rtlola_frontend::mir::Type::Option(inner_ty) => {
+                Type::Option(Box::new(Type::from(*inner_ty)))
+            }
+            rtlola_frontend::mir::Type::Tuple(inner_tys) => {
+                Type::Tuple(inner_tys.into_iter().map(|ty| Type::from(ty)).collect())
+            }
+            mir::Type::Fixed(rtlola_frontend::mir::FixedTy::Fixed16_8) => todo!(),
+            mir::Type::Fixed(rtlola_frontend::mir::FixedTy::Fixed32_16) => todo!(),
+            mir::Type::Fixed(rtlola_frontend::mir::FixedTy::Fixed64_32) => todo!(),
+            mir::Type::UFixed(rtlola_frontend::mir::FixedTy::Fixed16_8) => todo!(),
+            mir::Type::UFixed(rtlola_frontend::mir::FixedTy::Fixed32_16) => todo!(),
+            mir::Type::UFixed(rtlola_frontend::mir::FixedTy::Fixed64_32) => todo!(),
+            mir::Type::Bytes => unimplemented!(),
+            mir::Type::Function { .. } => unimplemented!(),
+        }
     }
 }
 
 #[derive(Debug, Clone, Copy)]
 pub enum LoweringError {
-    Default,
+    DefaultRequired,
+    FutureAccess,
 }
 
 impl std::fmt::Display for LoweringError {

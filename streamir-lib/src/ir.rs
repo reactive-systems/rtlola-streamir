@@ -1,7 +1,9 @@
 use std::{collections::HashMap, time::Duration};
 
+use expressions::Expr;
 use memory::Memory;
 use windows::Window;
+mod expressions;
 mod lowering;
 mod memory;
 mod print;
@@ -63,17 +65,6 @@ impl IfStmt {
 }
 
 #[derive(Debug, Clone)]
-pub struct Expr {
-    ty: Type,
-    kind: ExprKind,
-}
-
-#[derive(Debug, Clone)]
-pub enum ExprKind {
-    Constant,
-}
-
-#[derive(Debug, Clone)]
 pub enum Guard {
     Stream(StreamReference),
     Alive(StreamReference),
@@ -82,6 +73,7 @@ pub enum Guard {
     LocalFreq { dur: Duration, sr: StreamReference },
     And { lhs: Box<Guard>, rhs: Box<Guard> },
     Or { lhs: Box<Guard>, rhs: Box<Guard> },
+    Constant,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -91,7 +83,29 @@ pub enum StreamReference {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum WindowReference {}
+pub enum WindowReference {
+    Sliding(usize),
+    Discrete(usize),
+    Instance(usize),
+}
 
-#[derive(Debug, Clone, Copy)]
-pub enum Type {}
+/// Represents the type of a stream
+#[derive(Clone, Debug, Hash, Eq, PartialEq, PartialOrd, Ord)]
+pub enum Type {
+    /// An signed integer with a specific number of bits
+    Int(u16),
+    /// An unsigned integer with a specific number of bits
+    UInt(u16),
+    /// A boolean
+    Bool,
+    /// A string
+    String,
+    /// A 32 bit floating point number
+    Float32,
+    /// A 64 bit floating point number
+    Float64,
+    /// An optional type
+    Option(Box<Type>),
+    /// A tuple type
+    Tuple(Vec<Type>),
+}
