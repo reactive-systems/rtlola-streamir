@@ -12,6 +12,7 @@ use expressions::convert_stream_expression;
 use itertools::Itertools;
 use rtlola_frontend::mir::{self, Expression, PacingType, Stream};
 
+use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
 use super::{
     expressions::Expr,
     memory::{Memory, Parameter, StreamBuffer, StreamMemory},
@@ -69,10 +70,27 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             .chain(sr2memory_outputs)
             .collect();
 
+        let wref2window = sliding_windows
+            .into_iter()
+            .map(|swin| Ok((swin.reference.into(), StreamIr::lower_sliding_window(swin)?)))
+            .chain(discrete_windows.into_iter().map(|dwin| {
+                Ok((
+                    dwin.reference.into(),
+                    StreamIr::lower_discrete_window(dwin)?,
+                ))
+            }))
+            .chain(instance_aggregations.into_iter().map(|iwin| {
+                Ok((
+                    iwin.reference.into(),
+                    StreamIr::lower_instance_aggregation(iwin)?,
+                ))
+            }))
+            .collect::<Result<_, _>>()?;
+
         Ok(StreamIr {
             stmt: layers,
             sr2memory,
-            // wref2window: (),
+            wref2window,
         })
     }
 }
@@ -187,7 +205,7 @@ impl StreamIr {
             pacing,
             condition,
         } = spawn;
-        let guard = Self::lower_guard(pacing, condition)?;
+        let guard = Self::lower_guard(pacing, condition, sr)?;
         Ok(Stmt::Spawn {
             sr,
             with: expression.map(Expr::try_from).transpose()?,
@@ -221,7 +239,7 @@ impl StreamIr {
                              expression,
                              pacing,
                          }| {
-                            let guard = Self::lower_guard(pacing, condition)?;
+                            let guard = Self::lower_guard(pacing, condition, sr)?;
                             Ok(f(expression)?.filter(guard))
                         },
                     )
@@ -234,7 +252,7 @@ impl StreamIr {
                          expression,
                          pacing,
                      }| {
-                        let guard = Self::lower_guard(pacing, condition)?;
+                        let guard = Self::lower_guard(pacing, condition, sr)?;
                         Ok(f(expression)?.filter_else(guard, alt?))
                     },
                 )
@@ -250,7 +268,7 @@ impl StreamIr {
             condition, pacing, ..
         } = close;
         if condition.is_some() {
-            let guard = Self::lower_guard(pacing, condition)?;
+            let guard = Self::lower_guard(pacing, condition, sr)?;
             Ok(Stmt::Close(sr).filter(guard))
         } else {
             Ok(Stmt::Skip)
@@ -260,13 +278,90 @@ impl StreamIr {
     fn lower_guard(
         pacing: PacingType,
         condition: Option<Expression>,
+        source: StreamReference,
     ) -> Result<Guard, LoweringError> {
-        let pacing: Guard = pacing.into();
+        let pacing: Guard = Guard::from_pt(pacing, source);
         if let Some(condition) = condition {
             Ok(pacing.and(condition.try_into()?))
         } else {
             Ok(pacing)
         }
+    }
+
+    fn lower_sliding_window(
+        sliding_window: rtlola_frontend::mir::SlidingWindow,
+    ) -> Result<Window, LoweringError> {
+        let rtlola_frontend::mir::SlidingWindow {
+            target,
+            caller,
+            duration,
+            num_buckets,
+            bucket_size: _,
+            wait,
+            op,
+            reference,
+            ty,
+        } = sliding_window;
+        Ok(Window {
+            wref: reference.into(),
+            op: op.into(),
+            target: target.into(),
+            caller: caller.into(),
+            ty: ty.into(),
+            kind: WindowKind::Sliding {
+                duration,
+                bucket_count: num_buckets.unwrap() as usize,
+                wait,
+            },
+        })
+    }
+
+    fn lower_discrete_window(
+        discrete_window: rtlola_frontend::mir::DiscreteWindow,
+    ) -> Result<Window, LoweringError> {
+        let rtlola_frontend::mir::DiscreteWindow {
+            target,
+            caller,
+            duration,
+            wait,
+            op,
+            reference,
+            ty,
+        } = discrete_window;
+        Ok(Window {
+            wref: reference.into(),
+            op: op.into(),
+            target: target.into(),
+            caller: caller.into(),
+            ty: ty.into(),
+            kind: WindowKind::Discrete {
+                num_values: duration,
+                wait: wait,
+            },
+        })
+    }
+
+    fn lower_instance_aggregation(
+        instance_aggregation: rtlola_frontend::mir::InstanceAggregation,
+    ) -> Result<Window, LoweringError> {
+        let rtlola_frontend::mir::InstanceAggregation {
+            target,
+            caller,
+            selection,
+            aggr,
+            reference,
+            ty,
+        } = instance_aggregation;
+        Ok(Window {
+            wref: reference.into(),
+            op: aggr.into(),
+            target: target.into(),
+            caller: caller.into(),
+            ty: ty.into(),
+            kind: WindowKind::Instances {
+                selection: selection.try_into()?,
+            },
+        })
     }
 }
 
@@ -323,13 +418,13 @@ impl TryFrom<rtlola_frontend::mir::Expression> for Guard {
     }
 }
 
-impl From<rtlola_frontend::mir::PacingType> for Guard {
-    fn from(value: rtlola_frontend::mir::PacingType) -> Self {
-        match value {
+impl Guard {
+    fn from_pt(pt: rtlola_frontend::mir::PacingType, sr: StreamReference) -> Self {
+        match pt {
             mir::PacingType::GlobalPeriodic(freq) => Guard::GlobalFreq(frequency_to_duration(freq)),
             mir::PacingType::LocalPeriodic(freq) => Guard::LocalFreq {
                 dur: frequency_to_duration(freq),
-                sr: todo!(),
+                sr,
             },
             mir::PacingType::Event(activation_condition) => activation_condition.into(),
             mir::PacingType::Constant => Guard::Constant,
@@ -446,10 +541,73 @@ impl From<rtlola_frontend::mir::Type> for Type {
     }
 }
 
-#[derive(Debug, Clone, Copy, Error)]
+impl From<rtlola_frontend::mir::WindowOperation> for WindowOperation {
+    fn from(value: rtlola_frontend::mir::WindowOperation) -> Self {
+        match value {
+            rtlola_frontend::mir::WindowOperation::Count => WindowOperation::Count,
+            rtlola_frontend::mir::WindowOperation::Min => WindowOperation::Min,
+            rtlola_frontend::mir::WindowOperation::Max => WindowOperation::Max,
+            rtlola_frontend::mir::WindowOperation::Sum => WindowOperation::Sum,
+            rtlola_frontend::mir::WindowOperation::Product => WindowOperation::Product,
+            rtlola_frontend::mir::WindowOperation::Average => WindowOperation::Average,
+            rtlola_frontend::mir::WindowOperation::Integral => WindowOperation::Integral,
+            rtlola_frontend::mir::WindowOperation::Conjunction => WindowOperation::Conjunction,
+            rtlola_frontend::mir::WindowOperation::Disjunction => WindowOperation::Disjunction,
+            rtlola_frontend::mir::WindowOperation::Last => WindowOperation::Last,
+            rtlola_frontend::mir::WindowOperation::Variance => WindowOperation::Variance,
+            rtlola_frontend::mir::WindowOperation::Covariance => WindowOperation::Covariance,
+            rtlola_frontend::mir::WindowOperation::StandardDeviation => {
+                WindowOperation::StandardDeviation
+            }
+            rtlola_frontend::mir::WindowOperation::NthPercentile(n) => {
+                WindowOperation::NthPercentile(n)
+            }
+        }
+    }
+}
+
+impl From<rtlola_frontend::mir::InstanceOperation> for WindowOperation {
+    fn from(value: rtlola_frontend::mir::InstanceOperation) -> Self {
+        match value {
+            mir::InstanceOperation::Count => WindowOperation::Count,
+            mir::InstanceOperation::Min => WindowOperation::Min,
+            mir::InstanceOperation::Max => WindowOperation::Max,
+            mir::InstanceOperation::Sum => WindowOperation::Sum,
+            mir::InstanceOperation::Product => WindowOperation::Product,
+            mir::InstanceOperation::Average => WindowOperation::Average,
+            mir::InstanceOperation::Conjunction => WindowOperation::Conjunction,
+            mir::InstanceOperation::Disjunction => WindowOperation::Disjunction,
+            mir::InstanceOperation::Variance => WindowOperation::Variance,
+            mir::InstanceOperation::Covariance => WindowOperation::Covariance,
+            mir::InstanceOperation::StandardDeviation => WindowOperation::StandardDeviation,
+            mir::InstanceOperation::NthPercentile(n) => WindowOperation::NthPercentile(n),
+        }
+    }
+}
+
+impl TryFrom<rtlola_frontend::mir::InstanceSelection> for InstanceSelection {
+    type Error = LoweringError;
+
+    fn try_from(value: rtlola_frontend::mir::InstanceSelection) -> Result<Self, Self::Error> {
+        match value {
+            rtlola_frontend::mir::InstanceSelection::Fresh => Ok(InstanceSelection::Fresh),
+            rtlola_frontend::mir::InstanceSelection::All => Ok(InstanceSelection::All),
+            rtlola_frontend::mir::InstanceSelection::FilteredFresh { parameters, cond } => {
+                Ok(InstanceSelection::FilteredFresh)
+            }
+            rtlola_frontend::mir::InstanceSelection::FilteredAll { parameters, cond } => {
+                Ok(InstanceSelection::FilteredAll)
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Error)]
 pub enum LoweringError {
     #[error("specification contains optional expression that is not immediately followed by a default value")]
     DefaultRequired,
     #[error("specification contains a future access")]
     FutureAccess,
+    #[error("specification contains the unsupported function {0}")]
+    UnsupportedFunction(String),
 }

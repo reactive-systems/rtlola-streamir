@@ -108,7 +108,7 @@ pub(super) fn convert_stream_expression(
                 "abs" => Function::Abs,
                 "min" => Function::Min,
                 "max" => Function::Max,
-                name => todo!("function {} for type {:?}", name, lir_ty),
+                name => return Err(LoweringError::UnsupportedFunction(name.into())),
             };
             let args = inner_exps
                 .into_iter()

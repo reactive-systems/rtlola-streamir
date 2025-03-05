@@ -13,7 +13,7 @@ mod windows;
 pub struct StreamIr {
     stmt: Stmt,
     sr2memory: HashMap<StreamReference, Memory>,
-    // wref2window: HashMap<WindowReference, Window>,
+    wref2window: HashMap<WindowReference, Window>,
 }
 
 impl StreamIr {
