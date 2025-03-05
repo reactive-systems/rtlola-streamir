@@ -13,7 +13,17 @@ mod windows;
 pub struct StreamIr {
     stmt: Stmt,
     sr2memory: HashMap<StreamReference, Memory>,
-    wref2window: HashMap<WindowReference, Window>,
+    // wref2window: HashMap<WindowReference, Window>,
+}
+
+impl StreamIr {
+    fn stream_memory(&self, sr: StreamReference) -> &Memory {
+        &self.sr2memory[&sr]
+    }
+
+    fn name(&self, sr: StreamReference) -> &str {
+        &self.stream_memory(sr).name
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -39,6 +49,7 @@ pub enum Stmt {
     },
     Assign {
         parameter_expr: Expr,
+        sr: StreamReference,
         stmt: Box<Stmt>,
     },
 }

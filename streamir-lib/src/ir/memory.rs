@@ -34,3 +34,15 @@ pub struct Parameter {
     pub name: String,
     pub ty: Type,
 }
+
+impl Memory {
+    pub(crate) fn parameters(&self) -> Option<&[Parameter]> {
+        match &self.buffer {
+            StreamMemory::Instances {
+                buffer: _,
+                parameter,
+            } => Some(&parameter),
+            _ => None,
+        }
+    }
+}

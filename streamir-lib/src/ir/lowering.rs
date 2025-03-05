@@ -1,13 +1,19 @@
 mod expressions;
 
-use std::{collections::HashMap, convert, iter};
+use std::{collections::HashMap, iter, time::Duration};
+use thiserror::Error;
+use uom::num_traits::Inv;
+use uom::si::{
+    rational64::{Frequency as UOM_Frequency, Time},
+    time::nanosecond,
+};
 
 use expressions::convert_stream_expression;
 use itertools::Itertools;
-use rtlola_frontend::mir::{self, FixedTy};
+use rtlola_frontend::mir::{self, Expression, PacingType, Stream};
 
 use super::{
-    expressions::{Expr, ExprKind},
+    expressions::Expr,
     memory::{Memory, Parameter, StreamBuffer, StreamMemory},
     Guard, IfStmt, Stmt, StreamIr, StreamReference, Type, WindowReference,
 };
@@ -28,8 +34,16 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             global_tags: _,
         } = value;
 
-        let layer_0 = Stmt::parallel(inputs.into_iter().map(|input| StreamIr::lower_input(input)));
-        let (sr2memory, stmts): (HashMap<StreamReference, Memory>, Vec<_>) = outputs
+        let (sr2memory_inputs, input_stmts): (HashMap<_, _>, Vec<_>) = inputs
+            .into_iter()
+            .map(|i| {
+                let sr = i.reference.into();
+                let (mem, stmts) = StreamIr::lower_input(i);
+                ((sr, mem), stmts)
+            })
+            .unzip();
+        let layer_0 = Stmt::parallel(input_stmts);
+        let (sr2memory_outputs, stmts): (HashMap<StreamReference, Memory>, Vec<_>) = outputs
             .into_iter()
             .map(|o| {
                 let sr = o.reference.into();
@@ -50,10 +64,15 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             )),
         );
 
+        let sr2memory = sr2memory_inputs
+            .into_iter()
+            .chain(sr2memory_outputs)
+            .collect();
+
         Ok(StreamIr {
             stmt: layers,
             sr2memory,
-            wref2window: todo!(),
+            // wref2window: (),
         })
     }
 }
@@ -90,9 +109,19 @@ impl From<rtlola_frontend::mir::Parameter> for Parameter {
 }
 
 impl StreamIr {
-    fn lower_input(input: rtlola_frontend::mir::InputStream) -> Stmt {
+    fn lower_input(input: rtlola_frontend::mir::InputStream) -> (Memory, Stmt) {
         let sr = input.reference.into();
-        Stmt::seq([Stmt::Shift(sr), Stmt::Input(sr)]).filter(super::Guard::Stream(sr))
+        let memory = Memory {
+            buffer: StreamMemory::Dynamic {
+                buffer: input.memory_bound.into(),
+                has_spawn: false,
+                has_close: false,
+            },
+            ty: input.ty.into(),
+            name: input.name,
+        };
+        let stmt = Stmt::seq([Stmt::Shift(sr), Stmt::Input(sr)]).filter(super::Guard::Stream(sr));
+        (memory, stmt)
     }
 
     fn lower_output(
@@ -158,12 +187,7 @@ impl StreamIr {
             pacing,
             condition,
         } = spawn;
-        let pacing: Guard = pacing.into();
-        let guard: Guard = if let Some(condition) = condition {
-            pacing.and(condition.try_into()?)
-        } else {
-            pacing
-        };
+        let guard = Self::lower_guard(pacing, condition)?;
         Ok(Stmt::Spawn {
             sr,
             with: expression.map(Expr::try_from).transpose()?,
@@ -197,12 +221,7 @@ impl StreamIr {
                              expression,
                              pacing,
                          }| {
-                            let pacing: Guard = pacing.into();
-                            let guard: Guard = if let Some(condition) = condition {
-                                pacing.and(condition.try_into()?)
-                            } else {
-                                pacing
-                            };
+                            let guard = Self::lower_guard(pacing, condition)?;
                             Ok(f(expression)?.filter(guard))
                         },
                     )
@@ -215,12 +234,7 @@ impl StreamIr {
                          expression,
                          pacing,
                      }| {
-                        let pacing: Guard = pacing.into();
-                        let guard: Guard = if let Some(condition) = condition {
-                            pacing.and(condition.try_into()?)
-                        } else {
-                            pacing
-                        };
+                        let guard = Self::lower_guard(pacing, condition)?;
                         Ok(f(expression)?.filter_else(guard, alt?))
                     },
                 )
@@ -235,13 +249,24 @@ impl StreamIr {
         let rtlola_frontend::mir::Close {
             condition, pacing, ..
         } = close;
-        let pacing: Guard = pacing.into();
-        let guard: Guard = if let Some(condition) = condition {
-            pacing.and(condition.try_into()?)
+        if condition.is_some() {
+            let guard = Self::lower_guard(pacing, condition)?;
+            Ok(Stmt::Close(sr).filter(guard))
         } else {
-            pacing
-        };
-        Ok(Stmt::Close(sr).filter(guard))
+            Ok(Stmt::Skip)
+        }
+    }
+
+    fn lower_guard(
+        pacing: PacingType,
+        condition: Option<Expression>,
+    ) -> Result<Guard, LoweringError> {
+        let pacing: Guard = pacing.into();
+        if let Some(condition) = condition {
+            Ok(pacing.and(condition.try_into()?))
+        } else {
+            Ok(pacing)
+        }
     }
 }
 
@@ -301,12 +326,27 @@ impl TryFrom<rtlola_frontend::mir::Expression> for Guard {
 impl From<rtlola_frontend::mir::PacingType> for Guard {
     fn from(value: rtlola_frontend::mir::PacingType) -> Self {
         match value {
-            mir::PacingType::GlobalPeriodic(quantity) => todo!(),
-            mir::PacingType::LocalPeriodic(quantity) => todo!(),
+            mir::PacingType::GlobalPeriodic(freq) => Guard::GlobalFreq(frequency_to_duration(freq)),
+            mir::PacingType::LocalPeriodic(freq) => Guard::LocalFreq {
+                dur: frequency_to_duration(freq),
+                sr: todo!(),
+            },
             mir::PacingType::Event(activation_condition) => activation_condition.into(),
             mir::PacingType::Constant => Guard::Constant,
         }
     }
+}
+
+fn frequency_to_duration(frequency: UOM_Frequency) -> Duration {
+    let period =
+        Time::new::<uom::si::time::second>(frequency.get::<uom::si::frequency::hertz>().inv());
+    Duration::from_nanos(
+        period
+            .get::<nanosecond>()
+            .to_integer()
+            .try_into()
+            .expect("Period [ns] too large for u64!"),
+    )
 }
 
 impl From<rtlola_frontend::mir::ActivationCondition> for Guard {
@@ -406,16 +446,10 @@ impl From<rtlola_frontend::mir::Type> for Type {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Error)]
 pub enum LoweringError {
+    #[error("specification contains optional expression that is not immediately followed by a default value")]
     DefaultRequired,
+    #[error("specification contains a future access")]
     FutureAccess,
 }
-
-impl std::fmt::Display for LoweringError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        todo!()
-    }
-}
-
-impl std::error::Error for LoweringError {}
