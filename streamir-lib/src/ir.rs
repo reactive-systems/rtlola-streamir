@@ -3,7 +3,7 @@ use std::{collections::HashMap, time::Duration};
 use expressions::Expr;
 use memory::Memory;
 use windows::Window;
-mod expressions;
+pub(crate) mod expressions;
 mod lowering;
 mod memory;
 mod print;
