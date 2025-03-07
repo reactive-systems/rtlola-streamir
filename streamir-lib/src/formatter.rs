@@ -5,6 +5,7 @@ use itertools::Itertools;
 use crate::ir::{expressions::Expr, Guard, Stmt, StreamReference};
 
 mod code;
+mod guards;
 
 trait CodeFormatter: Sized {
     type RequirementKey: Hash + Ord + Eq;
