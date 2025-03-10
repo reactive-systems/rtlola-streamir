@@ -3,7 +3,7 @@ use std::{collections::HashMap, time::Duration};
 use expressions::Expr;
 use memory::Memory;
 use windows::Window;
-pub(crate) mod expressions;
+pub mod expressions;
 mod lowering;
 mod memory;
 mod print;
@@ -72,6 +72,11 @@ impl IfStmt {
 
     pub(crate) fn alt(&self) -> Option<&Stmt> {
         (!matches!(*self.alt, Stmt::Skip)).then_some(self.alt.as_ref())
+    }
+
+    pub fn destruct(self) -> (Guard, Stmt, Option<Stmt>) {
+        let IfStmt { guard, cons, alt } = self;
+        (guard, *cons, (!matches!(*alt, Stmt::Skip)).then_some(*alt))
     }
 }
 

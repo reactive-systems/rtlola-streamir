@@ -2,30 +2,76 @@ use std::time::Duration;
 
 use crate::ir::{expressions::Expr, Guard, StreamReference};
 
-use super::{AsCode, CodeFormatter};
+pub trait GuardFormatter {
+    type Return;
+    fn stream(&self, sr: StreamReference) -> Self::Return;
+    fn alive(&self, sr: StreamReference) -> Self::Return;
+    fn dynamic(&self, expr: Expr) -> Self::Return;
+    fn global_freq(&self, duration: Duration) -> Self::Return;
+    fn local_freq(&self, duration: Duration, sr: StreamReference) -> Self::Return;
+    fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return;
+    fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return;
+    fn constant(&self) -> Self::Return;
 
-pub trait GuardFormatter: CodeFormatter {
-    fn format_stream(&self, sr: StreamReference) -> String;
-    fn format_alive(&self, sr: StreamReference) -> String;
-    fn format_dynamic(&self, expr: &Expr) -> String;
-    fn format_global_freq(&self, duration: Duration) -> String;
-    fn format_local_freq(&self, duration: Duration, sr: StreamReference) -> String;
-    fn format_and(&self, lhs: &Guard, rhs: &Guard) -> String;
-    fn format_or(&self, lhs: &Guard, rhs: &Guard) -> String;
-    fn format_constant(&self) -> String;
+    fn guard(&self, g: Guard) -> Self::Return {
+        match g {
+            Guard::Stream(sr) => self.stream(sr),
+            Guard::Alive(sr) => self.alive(sr),
+            Guard::Dynamic(expr) => self.dynamic(expr),
+            Guard::GlobalFreq(duration) => self.global_freq(duration),
+            Guard::LocalFreq { dur, sr } => self.local_freq(dur, sr),
+            Guard::And { lhs, rhs } => self.and(*lhs, *rhs),
+            Guard::Or { lhs, rhs } => self.or(*lhs, *rhs),
+            Guard::Constant => self.constant(),
+        }
+    }
 }
 
-impl<F: GuardFormatter> AsCode<F> for Guard {
-    fn as_code(&self, formatter: &F) -> String {
-        match self {
-            Guard::Stream(sr) => formatter.format_stream(*sr),
-            Guard::Alive(sr) => formatter.format_alive(*sr),
-            Guard::Dynamic(expr) => formatter.format_dynamic(expr),
-            Guard::GlobalFreq(duration) => formatter.format_global_freq(*duration),
-            Guard::LocalFreq { dur, sr } => formatter.format_local_freq(*dur, *sr),
-            Guard::And { lhs, rhs } => formatter.format_and(lhs, rhs),
-            Guard::Or { lhs, rhs } => formatter.format_or(lhs, rhs),
-            Guard::Constant => formatter.format_constant(),
-        }
+pub trait DefaultGuardFormatter {
+    fn stream(&self, sr: StreamReference) -> String;
+    fn alive(&self, sr: StreamReference) -> String;
+    fn dynamic(&self, expr: Expr) -> String;
+    fn global_freq(&self, duration: Duration) -> String;
+    fn local_freq(&self, duration: Duration, sr: StreamReference) -> String;
+    fn constant(&self) -> String;
+}
+
+impl<F: DefaultGuardFormatter> GuardFormatter for F {
+    type Return = String;
+
+    fn stream(&self, sr: StreamReference) -> Self::Return {
+        <Self as DefaultGuardFormatter>::stream(&self, sr)
+    }
+
+    fn alive(&self, sr: StreamReference) -> Self::Return {
+        <Self as DefaultGuardFormatter>::alive(&self, sr)
+    }
+
+    fn dynamic(&self, expr: Expr) -> Self::Return {
+        <Self as DefaultGuardFormatter>::dynamic(&self, expr)
+    }
+
+    fn global_freq(&self, duration: Duration) -> Self::Return {
+        <Self as DefaultGuardFormatter>::global_freq(&self, duration)
+    }
+
+    fn local_freq(&self, duration: Duration, sr: StreamReference) -> Self::Return {
+        <Self as DefaultGuardFormatter>::local_freq(&self, duration, sr)
+    }
+
+    fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return {
+        let lhs = self.guard(lhs);
+        let rhs = self.guard(rhs);
+        format!("{lhs} ∧ {rhs}")
+    }
+
+    fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return {
+        let lhs = self.guard(lhs);
+        let rhs = self.guard(rhs);
+        format!("{lhs} ∨ {rhs}")
+    }
+
+    fn constant(&self) -> Self::Return {
+        <Self as DefaultGuardFormatter>::constant(&self)
     }
 }

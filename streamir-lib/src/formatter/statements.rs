@@ -1,0 +1,120 @@
+use itertools::Itertools;
+
+use crate::ir::{expressions::Expr, Guard, Stmt, StreamReference};
+
+trait StmtFormatter {
+    type Return;
+
+    fn skip(&self) -> Self::Return;
+
+    fn seq(&self, inner: Vec<Stmt>) -> Self::Return;
+
+    fn parallel(&self, inner: Vec<Stmt>) -> Self::Return;
+
+    fn shift(&self, sr: StreamReference) -> Self::Return;
+
+    fn input(&self, sr: StreamReference) -> Self::Return;
+
+    fn spawn(&self, sr: StreamReference, with: Option<Expr>) -> Self::Return;
+
+    fn eval(&self, sr: StreamReference, with: Expr) -> Self::Return;
+
+    fn close(&self, sr: StreamReference) -> Self::Return;
+
+    fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> Self::Return;
+
+    fn iterate(&self, sr: StreamReference, inner: Stmt) -> Self::Return;
+
+    fn assign(&self, sr: StreamReference, parameter_expr: Expr, inner: Stmt) -> Self::Return;
+
+    fn stmt(&self, stmt: Stmt) -> Self::Return {
+        match stmt {
+            Stmt::Skip => self.skip(),
+            Stmt::Seq(stmts) => self.seq(stmts),
+            Stmt::Parallel(stmts) => self.parallel(stmts),
+            Stmt::Shift(sr) => self.shift(sr),
+            Stmt::Input(sr) => self.input(sr),
+            Stmt::Spawn { sr, with } => self.spawn(sr, with),
+            Stmt::Eval { sr, with } => self.eval(sr, with),
+            Stmt::Close(sr) => self.close(sr),
+            Stmt::If(if_stmt) => {
+                let (guard, cons, alt) = if_stmt.destruct();
+                self.r#if(guard, cons, alt)
+            }
+            Stmt::Iterate { sr, stmt } => self.iterate(sr, *stmt),
+            Stmt::Assign {
+                parameter_expr,
+                sr,
+                stmt,
+            } => self.assign(sr, parameter_expr, *stmt),
+        }
+    }
+}
+
+trait DefaultStmtFormatter {
+    fn skip(&self) -> String;
+
+    fn shift(&self, sr: StreamReference) -> String;
+
+    fn input(&self, sr: StreamReference) -> String;
+
+    fn spawn(&self, sr: StreamReference, with: Option<Expr>) -> String;
+
+    fn eval(&self, sr: StreamReference, with: Expr) -> String;
+
+    fn close(&self, sr: StreamReference) -> String;
+
+    fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> String;
+
+    fn iterate(&self, sr: StreamReference, inner: Stmt) -> String;
+
+    fn assign(&self, sr: StreamReference, parameter_expr: Expr, inner: Stmt) -> String;
+}
+
+impl<F: DefaultStmtFormatter> StmtFormatter for F {
+    type Return = String;
+
+    fn skip(&self) -> Self::Return {
+        "".into()
+    }
+
+    fn seq(&self, inner: Vec<Stmt>) -> Self::Return {
+        inner.into_iter().map(|stmt| self.stmt(stmt)).join("\n")
+    }
+
+    fn parallel(&self, inner: Vec<Stmt>) -> Self::Return {
+        self.seq(inner)
+    }
+
+    fn shift(&self, sr: StreamReference) -> Self::Return {
+        <Self as DefaultStmtFormatter>::shift(&self, sr)
+    }
+
+    fn input(&self, sr: StreamReference) -> Self::Return {
+        <Self as DefaultStmtFormatter>::input(&self, sr)
+    }
+
+    fn spawn(&self, sr: StreamReference, with: Option<Expr>) -> Self::Return {
+        <Self as DefaultStmtFormatter>::spawn(&self, sr, with)
+    }
+
+    fn eval(&self, sr: StreamReference, with: Expr) -> Self::Return {
+        <Self as DefaultStmtFormatter>::eval(&self, sr, with)
+    }
+
+    fn close(&self, sr: StreamReference) -> Self::Return {
+        <Self as DefaultStmtFormatter>::close(&self, sr)
+    }
+
+    fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> Self::Return {
+        <Self as DefaultStmtFormatter>::r#if(&self, guard, cons, alt)
+    }
+
+    fn iterate(&self, sr: StreamReference, inner: Stmt) -> Self::Return {
+        <Self as DefaultStmtFormatter>::iterate(&self, sr, inner)
+    }
+
+    fn assign(&self, sr: StreamReference, parameter_expr: Expr, inner: Stmt) -> Self::Return {
+        <Self as DefaultStmtFormatter>::assign(&self, sr, parameter_expr, inner)
+    }
+}
