@@ -1,4 +1,4 @@
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, fmt::Write, time::Duration};
 
 use itertools::Itertools;
 
@@ -123,11 +123,69 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
     }
 
     fn seq(&self, inner: Vec<Stmt>) -> String {
-        inner.into_iter().map(|stmt| self.stmt(stmt)).join(";\n")
+        let inner_strings = inner
+            .into_iter()
+            .map(|stmt| self.stmt(stmt))
+            .collect::<Vec<_>>();
+        let longest_line = inner_strings
+            .iter()
+            .map(|s| s.lines().map(|line| line.len()).max().unwrap())
+            .max()
+            .unwrap();
+        let leading_whitespace = inner_strings
+            .iter()
+            .map(|s| s.chars().take_while(|c| c.is_whitespace()).count())
+            .min()
+            .unwrap();
+        let separator =
+            " ".repeat(leading_whitespace) + &"-".repeat(longest_line - leading_whitespace);
+        let separator = format!("\n{separator}\n");
+        inner_strings.join(&separator)
     }
 
     fn parallel(&self, inner: Vec<Stmt>) -> String {
-        inner.into_iter().map(|stmt| self.stmt(stmt)).join("||\n")
+        let inner_strings = inner
+            .into_iter()
+            .map(|stmt| self.stmt(stmt))
+            .collect::<Vec<_>>();
+        let mut inner_lines = inner_strings
+            .iter()
+            .map(|stmt| stmt.lines())
+            .collect::<Vec<_>>();
+        let longest_line_per_stmt = inner_strings
+            .iter()
+            .map(|s| s.lines().map(|line| line.len()).max().unwrap())
+            .collect::<Vec<_>>();
+
+        let mut res = String::new();
+        for i in 0.. {
+            let current_lines = inner_lines
+                .iter_mut()
+                .map(|lines| lines.next())
+                .collect::<Vec<_>>();
+            if current_lines.iter().all(|line| line.is_none()) {
+                break;
+            }
+
+            if i != 0 {
+                writeln!(res).unwrap();
+            }
+
+            for (i, line) in current_lines.into_iter().enumerate() {
+                write!(
+                    &mut res,
+                    "{:width$}",
+                    line.unwrap_or(""),
+                    width = longest_line_per_stmt[i]
+                )
+                .expect("can't fail with strings");
+                if i != inner_lines.len() - 1 {
+                    write!(&mut res, " | ").unwrap();
+                }
+            }
+        }
+
+        res
     }
 }
 
