@@ -2,8 +2,8 @@ use super::{StreamReference, Type, WindowReference};
 
 #[derive(Debug, Clone)]
 pub struct Expr {
-    pub(crate) ty: Type,
-    pub(crate) kind: ExprKind,
+    pub ty: Type,
+    pub kind: ExprKind,
 }
 
 /// Represents the different kinds a expression can have

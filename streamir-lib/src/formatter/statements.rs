@@ -1,6 +1,7 @@
 use itertools::Itertools;
+use rtlola_frontend::mir::InputReference;
 
-use crate::ir::{expressions::Expr, Guard, Stmt, StreamReference};
+use crate::ir::{expressions::Expr, Guard, OutputReference, Stmt, StreamReference};
 
 pub trait StmtFormatter {
     type Return;
@@ -13,19 +14,19 @@ pub trait StmtFormatter {
 
     fn shift(&self, sr: StreamReference) -> Self::Return;
 
-    fn input(&self, sr: StreamReference) -> Self::Return;
+    fn input(&self, sr: InputReference) -> Self::Return;
 
-    fn spawn(&self, sr: StreamReference, with: Option<Expr>) -> Self::Return;
+    fn spawn(&self, sr: OutputReference, with: Option<Expr>) -> Self::Return;
 
-    fn eval(&self, sr: StreamReference, with: Expr) -> Self::Return;
+    fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return;
 
-    fn close(&self, sr: StreamReference) -> Self::Return;
+    fn close(&self, sr: OutputReference) -> Self::Return;
 
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> Self::Return;
 
-    fn iterate(&self, sr: StreamReference, inner: Stmt) -> Self::Return;
+    fn iterate(&self, sr: OutputReference, inner: Stmt) -> Self::Return;
 
-    fn assign(&self, sr: StreamReference, parameter_expr: Expr, inner: Stmt) -> Self::Return;
+    fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> Self::Return;
 
     fn stmt(&self, stmt: Stmt) -> Self::Return {
         match stmt {
@@ -59,19 +60,19 @@ where
 
     fn shift(&self, sr: StreamReference) -> String;
 
-    fn input(&self, sr: StreamReference) -> String;
+    fn input(&self, sr: InputReference) -> String;
 
-    fn spawn(&self, sr: StreamReference, with: Option<Expr>) -> String;
+    fn spawn(&self, sr: OutputReference, with: Option<Expr>) -> String;
 
-    fn eval(&self, sr: StreamReference, with: Expr) -> String;
+    fn eval(&self, sr: OutputReference, with: Expr) -> String;
 
-    fn close(&self, sr: StreamReference) -> String;
+    fn close(&self, sr: OutputReference) -> String;
 
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> String;
 
-    fn iterate(&self, sr: StreamReference, inner: Stmt) -> String;
+    fn iterate(&self, sr: OutputReference, inner: Stmt) -> String;
 
-    fn assign(&self, sr: StreamReference, parameter_expr: Expr, inner: Stmt) -> String;
+    fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> String;
 
     fn seq(&self, inner: Vec<Stmt>) -> String {
         inner.into_iter().map(|stmt| self.stmt(stmt)).join("\n")
@@ -101,19 +102,19 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
         <Self as DefaultStmtFormatter>::shift(&self, sr)
     }
 
-    fn input(&self, sr: StreamReference) -> Self::Return {
+    fn input(&self, sr: OutputReference) -> Self::Return {
         <Self as DefaultStmtFormatter>::input(&self, sr)
     }
 
-    fn spawn(&self, sr: StreamReference, with: Option<Expr>) -> Self::Return {
+    fn spawn(&self, sr: OutputReference, with: Option<Expr>) -> Self::Return {
         <Self as DefaultStmtFormatter>::spawn(&self, sr, with)
     }
 
-    fn eval(&self, sr: StreamReference, with: Expr) -> Self::Return {
+    fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return {
         <Self as DefaultStmtFormatter>::eval(&self, sr, with)
     }
 
-    fn close(&self, sr: StreamReference) -> Self::Return {
+    fn close(&self, sr: OutputReference) -> Self::Return {
         <Self as DefaultStmtFormatter>::close(&self, sr)
     }
 
@@ -121,11 +122,11 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
         <Self as DefaultStmtFormatter>::r#if(&self, guard, cons, alt)
     }
 
-    fn iterate(&self, sr: StreamReference, inner: Stmt) -> Self::Return {
+    fn iterate(&self, sr: OutputReference, inner: Stmt) -> Self::Return {
         <Self as DefaultStmtFormatter>::iterate(&self, sr, inner)
     }
 
-    fn assign(&self, sr: StreamReference, parameter_expr: Expr, inner: Stmt) -> Self::Return {
+    fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> Self::Return {
         <Self as DefaultStmtFormatter>::assign(&self, sr, parameter_expr, inner)
     }
 }

@@ -3,11 +3,12 @@ use std::{collections::HashMap, time::Duration};
 use expressions::Expr;
 use memory::Memory;
 use windows::Window;
+mod display;
 pub mod expressions;
 mod lowering;
-mod memory;
+pub mod memory;
 mod print;
-mod windows;
+pub mod windows;
 
 #[derive(Debug, Clone)]
 pub struct StreamIr {
@@ -32,24 +33,24 @@ pub enum Stmt {
     Seq(Vec<Stmt>),
     Parallel(Vec<Stmt>),
     Shift(StreamReference),
-    Input(StreamReference),
+    Input(InputReference),
     Spawn {
-        sr: StreamReference,
+        sr: OutputReference,
         with: Option<Expr>,
     },
     Eval {
-        sr: StreamReference,
+        sr: OutputReference,
         with: Expr,
     },
-    Close(StreamReference),
+    Close(OutputReference),
     If(IfStmt),
     Iterate {
-        sr: StreamReference,
+        sr: OutputReference,
         stmt: Box<Stmt>,
     },
     Assign {
-        parameter_expr: Expr,
-        sr: StreamReference,
+        parameter_expr: Vec<Expr>,
+        sr: OutputReference,
         stmt: Box<Stmt>,
     },
 }
@@ -92,10 +93,33 @@ pub enum Guard {
     Constant,
 }
 
+/// Allows for referencing an input stream within the specification.
+pub type InputReference = usize;
+/// Allows for referencing an output stream within the specification.
+pub type OutputReference = usize;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StreamReference {
-    In(usize),
-    Out(usize),
+    In(InputReference),
+    Out(OutputReference),
+}
+
+impl StreamReference {
+    /// Returns the [InputReference] from a Streamreference
+    pub fn in_idx(self) -> InputReference {
+        match self {
+            StreamReference::In(i) => i,
+            StreamReference::Out(_) => unreachable!("Called in_idx on an Outputstream"),
+        }
+    }
+
+    /// Returns the [OutputReference] from a Streamreference
+    pub fn out_idx(self) -> OutputReference {
+        match self {
+            StreamReference::In(_) => unreachable!("Called out_idx on an Inputstream"),
+            StreamReference::Out(o) => o,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -124,4 +148,15 @@ pub enum Type {
     Option(Box<Type>),
     /// A tuple type
     Tuple(Vec<Type>),
+}
+
+impl Type {
+    /// Returns the type inside an Option, or the type itself, if not an option
+    pub fn inner_ty(&self) -> &Type {
+        if let Type::Option(inner) = self {
+            inner
+        } else {
+            self
+        }
+    }
 }

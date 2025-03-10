@@ -1,18 +1,18 @@
 use std::time::Duration;
 
-use super::{StreamReference, Type, WindowReference};
+use super::{expressions::Expr, memory::Parameter, StreamReference, Type, WindowReference};
 
 #[derive(Debug, Clone)]
 pub struct Window {
-    pub(crate) wref: WindowReference,
-    pub(crate) op: WindowOperation,
-    pub(crate) target: StreamReference,
-    pub(crate) caller: StreamReference,
-    pub(crate) kind: WindowKind,
-    pub(crate) ty: Type,
+    pub wref: WindowReference,
+    pub op: WindowOperation,
+    pub target: StreamReference,
+    pub caller: StreamReference,
+    pub kind: WindowKind,
+    pub ty: Type,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub enum WindowOperation {
     Sum,
     Average,
@@ -35,6 +35,7 @@ pub enum WindowKind {
     Sliding {
         duration: Duration,
         bucket_count: usize,
+        bucket_duration: Duration,
         wait: bool,
     },
     Discrete {
@@ -50,6 +51,12 @@ pub enum WindowKind {
 pub enum InstanceSelection {
     All,
     Fresh,
-    FilteredAll,
-    FilteredFresh,
+    FilteredAll {
+        parameters: Vec<Parameter>,
+        cond: Expr,
+    },
+    FilteredFresh {
+        parameters: Vec<Parameter>,
+        cond: Expr,
+    },
 }

@@ -1,6 +1,7 @@
 use std::{collections::HashMap, fmt::Write, time::Duration};
 
 use itertools::Itertools;
+use rtlola_frontend::mir::{InputReference, OutputReference};
 
 use crate::formatter::{
     expressions::{
@@ -73,23 +74,30 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
         self.whitespace(&format!("shift {}", self.name(sr)))
     }
 
-    fn input(&self, sr: StreamReference) -> String {
-        self.whitespace(&format!("input {}", self.name(sr)))
+    fn input(&self, sr: InputReference) -> String {
+        self.whitespace(&format!("input {}", self.name(StreamReference::In(sr))))
     }
 
-    fn spawn(&self, sr: StreamReference, with: Option<Expr>) -> String {
+    fn spawn(&self, sr: OutputReference, with: Option<Expr>) -> String {
         let with = with
             .map(|with| format!("with {}", self.expr(with)))
             .unwrap_or_else(|| String::new());
-        self.whitespace(&format!("spawn {} {with}", self.name(sr)))
+        self.whitespace(&format!(
+            "spawn {} {with}",
+            self.name(StreamReference::Out(sr))
+        ))
     }
 
-    fn eval(&self, sr: StreamReference, with: Expr) -> String {
-        self.whitespace(&format!("eval {} with {}", self.name(sr), self.expr(with)))
+    fn eval(&self, sr: OutputReference, with: Expr) -> String {
+        self.whitespace(&format!(
+            "eval {} with {}",
+            self.name(StreamReference::Out(sr)),
+            self.expr(with)
+        ))
     }
 
-    fn close(&self, sr: StreamReference) -> String {
-        self.whitespace(&format!("close {}", self.name(sr)))
+    fn close(&self, sr: OutputReference) -> String {
+        self.whitespace(&format!("close {}", self.name(StreamReference::Out(sr))))
     }
 
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> String {
@@ -105,21 +113,21 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
         }
     }
 
-    fn iterate(&self, sr: StreamReference, inner: Stmt) -> String {
+    fn iterate(&self, sr: OutputReference, inner: Stmt) -> String {
+        let sr = StreamReference::Out(sr);
         let inner_formatter = self.indent();
         let inner = inner_formatter.stmt(inner);
         let parameter = self.parameter(sr);
         format!("({parameter}) <- iterate {}\n{inner}", self.name(sr))
     }
 
-    fn assign(&self, sr: StreamReference, parameter_expr: Expr, inner: Stmt) -> String {
+    fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> String {
+        let sr = StreamReference::Out(sr);
         let inner_formatter = self.indent();
         let inner = &inner_formatter.stmt(inner);
         let parameter = self.parameter(sr);
-        format!(
-            "({parameter}) <- assign {}\n{inner}",
-            self.expr(parameter_expr)
-        )
+        let parameter_expr = parameter_expr.into_iter().map(|p| self.expr(p)).join(",");
+        format!("({parameter}) <- assign {parameter_expr}\n{inner}",)
     }
 
     fn seq(&self, inner: Vec<Stmt>) -> String {

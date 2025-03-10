@@ -1,0 +1,170 @@
+use aggregations::Unsigned;
+use dyn_clone::DynClone;
+use instances::{ConditionalInstanceWindow, InstanceWindow};
+use sliding::SlidingWindow;
+use streamir_lib::{
+    formatter::expressions::ExprFormatter,
+    ir::{
+        windows::{InstanceSelection, Window, WindowKind, WindowOperation},
+        StreamReference, Type,
+    },
+};
+
+use crate::{value::Value, Time};
+
+use super::{statements::CompiledStmt, Closuregen, EvaluationContext, Event};
+
+mod aggregations;
+mod instances;
+mod sliding;
+
+pub(crate) trait SlidingWindowTrait: DynClone {
+    fn get_value(&self, ts: Time) -> Value;
+    fn accept_value(&mut self, v: Value, ts: Time);
+    fn activate(&mut self, ts: Time);
+}
+dyn_clone::clone_trait_object!(SlidingWindowTrait);
+
+pub(crate) fn sliding_window_from_window(window: &Window, ts: Time) -> Box<dyn SlidingWindowTrait> {
+    let WindowKind::Sliding {
+        duration,
+        bucket_count,
+        bucket_duration,
+        wait,
+    } = window.kind
+    else {
+        unreachable!()
+    };
+    debug_assert_eq!(duration, bucket_duration * (bucket_count as u32));
+    match (window.op, window.ty.inner_ty(), wait) {
+        (WindowOperation::Sum, Type::UInt(_), true) => {
+            Box::new(SlidingWindow::<true, aggregations::Sum<Unsigned>>::new(
+                bucket_count,
+                ts,
+                bucket_duration,
+            ))
+        }
+        (WindowOperation::Sum, Type::UInt(_), false) => {
+            Box::new(SlidingWindow::<false, aggregations::Sum<Unsigned>>::new(
+                bucket_count,
+                ts,
+                bucket_duration,
+            ))
+        }
+        (WindowOperation::Conjunction, Type::Bool, false) => {
+            Box::new(SlidingWindow::<false, aggregations::Conjunction>::new(
+                bucket_count,
+                ts,
+                bucket_duration,
+            ))
+        }
+        (WindowOperation::Conjunction, Type::Bool, true) => {
+            Box::new(SlidingWindow::<true, aggregations::Conjunction>::new(
+                bucket_count,
+                ts,
+                bucket_duration,
+            ))
+        }
+        (WindowOperation::Disjunction, Type::Bool, false) => {
+            Box::new(SlidingWindow::<false, aggregations::Disjunction>::new(
+                bucket_count,
+                ts,
+                bucket_duration,
+            ))
+        }
+        (WindowOperation::Disjunction, Type::Bool, true) => {
+            Box::new(SlidingWindow::<true, aggregations::Disjunction>::new(
+                bucket_count,
+                ts,
+                bucket_duration,
+            ))
+        }
+        other => unreachable!("{:?}", other),
+    }
+}
+
+pub(crate) trait InstanceWindowTrait {
+    fn get_value(&self, ctx: &EvaluationContext<'_>) -> Value;
+}
+
+impl<E: Event + 'static> Closuregen<E> {
+    pub(crate) fn instance_window(&self, window: Window) -> Box<dyn InstanceWindowTrait> {
+        let Window {
+            wref,
+            op,
+            target,
+            caller,
+            kind,
+            ty,
+        } = window;
+        let WindowKind::Instances { selection } = kind else {
+            unreachable!()
+        };
+
+        match (window.op, ty, selection) {
+            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::All) => Box::new(
+                InstanceWindow::<aggregations::Sum<Unsigned>, false>::new(target.out_idx()),
+            ),
+            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::Fresh) => Box::new(
+                InstanceWindow::<aggregations::Sum<Unsigned>, true>::new(target.out_idx()),
+            ),
+            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::FilteredAll { cond, .. }) => {
+                Box::new(ConditionalInstanceWindow::<
+                    aggregations::Sum<Unsigned>,
+                    false,
+                >::new(self.expr(cond), target.out_idx()))
+            }
+            (
+                WindowOperation::Sum,
+                Type::UInt(_),
+                InstanceSelection::FilteredFresh { cond, .. },
+            ) => Box::new(
+                ConditionalInstanceWindow::<aggregations::Sum<Unsigned>, true>::new(
+                    self.expr(cond),
+                    target.out_idx(),
+                ),
+            ),
+            (WindowOperation::Count, _, InstanceSelection::All) => {
+                Box::new(InstanceWindow::<aggregations::Count, false>::new(
+                    target.out_idx(),
+                ))
+            }
+            (WindowOperation::Count, _, InstanceSelection::Fresh) => {
+                Box::new(InstanceWindow::<aggregations::Count, true>::new(
+                    target.out_idx(),
+                ))
+            }
+            (WindowOperation::Count, _, InstanceSelection::FilteredAll { cond, .. }) => Box::new(
+                ConditionalInstanceWindow::<aggregations::Count, false>::new(
+                    self.expr(cond),
+                    target.out_idx(),
+                ),
+            ),
+            (WindowOperation::Count, _, InstanceSelection::FilteredFresh { cond, .. }) => {
+                Box::new(ConditionalInstanceWindow::<aggregations::Count, true>::new(
+                    self.expr(cond),
+                    target.out_idx(),
+                ))
+            }
+            op => unimplemented!("{:?}", op),
+        }
+    }
+}
+
+pub(crate) struct CompiledAcceptValues(Box<dyn Fn(&Value, &mut EvaluationContext)>);
+
+impl CompiledAcceptValues {
+    pub(crate) fn new(f: impl Fn(&Value, &mut EvaluationContext) + 'static) -> Self {
+        Self(Box::new(f))
+    }
+
+    pub(crate) fn execute(&self, inputs: &Value, memory: &mut EvaluationContext) {
+        (self.0)(inputs, memory)
+    }
+}
+
+impl<E: Event> Closuregen<E> {
+    pub(crate) fn accept_values(&self, sr: StreamReference) -> CompiledAcceptValues {
+        todo!()
+    }
+}

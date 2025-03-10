@@ -1,0 +1,12 @@
+[package]
+name = "interpreter"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+streamir-lib = { path = "../streamir-lib" }
+ordered-float = "5.0.0"
+thiserror = "2.0.12"
+bit-set = "0.8.0"
+dyn-clone = "1.0.19"
+itertools = "0.14.0"

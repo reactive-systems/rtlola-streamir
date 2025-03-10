@@ -21,12 +21,12 @@ pub trait ExprFormatter {
     fn if_then_else(&self, condition: Expr, consequence: Expr, alternative: Expr) -> Self::Return;
 
     /// Returns the code, that is used to access the given stream synchronously.
-    fn sync_access(&self, stream: StreamReference, parameters: Vec<Expr>) -> Self::Return;
+    fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> Self::Return;
 
     /// Returns the code, that is used to access the given stream with an offset.
     fn offset_access(
         &self,
-        stream: StreamReference,
+        sr: StreamReference,
         offset: u32,
         default: Expr,
         parameters: Vec<Expr>,
@@ -35,30 +35,26 @@ pub trait ExprFormatter {
     /// Returns the code, that is used to access the given stream asyncronously.
     fn hold_access(
         &self,
-        stream: StreamReference,
+        sr: StreamReference,
         default: Expr,
         parameters: Vec<Expr>,
     ) -> Self::Return;
 
     /// Returns the code that is used to access a stream with a get access.
-    fn get_access(
-        &self,
-        stream: StreamReference,
-        default: Expr,
-        parameters: Vec<Expr>,
-    ) -> Self::Return;
+    fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>)
+        -> Self::Return;
 
     /// Returns the code that is used to access a stream with is_fresh.
-    fn is_fresh(&self, stream: StreamReference, parameters: Vec<Expr>) -> Self::Return;
+    fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> Self::Return;
 
     /// Returns the code, that is used to access the given sliding window.
-    fn sliding_window_access(&self, window_idx: usize, default: Option<Expr>) -> Self::Return;
+    fn sliding_window_access(&self, wref: usize, default: Option<Expr>) -> Self::Return;
 
     /// Returns the code, that is used to access the given discrete window.
-    fn discrete_window_access(&self, window_idx: usize, default: Option<Expr>) -> Self::Return;
+    fn discrete_window_access(&self, wref: usize, default: Option<Expr>) -> Self::Return;
 
     /// Returns the code, that is used to access an instance aggregation window.
-    fn instance_aggregation(&self, window_idx: usize, default: Option<Expr>) -> Self::Return;
+    fn instance_aggregation(&self, wref: usize, default: Option<Expr>) -> Self::Return;
 
     /// Returns the code, that is used to access a streams parameter.
     fn parameter_access(&self, sr: StreamReference, p: usize) -> Self::Return;
@@ -73,7 +69,7 @@ pub trait ExprFormatter {
     fn tuple(&self, inner_exprs: Vec<Expr>) -> Self::Return;
 
     /// Returns the code, that is used to access a tuple element.
-    fn tuple_access(&self, expr: Expr, i: usize) -> Self::Return;
+    fn tuple_access(&self, expr: Expr, idx: usize) -> Self::Return;
 
     /// Returns the code, that is used to call a function.
     fn function_call(&self, function: Function, args: Vec<Expr>) -> Self::Return;

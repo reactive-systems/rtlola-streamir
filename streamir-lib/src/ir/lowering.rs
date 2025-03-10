@@ -138,7 +138,8 @@ impl StreamIr {
             ty: input.ty.into(),
             name: input.name,
         };
-        let stmt = Stmt::seq([Stmt::Shift(sr), Stmt::Input(sr)]).filter(super::Guard::Stream(sr));
+        let stmt =
+            Stmt::seq([Stmt::Shift(sr), Stmt::Input(sr.in_idx())]).filter(super::Guard::Stream(sr));
         (memory, stmt)
     }
 
@@ -207,7 +208,7 @@ impl StreamIr {
         } = spawn;
         let guard = Self::lower_guard(pacing, condition, sr)?;
         Ok(Stmt::Spawn {
-            sr,
+            sr: sr.out_idx(),
             with: expression.map(Expr::try_from).transpose()?,
         }
         .filter(guard))
@@ -224,7 +225,7 @@ impl StreamIr {
         let shift = |_expr: rtlola_frontend::mir::Expression| Ok(Stmt::Shift(sr));
         let eval = |expr: rtlola_frontend::mir::Expression| {
             Ok::<Stmt, LoweringError>(Stmt::Eval {
-                sr,
+                sr: sr.out_idx(),
                 with: expr.try_into()?,
             })
         };
@@ -269,7 +270,7 @@ impl StreamIr {
         } = close;
         if condition.is_some() {
             let guard = Self::lower_guard(pacing, condition, sr)?;
-            Ok(Stmt::Close(sr).filter(guard))
+            Ok(Stmt::Close(sr.out_idx()).filter(guard))
         } else {
             Ok(Stmt::Skip)
         }
@@ -296,7 +297,7 @@ impl StreamIr {
             caller,
             duration,
             num_buckets,
-            bucket_size: _,
+            bucket_size,
             wait,
             op,
             reference,
@@ -312,6 +313,7 @@ impl StreamIr {
                 duration,
                 bucket_count: num_buckets.unwrap() as usize,
                 wait,
+                bucket_duration: bucket_size,
             },
         })
     }
@@ -395,7 +397,7 @@ impl Stmt {
             self.filter(Guard::Alive(sr))
         } else {
             Stmt::Iterate {
-                sr: sr,
+                sr: sr.out_idx(),
                 stmt: Box::new(self),
             }
         }
@@ -475,7 +477,7 @@ impl From<rtlola_frontend::mir::StreamReference> for StreamReference {
     fn from(value: rtlola_frontend::mir::StreamReference) -> Self {
         match value {
             rtlola_frontend::mir::StreamReference::In(sr) => StreamReference::In(sr),
-            rtlola_frontend::mir::StreamReference::Out(sr) => StreamReference::Out(sr),
+            rtlola_frontend::mir::StreamReference::Out(sr) => StreamReference::Out(todo!()),
         }
     }
 }
@@ -593,10 +595,16 @@ impl TryFrom<rtlola_frontend::mir::InstanceSelection> for InstanceSelection {
             rtlola_frontend::mir::InstanceSelection::Fresh => Ok(InstanceSelection::Fresh),
             rtlola_frontend::mir::InstanceSelection::All => Ok(InstanceSelection::All),
             rtlola_frontend::mir::InstanceSelection::FilteredFresh { parameters, cond } => {
-                Ok(InstanceSelection::FilteredFresh)
+                Ok(InstanceSelection::FilteredFresh {
+                    parameters: parameters.into_iter().map(|p| p.into()).collect(),
+                    cond: convert_stream_expression(*cond, None)?,
+                })
             }
             rtlola_frontend::mir::InstanceSelection::FilteredAll { parameters, cond } => {
-                Ok(InstanceSelection::FilteredAll)
+                Ok(InstanceSelection::FilteredAll {
+                    parameters: parameters.into_iter().map(|p| p.into()).collect(),
+                    cond: convert_stream_expression(*cond, None)?,
+                })
             }
         }
     }

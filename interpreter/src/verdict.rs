@@ -1,0 +1,119 @@
+use std::fmt::{Display, Formatter};
+
+use itertools::Itertools;
+use streamir_lib::ir::{InputReference, OutputReference};
+
+use crate::closuregen::{EvaluationContext, InstanceCollection};
+use crate::value::Value;
+use crate::Time;
+
+pub type Parameters = Option<Vec<Value>>;
+
+#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
+pub enum Change {
+    /// Indicates that a new instance of a stream was created with the given values as parameters.
+    Spawn(Parameters),
+    /// Indicates that an instance got a new value. The instance is identified through the given [Parameters].
+    Value(Parameters, Value),
+    /// Indicates that an instance was closed. The given values are the parameters of the closed instance.
+    Close(Parameters),
+}
+
+impl Display for Change {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Change::Spawn(para) => match para {
+                Some(para) => write!(f, "Spawn<{}>", para.iter().join(", ")),
+                None => write!(f, "Spawn"),
+            },
+            Change::Close(para) => match para {
+                Some(para) => write!(f, "Close<{}>", para.iter().join(", ")),
+                None => write!(f, "Close"),
+            },
+            Change::Value(para, value) => match para {
+                Some(para) => write!(f, "Instance<{}> = {}", para.iter().join(", "), value),
+                None => write!(f, "Value = {}", value),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TotalIncremental {
+    /// The set of changed inputs.
+    pub inputs: Vec<(InputReference, Value)>,
+    /// The set of changed outputs.
+    pub outputs: Vec<(OutputReference, Vec<Change>)>,
+}
+
+impl TotalIncremental {
+    pub(crate) fn create(data: &EvaluationContext<'_>) -> Self {
+        // let inputs = data
+        //     .fresh_inputs
+        //     .iter()
+        //     .map(|i| (i, data.memory.get_input_value(i, 0)))
+        //     .collect();
+
+        // let mut outputs = Vec::with_capacity(mir.mir.outputs.len());
+
+        // for &output in &mir.static_outputs {
+        //     if data.fresh_outputs.contains(output) {
+        //         outputs.push((
+        //             output,
+        //             vec![Change::Value(None, data.memory.get_output_value(output, 0))],
+        //         ));
+        //     }
+        // }
+
+        // for &output in &mir.dynamic_outputs {
+        //     let mut res = Vec::with_capacity(data.fresh_outputs.len());
+        //     if data.fresh_outputs.contains(output) {
+        //         res.push(Change::Value(None, data.memory.get_output_value(output, 0)));
+        //     }
+        //     if data.spawned_streams.contains(output) {
+        //         res.push(Change::Spawn(None));
+        //     }
+        //     if data.closing_streams.contains(output) {
+        //         res.push(Change::Close(None));
+        //     }
+        //     if !res.is_empty() {
+        //         outputs.push((output, res))
+        //     }
+        // }
+        // for &output in &mir.parameterized_outputs {
+        //     let InstanceCollection {
+        //         spawned,
+        //         eval,
+        //         closed,
+        //     } = &data.instances[output];
+
+        //     let mut res = Vec::with_capacity(eval.len() + 2);
+
+        //     if let Some(spawned) = spawned {
+        //         let spawned = (**spawned).clone();
+        //         res.push(Change::Spawn(Some(spawned)))
+        //     }
+        //     for eval in eval {
+        //         let v = data.memory.get_output_instance_value(output, &eval, 0);
+        //         let instance = (**eval).clone();
+        //         res.push(Change::Value(Some(instance), v));
+        //     }
+        //     for close in closed {
+        //         let close = (**close).clone();
+        //         res.push(Change::Close(Some(close)));
+        //     }
+        //     if !res.is_empty() {
+        //         outputs.push((output, res))
+        //     }
+        // }
+        // TotalIncremental { inputs, outputs }
+        todo!()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Verdict {
+    pub timed: Vec<(Time, TotalIncremental)>,
+    pub ts: Time,
+    pub event: TotalIncremental,
+}
