@@ -219,13 +219,23 @@ impl<'a> std::fmt::Display for StreamIrPrinter<'a, ExprKind> {
                 self.print_optional_parameters(parameters),
                 self.display(&**default)
             ),
-            ExprKind::IsFresh { target } => {
-                write!(f, "{}.is_fresh()", self.ir.name(*target))
+            ExprKind::IsFresh { target, parameters } => {
+                write!(
+                    f,
+                    "{}{}.is_fresh()",
+                    self.ir.name(*target),
+                    self.print_optional_parameters(parameters)
+                )
             }
-            ExprKind::GetAccess { target, default } => write!(
+            ExprKind::GetAccess {
+                target,
+                default,
+                parameters,
+            } => write!(
                 f,
-                "{}.get().defaults(to: {})",
+                "{}{}.get().defaults(to: {})",
                 self.ir.name(*target),
+                self.print_optional_parameters(parameters),
                 self.display(&**default)
             ),
             ExprKind::WindowAccess {

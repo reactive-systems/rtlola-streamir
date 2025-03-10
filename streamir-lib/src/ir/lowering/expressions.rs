@@ -313,9 +313,12 @@ fn translate_is_fresh(
     target: rtlola_frontend::mir::StreamReference,
     parameters: Vec<rtlola_frontend::mir::Expression>,
 ) -> Result<ExprKind, LoweringError> {
-    assert!(parameters.is_empty());
     Ok(ExprKind::IsFresh {
         target: target.into(),
+        parameters: parameters
+            .into_iter()
+            .map(|x| convert_stream_expression(x, None))
+            .collect::<Result<Vec<_>, LoweringError>>()?,
     })
 }
 
@@ -324,9 +327,12 @@ fn translate_get(
     parameters: Vec<rtlola_frontend::mir::Expression>,
     default: Expr,
 ) -> Result<ExprKind, LoweringError> {
-    assert!(parameters.is_empty());
     Ok(ExprKind::GetAccess {
         target: target.into(),
         default: Box::new(default),
+        parameters: parameters
+            .into_iter()
+            .map(|x| convert_stream_expression(x, None))
+            .collect::<Result<Vec<_>, LoweringError>>()?,
     })
 }

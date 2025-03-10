@@ -48,6 +48,8 @@ pub enum ExprKind {
     IsFresh {
         /// The target of the access
         target: StreamReference,
+        /// and these parameters
+        parameters: Vec<Expr>,
     },
     /// An get access to a stream
     GetAccess {
@@ -55,6 +57,8 @@ pub enum ExprKind {
         target: StreamReference,
         /// the default value of the access
         default: Box<Expr>,
+        /// and these parameters
+        parameters: Vec<Expr>,
     },
     /// The access to a window
     WindowAccess {
