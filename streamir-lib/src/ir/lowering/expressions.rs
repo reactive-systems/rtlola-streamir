@@ -155,7 +155,7 @@ fn translate_constant(c: rtlola_frontend::mir::Constant, ty: &Type) -> Constant 
                 .collect();
             Constant::Tuple(translated_inner)
         }
-        (c, t) => unreachable!("ensured by type checker: {c}: {t}"),
+        (c, t) => unreachable!("ensured by type checker: {c}: {t:?}"),
     }
 }
 

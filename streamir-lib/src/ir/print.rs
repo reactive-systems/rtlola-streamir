@@ -1,401 +1,251 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use itertools::Itertools;
 
-use crate::ir::memory::StreamMemory;
-
-use super::{
-    expressions::{Constant, ExprKind, Function, Operator},
-    Expr, Guard, IfStmt, Stmt, StreamIr, StreamReference, Type,
+use crate::formatter::{
+    expressions::{
+        DefaultConstantFormatter, DefaultExprFormatter, DefaultFunctionFormatter,
+        DefaultOperatorFormatter, ExprFormatter,
+    },
+    guards::{DefaultGuardFormatter, GuardFormatter},
+    statements::{DefaultStmtFormatter, StmtFormatter},
 };
 
-impl StreamIr {
-    fn display<'a, G>(&'a self, g: &'a G) -> StreamIrPrinter<'a, G> {
-        StreamIrPrinter::new(g, self)
-    }
-}
+use super::{Expr, Guard, Stmt, StreamIr, StreamReference};
 
-#[derive(Debug, Clone, Copy)]
-struct StreamIrPrinter<'a, G> {
-    g: &'a G,
-    ir: &'a StreamIr,
+struct StreamIrPrinter<'a> {
     whitespace_counter: usize,
+    sr2name: &'a HashMap<StreamReference, String>,
+    sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
 }
 
-impl<'a, G> StreamIrPrinter<'a, G> {
-    pub(crate) fn new(g: &'a G, ir: &'a StreamIr) -> Self {
+impl<'a> StreamIrPrinter<'a> {
+    fn new(
+        sr2name: &'a HashMap<StreamReference, String>,
+        sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
+    ) -> Self {
         Self {
-            g,
-            ir,
             whitespace_counter: 0,
+            sr2name,
+            sr2parameter,
         }
     }
 
-    fn display<GP>(&self, g: &'a GP) -> StreamIrPrinter<'a, GP> {
-        StreamIrPrinter {
-            g: g,
-            ir: self.ir,
-            whitespace_counter: self.whitespace_counter,
-        }
-    }
-
-    fn indent<GP>(&self, g: &'a GP) -> StreamIrPrinter<'a, GP> {
-        StreamIrPrinter {
-            g: g,
-            ir: self.ir,
+    fn indent(&self) -> Self {
+        Self {
             whitespace_counter: self.whitespace_counter + 1,
+            sr2name: self.sr2name,
+            sr2parameter: self.sr2parameter,
         }
     }
 
-    fn whitespace(&self) -> String {
-        (0..self.whitespace_counter * 4)
+    fn name(&self, sr: StreamReference) -> &str {
+        &self.sr2name[&sr]
+    }
+
+    fn whitespace(&self, s: &str) -> String {
+        let ws = (0..self.whitespace_counter * 4)
             .into_iter()
             .map(|_| " ")
-            .collect::<String>()
+            .collect::<String>();
+        format!("{ws}{}", s)
+    }
+
+    fn parameter(&self, sr: StreamReference) -> String {
+        (&self.sr2parameter[&sr]).iter().join(" ,")
+    }
+
+    fn stream_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
+        format!(
+            "{}({})",
+            self.name(sr),
+            parameters.into_iter().map(|p| self.expr(p)).join(",")
+        )
     }
 }
 
-impl<'a, G: std::fmt::Display> std::fmt::Display for StreamIrPrinter<'a, G> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.g.fmt(f)
+impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
+    fn skip(&self) -> String {
+        self.whitespace("skip")
     }
-}
 
-impl<'a> std::fmt::Display for StreamIrPrinter<'a, Stmt> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let ws = self.whitespace();
-
-        match self.g {
-            Stmt::Skip => write!(f, "{ws}skip"),
-            Stmt::Seq(stmts) => stmts
-                .iter()
-                .map(|stmt| writeln!(f, "{};", self.display(stmt)))
-                .collect(),
-            Stmt::Parallel(stmts) => write!(
-                f,
-                "{}",
-                stmts
-                    .iter()
-                    .map(|stmt| format!("{}", self.display(stmt)))
-                    .join(" ||\n")
-            ),
-            Stmt::Shift(sr) => write!(f, "{ws}shift {}", self.ir.name(*sr)),
-            Stmt::Input(sr) => write!(f, "{ws}input {}", self.ir.name(*sr)),
-            Stmt::Spawn { sr, with } => {
-                write!(f, "{ws}spawn {}", self.ir.name(*sr))?;
-                if let Some(with) = with {
-                    write!(f, " with {}", self.display(with))?;
-                }
-                Ok(())
-            }
-            Stmt::Eval { sr, with } => write!(
-                f,
-                "{ws}eval {} with {}",
-                self.ir.name(*sr),
-                self.display(with)
-            ),
-            Stmt::Close(sr) => write!(f, "{ws}close {}", self.ir.name(*sr),),
-            Stmt::If(if_stmt) => write!(f, "{}", self.display(if_stmt)),
-            Stmt::Iterate { sr, stmt } => {
-                writeln!(
-                    f,
-                    "{ws}({}) <- iterate {}",
-                    self.ir
-                        .stream_memory(*sr)
-                        .parameters()
-                        .expect("iterate only possible to parameterized stream")
-                        .iter()
-                        .map(|p| &p.name)
-                        .join(","),
-                    self.ir.name(*sr)
-                )?;
-                self.indent(stmt.as_ref()).fmt(f)
-            }
-            Stmt::Assign {
-                parameter_expr,
-                sr,
-                stmt,
-            } => {
-                writeln!(
-                    f,
-                    "{ws}({}) <- assign {}",
-                    self.ir
-                        .stream_memory(*sr)
-                        .parameters()
-                        .expect("iterate only possible to parameterized stream")
-                        .iter()
-                        .map(|p| &p.name)
-                        .join(","),
-                    self.display(parameter_expr)
-                )?;
-                self.indent(stmt.as_ref()).fmt(f)
-            }
-        }
+    fn shift(&self, sr: StreamReference) -> String {
+        self.whitespace(&format!("shift {}", self.name(sr)))
     }
-}
 
-impl<'a> std::fmt::Display for StreamIrPrinter<'a, IfStmt> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let ws = self.whitespace();
-        writeln!(f, "{ws}if {} then", self.display(self.g.guard()))?;
-        writeln!(f, "{}", self.indent(self.g.cons()))?;
-        if let Some(alt) = self.g.alt() {
-            writeln!(f, "{ws}else")?;
-            self.indent(alt).fmt(f)?;
-        }
-        Ok(())
+    fn input(&self, sr: StreamReference) -> String {
+        self.whitespace(&format!("input {}", self.name(sr)))
     }
-}
 
-impl<'a> std::fmt::Display for StreamIrPrinter<'a, Expr> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.display(&self.g.kind).fmt(f)
+    fn spawn(&self, sr: StreamReference, with: Option<Expr>) -> String {
+        let with = with
+            .map(|with| format!("with {}", self.expr(with)))
+            .unwrap_or_else(|| String::new());
+        self.whitespace(&format!("spawn {} {with}", self.name(sr)))
     }
-}
 
-impl<'a, G> StreamIrPrinter<'a, G> {
-    fn print_optional_parameters(&self, parameters: &[Expr]) -> String {
-        if parameters.is_empty() {
-            return "".into();
+    fn eval(&self, sr: StreamReference, with: Expr) -> String {
+        self.whitespace(&format!("eval {} with {}", self.name(sr), self.expr(with)))
+    }
+
+    fn close(&self, sr: StreamReference) -> String {
+        self.whitespace(&format!("close {}", self.name(sr)))
+    }
+
+    fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> String {
+        let inner_formater = self.indent();
+        let guard = self.guard(guard);
+        let cons = inner_formater.stmt(cons);
+        let alt = alt.map(|alt| inner_formater.stmt(alt));
+        let cons = self.whitespace(&format!("if {guard} then\n{cons}"));
+        if let Some(alt) = alt {
+            cons + &self.whitespace(&format!("else\n{alt}"))
         } else {
-            let ps = parameters
-                .iter()
-                .map(|p| self.display(p).to_string())
-                .join(", ");
-            format!("({ps})")
+            cons
         }
+    }
+
+    fn iterate(&self, sr: StreamReference, inner: Stmt) -> String {
+        let inner_formatter = self.indent();
+        let inner = inner_formatter.stmt(inner);
+        let parameter = self.parameter(sr);
+        format!("({parameter}) <- iterate {}\n{inner}", self.name(sr))
+    }
+
+    fn assign(&self, sr: StreamReference, parameter_expr: Expr, inner: Stmt) -> String {
+        let inner_formatter = self.indent();
+        let inner = &inner_formatter.stmt(inner);
+        let parameter = self.parameter(sr);
+        format!(
+            "({parameter}) <- assign {}\n{inner}",
+            self.expr(parameter_expr)
+        )
+    }
+
+    fn seq(&self, inner: Vec<Stmt>) -> String {
+        inner.into_iter().map(|stmt| self.stmt(stmt)).join(";\n")
+    }
+
+    fn parallel(&self, inner: Vec<Stmt>) -> String {
+        inner.into_iter().map(|stmt| self.stmt(stmt)).join("||\n")
     }
 }
 
-impl<'a> std::fmt::Display for StreamIrPrinter<'a, ExprKind> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.g {
-            ExprKind::Constant(constant) => write!(f, "{constant}"),
-            ExprKind::BinaryOperation(operator, expr, expr1) => {
-                write!(
-                    f,
-                    "({} {operator} {})",
-                    self.display(&**expr),
-                    self.display(&**expr1)
+impl<'a> DefaultGuardFormatter for StreamIrPrinter<'a> {
+    fn stream(&self, sr: StreamReference) -> String {
+        format!("@{}", self.name(sr))
+    }
+
+    fn alive(&self, sr: StreamReference) -> String {
+        format!("Alive({})", self.name(sr))
+    }
+
+    fn dynamic(&self, expr: Expr) -> String {
+        format!("( {} )", self.expr(expr))
+    }
+
+    fn global_freq(&self, duration: Duration) -> String {
+        format!("@Global({}s)", duration.as_secs_f64())
+    }
+
+    fn local_freq(&self, duration: Duration, sr: StreamReference) -> String {
+        format!("@Local({}s, {})", duration.as_secs_f64(), self.name(sr))
+    }
+
+    fn constant(&self) -> String {
+        format!("⊤")
+    }
+}
+
+impl<'a> DefaultExprFormatter for StreamIrPrinter<'a> {
+    fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
+        self.stream_access(sr, parameters)
+    }
+
+    fn offset_access(
+        &self,
+        sr: StreamReference,
+        offset: u32,
+        default: Expr,
+        parameters: Vec<Expr>,
+    ) -> String {
+        let sr = self.stream_access(sr, parameters);
+        let dft = self.expr(default);
+        format!("{sr}.offset(by: -{offset}).defaults(to: {dft})")
+    }
+
+    fn hold_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
+        let sr = self.stream_access(sr, parameters);
+        let dft = self.expr(default);
+        format!("{sr}.hold().defaults(to: {dft})")
+    }
+
+    fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
+        let sr = self.stream_access(sr, parameters);
+        let dft = self.expr(default);
+        format!("{sr}.get().defaults(to: {dft})")
+    }
+
+    fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
+        let sr = self.stream_access(sr, parameters);
+        format!("{sr}.is_fresh()")
+    }
+
+    fn sliding_window_access(&self, window_idx: usize, default: Option<Expr>) -> String {
+        todo!()
+    }
+
+    fn discrete_window_access(&self, window_idx: usize, default: Option<Expr>) -> String {
+        todo!()
+    }
+
+    fn instance_aggregation(&self, window_idx: usize, default: Option<Expr>) -> String {
+        todo!()
+    }
+
+    fn parameter_access(&self, sr: StreamReference, p: usize) -> String {
+        self.sr2parameter[&sr][p].clone()
+    }
+
+    fn lambda_parameter_access(&self, wref: super::WindowReference, idx: usize) -> String {
+        todo!()
+    }
+
+    fn cast(&self, ty: super::Type, expr: Expr) -> String {
+        todo!()
+    }
+}
+
+impl<'a> DefaultFunctionFormatter for StreamIrPrinter<'a> {}
+
+impl<'a> DefaultOperatorFormatter for StreamIrPrinter<'a> {}
+
+impl<'a> DefaultConstantFormatter for StreamIrPrinter<'a> {}
+
+impl StreamIr {
+    fn display<'a>(self) -> String {
+        let StreamIr {
+            stmt,
+            sr2memory,
+            wref2window,
+        } = self;
+        let sr2name = sr2memory
+            .iter()
+            .map(|(sr, mem)| (*sr, mem.name.clone()))
+            .collect();
+        let sr2parameter = sr2memory
+            .iter()
+            .map(|(sr, mem)| {
+                (
+                    *sr,
+                    mem.parameters()
+                        .map(|p| p.iter().map(|p| p.name.clone()).collect())
+                        .unwrap_or_else(|| Vec::new()),
                 )
-            }
-            ExprKind::UnaryOperation(operator, expr) => {
-                write!(f, "({operator} {})", self.display(&**expr))
-            }
-            ExprKind::Ite(expr, expr1, expr2) => write!(
-                f,
-                "if {} then {} else {}",
-                self.display(&**expr),
-                self.display(&**expr1),
-                self.display(&**expr2)
-            ),
-            ExprKind::SyncStreamAccess { target, parameters } => write!(
-                f,
-                "{}{}",
-                self.ir.name(*target),
-                self.print_optional_parameters(parameters)
-            ),
-            ExprKind::OffsetStreamAccess {
-                target,
-                offset,
-                default,
-                parameters,
-            } => write!(
-                f,
-                "{}{}.offset(by: {}, or: {})",
-                self.ir.name(*target),
-                self.print_optional_parameters(parameters),
-                offset,
-                self.display(&**default)
-            ),
-            ExprKind::HoldStreamAccess {
-                target,
-                default,
-                parameters,
-            } => write!(
-                f,
-                "{}{}.hold(or: {})",
-                self.ir.name(*target),
-                self.print_optional_parameters(parameters),
-                self.display(&**default)
-            ),
-            ExprKind::IsFresh { target, parameters } => {
-                write!(
-                    f,
-                    "{}{}.is_fresh()",
-                    self.ir.name(*target),
-                    self.print_optional_parameters(parameters)
-                )
-            }
-            ExprKind::GetAccess {
-                target,
-                default,
-                parameters,
-            } => write!(
-                f,
-                "{}{}.get().defaults(to: {})",
-                self.ir.name(*target),
-                self.print_optional_parameters(parameters),
-                self.display(&**default)
-            ),
-            ExprKind::WindowAccess {
-                target,
-                window,
-                parameters,
-                default: None,
-            } => write!(
-                f,
-                "{}{}.aggregate(wref: {:?})",
-                self.ir.name(*target),
-                self.print_optional_parameters(parameters),
-                window
-            ),
-            ExprKind::WindowAccess {
-                target,
-                window,
-                parameters,
-                default: Some(default),
-            } => write!(
-                f,
-                "{}{}.aggregate(wref: {:?}).defaults(to: {})",
-                self.ir.name(*target),
-                self.print_optional_parameters(parameters),
-                window,
-                self.display(&**default)
-            ),
-            ExprKind::Cast(to, expr) => {
-                write!(f, "cast<{},{}>({})", expr.ty, to, self.display(&**expr))
-            }
-            ExprKind::ParameterAccess(stream_reference, i) => {
-                let parameters = self
-                    .ir
-                    .stream_memory(*stream_reference)
-                    .parameters()
-                    .expect("parameter access only possible to parameterized stream");
-                write!(f, "{}", parameters[*i].name)
-            }
-            ExprKind::FunctionCall(function, exprs) => write!(
-                f,
-                "{}({})",
-                function,
-                exprs.iter().map(|exp| self.display(exp)).join(", ")
-            ),
-            ExprKind::Tuple(exprs) => write!(
-                f,
-                "({})",
-                exprs.iter().map(|exp| self.display(exp)).join(", ")
-            ),
-            ExprKind::TupleAccess(expr, i) => write!(f, "{}.{}", self.display(&**expr), i),
-            ExprKind::LambdaParameterAccess(window_reference, _) => todo!(),
-        }
-    }
-}
-
-impl<'a> std::fmt::Display for StreamIrPrinter<'a, Guard> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.g {
-            Guard::Stream(sr) => write!(f, "@{}", self.ir.name(*sr)),
-            Guard::Alive(sr) => write!(f, "Alive({})", self.ir.name(*sr)),
-            Guard::Dynamic(expr) => write!(f, "( {} )", self.display(expr)),
-            Guard::GlobalFreq(dur) => write!(f, "@Global({}s)", dur.as_secs_f64()),
-            Guard::LocalFreq { dur, sr } => {
-                write!(f, "@Local({}s, {})", dur.as_secs_f64(), self.ir.name(*sr))
-            }
-            Guard::And { lhs, rhs } => {
-                write!(
-                    f,
-                    "( {} ∧ {} )",
-                    self.display(lhs.as_ref()),
-                    self.display(rhs.as_ref())
-                )
-            }
-            Guard::Or { lhs, rhs } => {
-                write!(
-                    f,
-                    "( {} ∨ {} )",
-                    self.display(lhs.as_ref()),
-                    self.display(rhs.as_ref())
-                )
-            }
-            Guard::Constant => write!(f, "true"),
-        }
-    }
-}
-
-impl std::fmt::Display for Type {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Type::Int(i) => write!(f, "Int{i}"),
-            Type::UInt(i) => write!(f, "UInt{i}"),
-            Type::Bool => write!(f, "Bool"),
-            Type::String => write!(f, "String"),
-            Type::Float32 => write!(f, "Float32"),
-            Type::Float64 => write!(f, "Float64"),
-            Type::Option(inner) => write!(f, "{inner}?"),
-            Type::Tuple(items) => write!(f, "({})", items.iter().map(|i| i.to_string()).join(", ")),
-        }
-    }
-}
-
-impl std::fmt::Display for Constant {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Constant::Str(s) => write!(f, "\"{s}\""),
-            Constant::Bool(b) => write!(f, "{b}"),
-            Constant::UInt(i, _) => write!(f, "{i}"),
-            Constant::Int(i, _) => write!(f, "{i}"),
-            Constant::Float32(n) | Constant::Float64(n) => write!(f, "{n}"),
-            Constant::Tuple(constants) => {
-                let inner = constants.iter().map(|c| c.to_string()).join(", ");
-                write!(f, "({inner})")
-            }
-        }
-    }
-}
-
-impl std::fmt::Display for Operator {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Operator::Not => write!(f, "!"),
-            Operator::Neg => write!(f, "-"),
-            Operator::Add => write!(f, "+"),
-            Operator::Sub => write!(f, "-"),
-            Operator::Mul => write!(f, "*"),
-            Operator::Div => write!(f, "/"),
-            Operator::Rem => write!(f, "%"),
-            Operator::Pow => write!(f, "**"),
-            Operator::And => write!(f, "&&"),
-            Operator::Or => write!(f, "||"),
-            Operator::BitXor => write!(f, "^"),
-            Operator::BitAnd => write!(f, "&"),
-            Operator::BitOr => write!(f, "|"),
-            Operator::BitNot => write!(f, "~"),
-            Operator::Shl => write!(f, "<<"),
-            Operator::Shr => write!(f, ">>"),
-            Operator::Eq => write!(f, "=="),
-            Operator::Lt => write!(f, "<"),
-            Operator::Le => write!(f, "<="),
-            Operator::Ne => write!(f, "!="),
-            Operator::Ge => write!(f, ">="),
-            Operator::Gt => write!(f, ">"),
-        }
-    }
-}
-
-impl std::fmt::Display for Function {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Function::Sqrt => write!(f, "sqrt"),
-            Function::Abs => write!(f, "abs"),
-            Function::Sin => write!(f, "sin"),
-            Function::Arcsin => write!(f, "asin"),
-            Function::Cos => write!(f, "cos"),
-            Function::Arccos => write!(f, "acos"),
-            Function::Tan => write!(f, "tan"),
-            Function::Arctan => write!(f, "atan"),
-            Function::Min => write!(f, "min"),
-            Function::Max => write!(f, "max"),
-        }
+            })
+            .collect();
+        let printer = StreamIrPrinter::new(&sr2name, &sr2parameter);
+        printer.stmt(stmt)
     }
 }
 
@@ -408,10 +258,11 @@ mod tests {
     #[test]
     fn test() {
         let spec = "input a : UInt64
+        input c: UInt64
         output b(p)
             spawn with a eval when p == a with b(p).last(or: 0) + 1";
         let mir = parse(&ParserConfig::for_string(spec.into())).unwrap();
         let streamir: StreamIr = mir.try_into().unwrap();
-        println!("{}", streamir.display(&streamir.stmt));
+        println!("{}", streamir.display());
     }
 }

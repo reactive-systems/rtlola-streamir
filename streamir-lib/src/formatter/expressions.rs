@@ -132,11 +132,12 @@ pub trait DefaultExprFormatter
 where
     Self: ExprFormatter<Return = String>
         + OperatorFormatter<Return = String>
-        + FunctionFormatter<Return = String>,
+        + FunctionFormatter<Return = String>
+        + ConstantFormatter<Return = String>,
 {
     /// Formats a constant
     fn constant(&self, c: Constant) -> String {
-        todo!()
+        <Self as ConstantFormatter>::constant(&self, c)
     }
 
     /// Returns the code for the application of an unary operator
@@ -160,34 +161,34 @@ where
     }
 
     /// Returns the code, that is used to access the given stream synchronously.
-    fn sync_access(&self, stream: StreamReference, parameters: Vec<Expr>) -> String;
+    fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String;
 
     /// Returns the code, that is used to access the given stream with an offset.
     fn offset_access(
         &self,
-        stream: StreamReference,
+        sr: StreamReference,
         offset: u32,
         default: Expr,
         parameters: Vec<Expr>,
     ) -> String;
 
     /// Returns the code, that is used to access the given stream asyncronously.
-    fn hold_access(&self, stream: StreamReference, default: Expr, parameters: Vec<Expr>) -> String;
+    fn hold_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String;
 
     /// Returns the code that is used to access a stream with a get access.
-    fn get_access(&self, stream: StreamReference, default: Expr, parameters: Vec<Expr>) -> String;
+    fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String;
 
     /// Returns the code that is used to access a stream with is_fresh.
-    fn is_fresh(&self, stream: StreamReference, parameters: Vec<Expr>) -> String;
+    fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String;
 
     /// Returns the code, that is used to access the given sliding window.
-    fn sliding_window_access(&self, window_idx: usize, default: Option<Expr>) -> String;
+    fn sliding_window_access(&self, wref: usize, default: Option<Expr>) -> String;
 
     /// Returns the code, that is used to access the given discrete window.
-    fn discrete_window_access(&self, window_idx: usize, default: Option<Expr>) -> String;
+    fn discrete_window_access(&self, wref: usize, default: Option<Expr>) -> String;
 
     /// Returns the code, that is used to access an instance aggregation window.
-    fn instance_aggregation(&self, window_idx: usize, default: Option<Expr>) -> String;
+    fn instance_aggregation(&self, wref: usize, default: Option<Expr>) -> String;
 
     /// Returns the code, that is used to access a streams parameter.
     fn parameter_access(&self, sr: StreamReference, p: usize) -> String;
@@ -199,11 +200,8 @@ where
     fn cast(&self, ty: Type, expr: Expr) -> String;
 
     /// Returns the code, that constructs a tuple out of its elements.
-    fn tuple(&self, inner_exprs: Vec<Expr>) -> String {
-        format!(
-            "({})",
-            inner_exprs.into_iter().map(|e| self.expr(e)).join(", ")
-        )
+    fn tuple(&self, inner: Vec<Expr>) -> String {
+        format!("({})", inner.into_iter().map(|e| self.expr(e)).join(", "))
     }
 
     /// Returns the code, that is used to access a tuple element.
@@ -447,7 +445,9 @@ pub trait DefaultOperatorFormatter {
     }
 
     /// Returns the string for the power operator
-    fn op_pow(&self) -> String;
+    fn op_pow(&self) -> String {
+        "**".into()
+    }
 
     /// Returns the boolean and operator
     fn op_and(&self) -> String {
@@ -475,7 +475,9 @@ pub trait DefaultOperatorFormatter {
     }
 
     /// Returns the bitwise not operator
-    fn op_bitnot(&self) -> String;
+    fn op_bitnot(&self) -> String {
+        "~".into()
+    }
 
     /// Returns the shift-right operator
     fn op_shr(&self) -> String {
@@ -761,7 +763,7 @@ where
     }
 }
 
-trait ConstantFormatter {
+pub trait ConstantFormatter {
     type Return;
     fn constant_bool(&self, b: bool) -> Self::Return;
 
@@ -796,7 +798,7 @@ trait ConstantFormatter {
     }
 }
 
-trait DefaultConstantFormatter
+pub trait DefaultConstantFormatter
 where
     Self: ConstantFormatter<Return = String>,
 {

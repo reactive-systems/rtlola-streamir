@@ -2,7 +2,7 @@ use itertools::Itertools;
 
 use crate::ir::{expressions::Expr, Guard, Stmt, StreamReference};
 
-trait StmtFormatter {
+pub trait StmtFormatter {
     type Return;
 
     fn skip(&self) -> Self::Return;
@@ -51,7 +51,10 @@ trait StmtFormatter {
     }
 }
 
-trait DefaultStmtFormatter {
+pub trait DefaultStmtFormatter
+where
+    Self: StmtFormatter<Return = String>,
+{
     fn skip(&self) -> String;
 
     fn shift(&self, sr: StreamReference) -> String;
@@ -69,21 +72,29 @@ trait DefaultStmtFormatter {
     fn iterate(&self, sr: StreamReference, inner: Stmt) -> String;
 
     fn assign(&self, sr: StreamReference, parameter_expr: Expr, inner: Stmt) -> String;
+
+    fn seq(&self, inner: Vec<Stmt>) -> String {
+        inner.into_iter().map(|stmt| self.stmt(stmt)).join("\n")
+    }
+
+    fn parallel(&self, inner: Vec<Stmt>) -> String {
+        <Self as DefaultStmtFormatter>::seq(&self, inner)
+    }
 }
 
 impl<F: DefaultStmtFormatter> StmtFormatter for F {
     type Return = String;
 
     fn skip(&self) -> Self::Return {
-        "".into()
+        <Self as DefaultStmtFormatter>::skip(&self)
     }
 
     fn seq(&self, inner: Vec<Stmt>) -> Self::Return {
-        inner.into_iter().map(|stmt| self.stmt(stmt)).join("\n")
+        <Self as DefaultStmtFormatter>::seq(&self, inner)
     }
 
     fn parallel(&self, inner: Vec<Stmt>) -> Self::Return {
-        self.seq(inner)
+        <Self as DefaultStmtFormatter>::parallel(&self, inner)
     }
 
     fn shift(&self, sr: StreamReference) -> Self::Return {
