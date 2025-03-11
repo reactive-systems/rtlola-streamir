@@ -6,6 +6,7 @@ use std::{
 use crate::ir::{memory::Memory, IfStmt, Stmt, StreamIr, StreamReference};
 pub mod combine_if;
 pub mod combine_seq;
+mod skip;
 
 #[derive(Debug, Clone)]
 enum LocalChangeInstruction {
