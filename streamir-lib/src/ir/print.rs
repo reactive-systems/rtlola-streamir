@@ -10,9 +10,51 @@ use crate::formatter::{
     },
     guards::{DefaultGuardFormatter, GuardFormatter},
     statements::{DefaultStmtFormatter, StmtFormatter},
+    StreamIrFormatter,
 };
 
 use super::{Expr, Guard, Stmt, StreamIr, StreamReference};
+
+pub struct DebugFormatter {
+    sr2name: HashMap<StreamReference, String>,
+    sr2parameter: HashMap<StreamReference, Vec<String>>,
+}
+
+impl StreamIrFormatter for DebugFormatter {
+    type Return = String;
+
+    fn id(&self) -> String {
+        todo!()
+    }
+
+    fn new(ir: &StreamIr) -> Self {
+        let sr2name = ir
+            .sr2memory
+            .iter()
+            .map(|(sr, mem)| (*sr, mem.name.clone()))
+            .collect();
+        let sr2parameter = ir
+            .sr2memory
+            .iter()
+            .map(|(sr, mem)| {
+                (
+                    *sr,
+                    mem.parameters()
+                        .map(|p| p.iter().map(|p| p.name.clone()).collect())
+                        .unwrap_or_else(|| Vec::new()),
+                )
+            })
+            .collect();
+        Self {
+            sr2name,
+            sr2parameter,
+        }
+    }
+
+    fn format(&self, stmt: Stmt) -> Self::Return {
+        StreamIrPrinter::new(&self.sr2name, &self.sr2parameter).stmt(stmt)
+    }
+}
 
 struct StreamIrPrinter<'a> {
     whitespace_counter: usize,
@@ -290,28 +332,7 @@ impl<'a> DefaultConstantFormatter for StreamIrPrinter<'a> {}
 
 impl StreamIr {
     fn display<'a>(self) -> String {
-        let StreamIr {
-            stmt,
-            sr2memory,
-            wref2window,
-        } = self;
-        let sr2name = sr2memory
-            .iter()
-            .map(|(sr, mem)| (*sr, mem.name.clone()))
-            .collect();
-        let sr2parameter = sr2memory
-            .iter()
-            .map(|(sr, mem)| {
-                (
-                    *sr,
-                    mem.parameters()
-                        .map(|p| p.iter().map(|p| p.name.clone()).collect())
-                        .unwrap_or_else(|| Vec::new()),
-                )
-            })
-            .collect();
-        let printer = StreamIrPrinter::new(&sr2name, &sr2parameter);
-        printer.stmt(stmt)
+        DebugFormatter::new(&self).format(self.stmt)
     }
 }
 

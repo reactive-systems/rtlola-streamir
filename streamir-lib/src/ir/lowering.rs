@@ -477,7 +477,7 @@ impl From<rtlola_frontend::mir::StreamReference> for StreamReference {
     fn from(value: rtlola_frontend::mir::StreamReference) -> Self {
         match value {
             rtlola_frontend::mir::StreamReference::In(sr) => StreamReference::In(sr),
-            rtlola_frontend::mir::StreamReference::Out(sr) => StreamReference::Out(todo!()),
+            rtlola_frontend::mir::StreamReference::Out(sr) => StreamReference::Out(sr), // todo!
         }
     }
 }

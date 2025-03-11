@@ -9,12 +9,14 @@ mod lowering;
 pub mod memory;
 mod print;
 pub mod windows;
+pub use lowering::LoweringError;
+pub use print::DebugFormatter;
 
 #[derive(Debug, Clone)]
 pub struct StreamIr {
-    stmt: Stmt,
-    sr2memory: HashMap<StreamReference, Memory>,
-    wref2window: HashMap<WindowReference, Window>,
+    pub(crate) stmt: Stmt,
+    pub(crate) sr2memory: HashMap<StreamReference, Memory>,
+    pub(crate) wref2window: HashMap<WindowReference, Window>,
 }
 
 impl StreamIr {
