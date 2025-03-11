@@ -1,10 +1,12 @@
 use formatter::{statements::StmtFormatter, StreamIrFormatter};
 use ir::{LoweringError, StreamIr};
+use rewrite_rules::RewriteRule;
 use rtlola_frontend::{FrontendConfig, RtLolaError};
 use thiserror::Error;
 
 pub mod formatter;
 pub mod ir;
+pub mod rewrite_rules;
 
 #[derive(Clone, Debug, Error)]
 pub enum ParseError {
@@ -24,9 +26,7 @@ pub fn optimize_all(ir: StreamIr) -> StreamIr {
     todo!()
 }
 
-pub trait Optimization {}
-
-pub fn optimize(ir: StreamIr, optimizations: Vec<Box<dyn Optimization>>) -> StreamIr {
+pub fn optimize(ir: StreamIr, rules: Vec<Box<dyn RewriteRule>>) -> StreamIr {
     todo!()
 }
 

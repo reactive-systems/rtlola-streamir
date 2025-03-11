@@ -444,11 +444,11 @@ impl Stmt {
         })
     }
 
-    fn seq(iter: impl IntoIterator<Item = Stmt>) -> Self {
+    pub(crate) fn seq(iter: impl IntoIterator<Item = Stmt>) -> Self {
         Stmt::Seq(iter.into_iter().collect())
     }
 
-    fn parallel(iter: impl IntoIterator<Item = Stmt>) -> Self {
+    pub(crate) fn parallel(iter: impl IntoIterator<Item = Stmt>) -> Self {
         Stmt::Parallel(iter.into_iter().collect())
     }
 

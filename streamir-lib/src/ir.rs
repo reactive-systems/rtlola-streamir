@@ -60,9 +60,9 @@ pub enum Stmt {
 
 #[derive(Debug, Clone)]
 pub struct IfStmt {
-    guard: Guard,
-    cons: Box<Stmt>,
-    alt: Box<Stmt>,
+    pub(crate) guard: Guard,
+    pub(crate) cons: Box<Stmt>,
+    pub(crate) alt: Box<Stmt>,
 }
 
 impl IfStmt {
@@ -94,6 +94,40 @@ pub enum Guard {
     And { lhs: Box<Guard>, rhs: Box<Guard> },
     Or { lhs: Box<Guard>, rhs: Box<Guard> },
     Constant(bool),
+}
+
+impl Guard {
+    pub(crate) fn eq(&self, other: &Guard) -> bool {
+        match (self, other) {
+            (Self::Stream(l0), Self::Stream(r0)) => l0 == r0,
+            (Self::Alive(l0), Self::Alive(r0)) => l0 == r0,
+            (Self::Dynamic(l0), Self::Dynamic(r0)) => unimplemented!(),
+            (Self::GlobalFreq(l0), Self::GlobalFreq(r0)) => l0 == r0,
+            (Self::LocalFreq(l0), Self::LocalFreq(r0)) => unimplemented!(),
+            (
+                Self::And {
+                    lhs: l_lhs,
+                    rhs: l_rhs,
+                },
+                Self::And {
+                    lhs: r_lhs,
+                    rhs: r_rhs,
+                },
+            ) => l_lhs.eq(r_lhs) && l_rhs.eq(r_rhs),
+            (
+                Self::Or {
+                    lhs: l_lhs,
+                    rhs: l_rhs,
+                },
+                Self::Or {
+                    lhs: r_lhs,
+                    rhs: r_rhs,
+                },
+            ) => l_lhs.eq(r_lhs) && l_rhs.eq(r_rhs),
+            (Self::Constant(l0), Self::Constant(r0)) => l0 == r0,
+            _ => false,
+        }
+    }
 }
 
 pub type LocalFreqRef = usize;

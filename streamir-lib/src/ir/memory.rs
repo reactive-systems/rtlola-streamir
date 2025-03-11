@@ -1,13 +1,13 @@
 use super::Type;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Memory {
     pub buffer: StreamMemory,
     pub ty: Type,
     pub name: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum StreamMemory {
     NoMemory,
     Static(StreamBuffer),
@@ -22,14 +22,14 @@ pub enum StreamMemory {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum StreamBuffer {
     SingleValue,
     Bounded(usize),
     UnBounded,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Parameter {
     pub name: String,
     pub ty: Type,
