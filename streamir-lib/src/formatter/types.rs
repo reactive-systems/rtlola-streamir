@@ -1,6 +1,6 @@
 use crate::ir::Type;
 
-trait TypeFormatter {
+pub trait TypeFormatter {
     type Return;
 
     /// Defines how an integer type is represented in the target language
@@ -25,5 +25,18 @@ trait TypeFormatter {
     fn type_option(&self, inner: Type) -> Self::Return;
 
     /// Defines how a tuple type is represented in the target language
-    fn type_tuple(&self, inner: Type) -> Self::Return;
+    fn type_tuple(&self, inner: Vec<Type>) -> Self::Return;
+
+    fn ty(&self, ty: Type) -> Self::Return {
+        match ty {
+            Type::Int(b) => self.type_int(b),
+            Type::UInt(b) => self.type_uint(b),
+            Type::Bool => self.type_bool(),
+            Type::String => self.type_string(),
+            Type::Float32 => self.type_float32(),
+            Type::Float64 => self.type_float64(),
+            Type::Option(inner) => self.type_option(*inner),
+            Type::Tuple(items) => self.type_tuple(items),
+        }
+    }
 }

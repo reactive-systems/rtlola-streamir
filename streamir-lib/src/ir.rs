@@ -92,7 +92,7 @@ pub enum Guard {
     LocalFreq { dur: Duration, sr: StreamReference },
     And { lhs: Box<Guard>, rhs: Box<Guard> },
     Or { lhs: Box<Guard>, rhs: Box<Guard> },
-    Constant,
+    Constant(bool),
 }
 
 /// Allows for referencing an input stream within the specification.

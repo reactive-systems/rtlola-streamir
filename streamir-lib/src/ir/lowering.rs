@@ -268,12 +268,11 @@ impl StreamIr {
         let rtlola_frontend::mir::Close {
             condition, pacing, ..
         } = close;
-        if condition.is_some() {
-            let guard = Self::lower_guard(pacing, condition, sr)?;
-            Ok(Stmt::Close(sr.out_idx()).filter(guard))
-        } else {
-            Ok(Stmt::Skip)
-        }
+        Ok(Stmt::Close(sr.out_idx()).filter(
+            condition
+                .map(|g| Self::lower_guard(pacing, Some(g), sr))
+                .unwrap_or_else(|| Ok(Guard::Constant(false)))?,
+        ))
     }
 
     fn lower_guard(
@@ -429,7 +428,7 @@ impl Guard {
                 sr,
             },
             mir::PacingType::Event(activation_condition) => activation_condition.into(),
-            mir::PacingType::Constant => Guard::Constant,
+            mir::PacingType::Constant => Guard::Constant(true),
         }
     }
 }
@@ -468,7 +467,7 @@ impl From<rtlola_frontend::mir::ActivationCondition> for Guard {
             mir::ActivationCondition::Stream(stream_reference) => {
                 Guard::Stream(stream_reference.into())
             }
-            mir::ActivationCondition::True => Guard::Constant,
+            mir::ActivationCondition::True => Guard::Constant(true),
         }
     }
 }

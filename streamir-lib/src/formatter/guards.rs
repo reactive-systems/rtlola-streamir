@@ -11,7 +11,7 @@ pub trait GuardFormatter {
     fn local_freq(&self, duration: Duration, sr: StreamReference) -> Self::Return;
     fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return;
     fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return;
-    fn constant(&self) -> Self::Return;
+    fn constant(&self, b: bool) -> Self::Return;
 
     fn guard(&self, g: Guard) -> Self::Return {
         match g {
@@ -22,7 +22,7 @@ pub trait GuardFormatter {
             Guard::LocalFreq { dur, sr } => self.local_freq(dur, sr),
             Guard::And { lhs, rhs } => self.and(*lhs, *rhs),
             Guard::Or { lhs, rhs } => self.or(*lhs, *rhs),
-            Guard::Constant => self.constant(),
+            Guard::Constant(b) => self.constant(b),
         }
     }
 }
@@ -33,7 +33,7 @@ pub trait DefaultGuardFormatter {
     fn dynamic(&self, expr: Expr) -> String;
     fn global_freq(&self, duration: Duration) -> String;
     fn local_freq(&self, duration: Duration, sr: StreamReference) -> String;
-    fn constant(&self) -> String;
+    fn constant(&self, b: bool) -> String;
 }
 
 impl<F: DefaultGuardFormatter> GuardFormatter for F {
@@ -71,7 +71,7 @@ impl<F: DefaultGuardFormatter> GuardFormatter for F {
         format!("{lhs} ∨ {rhs}")
     }
 
-    fn constant(&self) -> Self::Return {
-        <Self as DefaultGuardFormatter>::constant(&self)
+    fn constant(&self, b: bool) -> Self::Return {
+        <Self as DefaultGuardFormatter>::constant(&self, b)
     }
 }

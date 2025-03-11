@@ -50,7 +50,7 @@ impl<E: Event + 'static> GuardFormatter for Closuregen<E> {
         todo!()
     }
 
-    fn constant(&self) -> Self::Return {
-        CompiledGuard::new(move |_, _| true)
+    fn constant(&self, b: bool) -> Self::Return {
+        CompiledGuard::new(move |_, _| b)
     }
 }

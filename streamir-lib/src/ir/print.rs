@@ -10,21 +10,23 @@ use crate::formatter::{
     },
     guards::{DefaultGuardFormatter, GuardFormatter},
     statements::{DefaultStmtFormatter, StmtFormatter},
+    types::TypeFormatter,
     StreamIrFormatter,
 };
 
-use super::{Expr, Guard, Stmt, StreamIr, StreamReference};
+use super::{Expr, Guard, Stmt, StreamIr, StreamReference, Type, WindowReference};
 
 pub struct DebugFormatter {
     sr2name: HashMap<StreamReference, String>,
     sr2parameter: HashMap<StreamReference, Vec<String>>,
+    window_targets: HashMap<WindowReference, StreamReference>,
 }
 
 impl StreamIrFormatter for DebugFormatter {
     type Return = String;
 
     fn id(&self) -> String {
-        todo!()
+        "DebugPrinter".into()
     }
 
     fn new(ir: &StreamIr) -> Self {
@@ -45,14 +47,20 @@ impl StreamIrFormatter for DebugFormatter {
                 )
             })
             .collect();
+        let window_targets = ir
+            .wref2window
+            .iter()
+            .map(|(wref, memory)| (*wref, memory.target))
+            .collect();
         Self {
             sr2name,
             sr2parameter,
+            window_targets,
         }
     }
 
     fn format(&self, stmt: Stmt) -> Self::Return {
-        StreamIrPrinter::new(&self.sr2name, &self.sr2parameter).stmt(stmt)
+        StreamIrPrinter::new(&self.sr2name, &self.sr2parameter, &self.window_targets).stmt(stmt)
     }
 }
 
@@ -60,17 +68,20 @@ struct StreamIrPrinter<'a> {
     whitespace_counter: usize,
     sr2name: &'a HashMap<StreamReference, String>,
     sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
+    window_targets: &'a HashMap<WindowReference, StreamReference>,
 }
 
 impl<'a> StreamIrPrinter<'a> {
     fn new(
         sr2name: &'a HashMap<StreamReference, String>,
         sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
+        window_targets: &'a HashMap<WindowReference, StreamReference>,
     ) -> Self {
         Self {
             whitespace_counter: 0,
             sr2name,
             sr2parameter,
+            window_targets,
         }
     }
 
@@ -79,6 +90,7 @@ impl<'a> StreamIrPrinter<'a> {
             whitespace_counter: self.whitespace_counter + 1,
             sr2name: self.sr2name,
             sr2parameter: self.sr2parameter,
+            window_targets: self.window_targets,
         }
     }
 
@@ -260,8 +272,12 @@ impl<'a> DefaultGuardFormatter for StreamIrPrinter<'a> {
         format!("@Local({}s, {})", duration.as_secs_f64(), self.name(sr))
     }
 
-    fn constant(&self) -> String {
-        format!("⊤")
+    fn constant(&self, b: bool) -> String {
+        if b {
+            format!("⊤")
+        } else {
+            format!("⊥")
+        }
     }
 }
 
@@ -300,6 +316,7 @@ impl<'a> DefaultExprFormatter for StreamIrPrinter<'a> {
     }
 
     fn sliding_window_access(&self, window_idx: usize, default: Option<Expr>) -> String {
+        let target_name = self.name(self.window_targets[&WindowReference::Sliding(window_idx)]);
         todo!()
     }
 
@@ -319,8 +336,13 @@ impl<'a> DefaultExprFormatter for StreamIrPrinter<'a> {
         todo!()
     }
 
-    fn cast(&self, ty: super::Type, expr: Expr) -> String {
-        todo!()
+    fn cast(&self, ty: Type, expr: Expr) -> String {
+        format!(
+            "cast<{},{}>({})",
+            self.ty(expr.ty.clone()),
+            self.ty(ty),
+            self.expr(expr)
+        )
     }
 }
 
@@ -330,8 +352,45 @@ impl<'a> DefaultOperatorFormatter for StreamIrPrinter<'a> {}
 
 impl<'a> DefaultConstantFormatter for StreamIrPrinter<'a> {}
 
+impl<'a> TypeFormatter for StreamIrPrinter<'a> {
+    type Return = String;
+
+    fn type_int(&self, bits: u16) -> Self::Return {
+        format!("Int{bits}")
+    }
+
+    fn type_uint(&self, bits: u16) -> Self::Return {
+        format!("UInt{bits}")
+    }
+
+    fn type_bool(&self) -> Self::Return {
+        format!("Bool")
+    }
+
+    fn type_string(&self) -> Self::Return {
+        format!("String")
+    }
+
+    fn type_float32(&self) -> Self::Return {
+        format!("Float32")
+    }
+
+    fn type_float64(&self) -> Self::Return {
+        format!("Float64")
+    }
+
+    fn type_option(&self, inner: Type) -> Self::Return {
+        format!("{}?", self.ty(inner))
+    }
+
+    fn type_tuple(&self, inner: Vec<Type>) -> Self::Return {
+        let inners = inner.into_iter().map(|inner| self.ty(inner)).join(", ");
+        format!("({inners})")
+    }
+}
+
 impl StreamIr {
-    fn display<'a>(self) -> String {
+    pub fn display<'a>(self) -> String {
         DebugFormatter::new(&self).format(self.stmt)
     }
 }
