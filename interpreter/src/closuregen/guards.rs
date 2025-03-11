@@ -38,7 +38,7 @@ impl<E: Event + 'static> GuardFormatter for Closuregen<E> {
         todo!()
     }
 
-    fn local_freq(&self, duration: Duration, sr: StreamReference) -> Self::Return {
+    fn local_freq(&self, freq_id: usize) -> Self::Return {
         todo!()
     }
 

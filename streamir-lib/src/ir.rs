@@ -108,7 +108,27 @@ pub struct LocalFreq {
 /// Allows for referencing an input stream within the specification.
 pub type InputReference = usize;
 /// Allows for referencing an output stream within the specification.
-pub type OutputReference = usize;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OutputReference {
+    Unparameterized(usize),
+    Parameterized(usize),
+}
+
+impl OutputReference {
+    pub fn unparameterized_idx(self) -> usize {
+        match self {
+            OutputReference::Parameterized(_) => unreachable!(),
+            OutputReference::Unparameterized(i) => i,
+        }
+    }
+
+    pub fn parameterized_idx(self) -> usize {
+        match self {
+            OutputReference::Unparameterized(_) => unreachable!(),
+            OutputReference::Parameterized(i) => i,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StreamReference {

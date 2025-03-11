@@ -53,21 +53,22 @@ impl InstanceBuffer {
 }
 
 #[derive(Debug)]
-pub(crate) enum StreamBuffer {
+pub(crate) enum UnparameterizedStreamBuffer {
     SingleValue(Value),
     Static(InstanceBuffer),
     Dynamic {
         buffer: Option<InstanceBuffer>,
         memory_bound: usize,
     },
-    Instances {
-        instances: HashMap<Rc<Instance>, InstanceBuffer>,
-        alive_instances: HashSet<Rc<Instance>>,
-        memory_bound: usize,
-    },
 }
 
-impl From<&IrMemory> for StreamBuffer {
+pub(crate) struct ParameterizedStreamBuffer {
+    instances: HashMap<Rc<Instance>, InstanceBuffer>,
+    alive_instances: HashSet<Rc<Instance>>,
+    memory_bound: usize,
+}
+
+impl From<&IrMemory> for UnparameterizedStreamBuffer {
     fn from(value: &IrMemory) -> Self {
         // match &value.buffer {
         // StreamMemory::NoMemory | StreamMemory::Static(StreamBuffer::LastValue) => {
@@ -99,165 +100,144 @@ impl From<&IrMemory> for StreamBuffer {
     }
 }
 
-impl StreamBuffer {
+impl ParameterizedStreamBuffer {
     #[inline]
-    fn replace_value(&mut self, value: Value) {
-        match self {
-            StreamBuffer::SingleValue(buffer) => *buffer = value,
-            StreamBuffer::Static(buffer)
-            | StreamBuffer::Dynamic {
-                buffer: Some(buffer),
-                memory_bound: _,
-            } => buffer.replace_value(value),
-            StreamBuffer::Dynamic { buffer: None, .. } | StreamBuffer::Instances { .. } => {
-                unreachable!()
-            }
+    fn replace_instance_value(&mut self, instance: &Rc<Instance>, value: Value) {
+        self.instances
+            .get_mut(instance)
+            .expect("expect intance")
+            .replace_value(value)
+    }
+
+    #[inline]
+    fn push_instance_value(&mut self, instance: &Rc<Instance>) {
+        self.instances
+            .get_mut(instance)
+            .expect("instance must exist")
+            .push_value()
+    }
+
+    #[inline]
+    fn get_instance_value(&self, instance: &Instance, offset: u32) -> Value {
+        self.instances
+            .get(instance)
+            .as_ref()
+            .map(|buffer| buffer.get_value(offset))
+            .unwrap_or(Value::None)
+    }
+
+    #[inline]
+    fn spawn_instance(&mut self, instance: Rc<Instance>) -> bool {
+        if self.instances.get(&instance).is_none() {
+            self.instances
+                .insert(instance.clone(), InstanceBuffer::new(self.memory_bound));
+            self.alive_instances.insert(instance);
+            true
+        } else {
+            false
         }
     }
 
     #[inline]
-    fn replace_instance_value(&mut self, instance: &Rc<Instance>, value: Value) {
+    fn close_instance(&mut self, instance: &Rc<Instance>) {
+        debug_assert!(self.instances.get(instance).is_some());
+        self.instances.remove(instance);
+        self.alive_instances.remove(instance);
+    }
+
+    #[inline]
+    pub(crate) fn take_instances(&mut self) -> HashSet<Rc<Instance>> {
+        std::mem::take(&mut self.alive_instances)
+    }
+
+    #[inline]
+    pub(crate) fn return_instances(&mut self, instances: HashSet<Rc<Instance>>) {
+        self.alive_instances = instances
+    }
+
+    #[inline]
+    fn instance_is_alive(&self, instance: &Vec<Value>) -> bool {
+        self.instances.contains_key(instance)
+    }
+
+    #[inline]
+    fn instances(&self) -> impl Iterator<Item = &Rc<Instance>> + '_ {
+        self.alive_instances.iter()
+    }
+}
+
+impl UnparameterizedStreamBuffer {
+    #[inline]
+    fn replace_value(&mut self, value: Value) {
         match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { .. } => unreachable!(),
-            StreamBuffer::Instances {
-                instances,
+            UnparameterizedStreamBuffer::SingleValue(buffer) => *buffer = value,
+            UnparameterizedStreamBuffer::Static(buffer)
+            | UnparameterizedStreamBuffer::Dynamic {
+                buffer: Some(buffer),
                 memory_bound: _,
-                alive_instances: _,
-            } => instances
-                .get_mut(instance)
-                .expect("expect intance")
-                .replace_value(value),
+            } => buffer.replace_value(value),
+            UnparameterizedStreamBuffer::Dynamic { buffer: None, .. } => {
+                unreachable!()
+            }
         }
     }
 
     #[inline]
     fn push_value(&mut self) {
         match self {
-            StreamBuffer::SingleValue(buffer) => *buffer = Value::None,
-            StreamBuffer::Static(stream_buffer)
-            | StreamBuffer::Dynamic {
+            UnparameterizedStreamBuffer::SingleValue(buffer) => *buffer = Value::None,
+            UnparameterizedStreamBuffer::Static(stream_buffer)
+            | UnparameterizedStreamBuffer::Dynamic {
                 buffer: Some(stream_buffer),
                 ..
             } => stream_buffer.push_value(),
-            StreamBuffer::Dynamic { buffer: None, .. } | StreamBuffer::Instances { .. } => {
+            UnparameterizedStreamBuffer::Dynamic { buffer: None, .. } => {
                 unreachable!()
             }
-        }
-    }
-
-    #[inline]
-    fn push_instance_value(&mut self, instance: &Rc<Instance>) {
-        match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { .. } => unreachable!(),
-            StreamBuffer::Instances { instances, .. } => instances
-                .get_mut(instance)
-                .expect("instance must exist")
-                .push_value(),
         }
     }
 
     #[inline]
     fn get_value(&self, offset: u32) -> Value {
         match self {
-            StreamBuffer::SingleValue(value) => value.clone(),
-            StreamBuffer::Static(stream_buffer)
-            | StreamBuffer::Dynamic {
+            UnparameterizedStreamBuffer::SingleValue(value) => value.clone(),
+            UnparameterizedStreamBuffer::Static(stream_buffer)
+            | UnparameterizedStreamBuffer::Dynamic {
                 buffer: Some(stream_buffer),
                 ..
             } => stream_buffer.get_value(offset),
-            StreamBuffer::Dynamic { buffer: None, .. } => Value::None,
-            StreamBuffer::Instances { .. } => unreachable!(),
-        }
-    }
-
-    #[inline]
-    fn get_instance_value(&self, instance: &Instance, offset: u32) -> Value {
-        match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { .. } => unreachable!(),
-            StreamBuffer::Instances { instances, .. } => instances
-                .get(instance)
-                .as_ref()
-                .map(|buffer| buffer.get_value(offset))
-                .unwrap_or(Value::None),
-        }
-    }
-
-    #[inline]
-    fn spawn_instance(&mut self, instance: Rc<Instance>) -> bool {
-        match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { .. } => unreachable!(),
-            StreamBuffer::Instances {
-                instances,
-                memory_bound,
-                alive_instances,
-            } => {
-                if instances.get(&instance).is_none() {
-                    instances.insert(instance.clone(), InstanceBuffer::new(*memory_bound));
-                    alive_instances.insert(instance);
-                    true
-                } else {
-                    false
-                }
-            }
+            UnparameterizedStreamBuffer::Dynamic { buffer: None, .. } => Value::None,
         }
     }
 
     #[inline]
     fn spawn_stream(&mut self) -> bool {
         match self {
-            StreamBuffer::Static(_)
-            | StreamBuffer::Instances { .. }
-            | StreamBuffer::SingleValue(_) => unreachable!(),
-            StreamBuffer::Dynamic {
+            UnparameterizedStreamBuffer::Static(_)
+            | UnparameterizedStreamBuffer::SingleValue(_) => unreachable!(),
+            UnparameterizedStreamBuffer::Dynamic {
                 buffer: buffer @ None,
                 memory_bound,
             } => {
                 *buffer = Some(InstanceBuffer::new(*memory_bound));
                 true
             }
-            StreamBuffer::Dynamic {
+            UnparameterizedStreamBuffer::Dynamic {
                 buffer: Some(_), ..
             } => false,
         }
     }
 
     #[inline]
-    fn close_instance(&mut self, instance: &Rc<Instance>) {
-        match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { .. } => unreachable!(),
-            StreamBuffer::Instances {
-                instances,
-                memory_bound: _,
-                alive_instances,
-            } => {
-                debug_assert!(instances.get(instance).is_some());
-                instances.remove(instance);
-                alive_instances.remove(instance);
-            }
-        }
-    }
-
-    #[inline]
     fn close_stream(&mut self) {
         match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { buffer: None, .. }
-            | StreamBuffer::Instances { .. } => {
+            UnparameterizedStreamBuffer::SingleValue(_)
+            | UnparameterizedStreamBuffer::Static(_)
+            | UnparameterizedStreamBuffer::Dynamic { buffer: None, .. } => {
                 unreachable!()
             }
 
-            StreamBuffer::Dynamic {
+            UnparameterizedStreamBuffer::Dynamic {
                 buffer: buffer @ Some(_),
                 ..
             } => *buffer = None,
@@ -265,75 +245,22 @@ impl StreamBuffer {
     }
 
     #[inline]
-    pub(crate) fn take_instances(&mut self) -> HashSet<Rc<Instance>> {
-        match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { .. } => unreachable!(),
-            StreamBuffer::Instances {
-                instances: _,
-                memory_bound: _,
-                alive_instances,
-            } => std::mem::take(alive_instances),
-        }
-    }
-
-    #[inline]
-    pub(crate) fn return_instances(&mut self, instances: HashSet<Rc<Instance>>) {
-        match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { .. } => unreachable!(),
-            StreamBuffer::Instances {
-                instances: _,
-                memory_bound: _,
-                alive_instances,
-            } => *alive_instances = instances,
-        }
-    }
-
-    #[inline]
     fn stream_is_alive(&self) -> bool {
         match self {
-            StreamBuffer::SingleValue(_) | StreamBuffer::Static(_) => true,
-            StreamBuffer::Dynamic {
+            UnparameterizedStreamBuffer::SingleValue(_)
+            | UnparameterizedStreamBuffer::Static(_) => true,
+            UnparameterizedStreamBuffer::Dynamic {
                 buffer,
                 memory_bound: _,
             } => buffer.is_some(),
-            StreamBuffer::Instances { .. } => unreachable!(),
-        }
-    }
-
-    #[inline]
-    fn instance_is_alive(&self, instance: &Vec<Value>) -> bool {
-        match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { .. } => unreachable!(),
-            StreamBuffer::Instances {
-                instances,
-                memory_bound: _,
-                alive_instances: _,
-            } => instances.contains_key(instance),
-        }
-    }
-
-    #[inline]
-    fn instances(&self) -> impl Iterator<Item = &Rc<Instance>> + '_ {
-        match self {
-            StreamBuffer::SingleValue(_)
-            | StreamBuffer::Static(_)
-            | StreamBuffer::Dynamic { .. } => unreachable!(),
-            StreamBuffer::Instances {
-                alive_instances, ..
-            } => alive_instances.iter(),
         }
     }
 }
 
 pub(crate) struct Memory {
-    inputs: Vec<StreamBuffer>,
-    outputs: Vec<StreamBuffer>,
+    inputs: Vec<UnparameterizedStreamBuffer>,
+    parameterized_outputs: Vec<ParameterizedStreamBuffer>,
+    unparameterized_outputs: Vec<UnparameterizedStreamBuffer>,
     // pub(crate) sliding_windows: Vec<Box<dyn SlidingWindowTrait>>,
     // pub(crate) instanced_sliding_windows: Vec<HashMap<Rc<Instance>, Box<dyn SlidingWindowTrait>>>,
     // instance_windows: Vec<Box<dyn InstanceWindowTrait>>,
@@ -348,70 +275,66 @@ impl Memory {
         self.inputs[sr].replace_value(value);
     }
 
-    pub(crate) fn shift_output_value(&mut self, sr: OutputReference) {
-        self.outputs[sr].push_value()
+    pub(crate) fn shift_output_value(&mut self, sr: usize) {
+        self.unparameterized_outputs[sr].push_value()
     }
 
-    pub(crate) fn eval_output_value(&mut self, sr: OutputReference, value: Value) {
-        self.outputs[sr].replace_value(value);
+    pub(crate) fn eval_output_value(&mut self, sr: usize, value: Value) {
+        self.unparameterized_outputs[sr].replace_value(value);
     }
 
-    pub(crate) fn shift_output_instance(&mut self, sr: OutputReference, instance: &Rc<Instance>) {
-        self.outputs[sr].push_instance_value(instance)
+    pub(crate) fn shift_output_instance(&mut self, sr: usize, instance: &Rc<Instance>) {
+        self.parameterized_outputs[sr].push_instance_value(instance)
     }
 
     pub(crate) fn eval_output_instance(
         &mut self,
-        sr: OutputReference,
+        sr: usize,
         instance: &Rc<Instance>,
         value: Value,
     ) {
-        self.outputs[sr].replace_instance_value(instance, value)
+        self.parameterized_outputs[sr].replace_instance_value(instance, value)
     }
 
     pub(crate) fn get_input_value(&self, sr: InputReference, offset: u32) -> Value {
         self.inputs[sr].get_value(offset)
     }
 
-    pub(crate) fn get_output_value(&self, sr: OutputReference, offset: u32) -> Value {
-        self.outputs[sr].get_value(offset)
+    pub(crate) fn get_output_value(&self, sr: usize, offset: u32) -> Value {
+        self.unparameterized_outputs[sr].get_value(offset)
     }
 
     pub(crate) fn get_output_instance_value(
         &self,
-        sr: OutputReference,
+        sr: usize,
         instance: &Instance,
         offset: u32,
     ) -> Value {
-        self.outputs[sr].get_instance_value(instance, offset)
+        self.parameterized_outputs[sr].get_instance_value(instance, offset)
     }
 
-    pub(crate) fn spawn_instance(&mut self, sr: OutputReference, instance: Rc<Instance>) -> bool {
-        self.outputs[sr].spawn_instance(instance)
+    pub(crate) fn spawn_instance(&mut self, sr: usize, instance: Rc<Instance>) -> bool {
+        self.parameterized_outputs[sr].spawn_instance(instance)
     }
 
-    pub(crate) fn spawn_stream(&mut self, sr: OutputReference) -> bool {
-        self.outputs[sr].spawn_stream()
+    pub(crate) fn spawn_stream(&mut self, sr: usize) -> bool {
+        self.unparameterized_outputs[sr].spawn_stream()
     }
 
-    pub(crate) fn buffer(&mut self, sr: OutputReference) -> &mut StreamBuffer {
-        &mut self.outputs[sr]
+    pub(crate) fn stream_is_alive(&self, sr: usize) -> bool {
+        self.unparameterized_outputs[sr].stream_is_alive()
     }
 
-    pub(crate) fn stream_is_alive(&self, sr: OutputReference) -> bool {
-        self.outputs[sr].stream_is_alive()
+    pub(crate) fn instance_is_alive(&self, sr: usize, instance: &Vec<Value>) -> bool {
+        self.parameterized_outputs[sr].instance_is_alive(instance)
     }
 
-    pub(crate) fn instance_is_alive(&self, sr: OutputReference, instance: &Vec<Value>) -> bool {
-        self.outputs[sr].instance_is_alive(instance)
+    pub(crate) fn close_stream(&mut self, sr: usize) {
+        self.unparameterized_outputs[sr].close_stream();
     }
 
-    pub(crate) fn close_stream(&mut self, sr: OutputReference) {
-        self.outputs[sr].close_stream();
-    }
-
-    pub(crate) fn close_instance(&mut self, sr: OutputReference, instance: &Rc<Instance>) {
-        self.outputs[sr].close_instance(instance);
+    pub(crate) fn close_instance(&mut self, sr: usize, instance: &Rc<Instance>) {
+        self.parameterized_outputs[sr].close_instance(instance);
     }
 
     pub(crate) fn sliding_window_accept_value(
@@ -465,7 +388,11 @@ impl Memory {
     }
 
     pub(crate) fn instances(&self, idx: usize) -> impl Iterator<Item = &Rc<Instance>> + '_ {
-        self.outputs[idx].instances()
+        self.parameterized_outputs[idx].instances()
+    }
+
+    pub(crate) fn instance_buffer(&mut self, sr: usize) -> &mut ParameterizedStreamBuffer {
+        &mut self.parameterized_outputs[sr]
     }
 }
 

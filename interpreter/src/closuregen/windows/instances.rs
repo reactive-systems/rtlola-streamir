@@ -14,12 +14,12 @@ use super::aggregations::Aggregation;
 use super::InstanceWindowTrait;
 
 pub(crate) struct InstanceWindow<OP: Aggregation, const FRESH: bool> {
-    sr: OutputReference,
+    sr: usize,
     phantom: PhantomData<OP>,
 }
 
 impl<OP: Aggregation, const FRESH: bool> InstanceWindow<OP, FRESH> {
-    pub(crate) fn new(sr: OutputReference) -> Self {
+    pub(crate) fn new(sr: usize) -> Self {
         Self {
             sr,
             phantom: PhantomData,
@@ -56,12 +56,12 @@ impl<OP: Aggregation> InstanceWindowTrait for InstanceWindow<OP, true> {
 
 pub(crate) struct ConditionalInstanceWindow<OP: Aggregation, const FRESH: bool> {
     condition: CompiledExpr,
-    sr: OutputReference,
+    sr: usize,
     phantom: PhantomData<OP>,
 }
 
 impl<OP: Aggregation, const FRESH: bool> ConditionalInstanceWindow<OP, FRESH> {
-    pub(crate) fn new(condition: CompiledExpr, sr: OutputReference) -> Self {
+    pub(crate) fn new(condition: CompiledExpr, sr: usize) -> Self {
         Self {
             condition,
             sr,
@@ -73,7 +73,7 @@ impl<OP: Aggregation, const FRESH: bool> ConditionalInstanceWindow<OP, FRESH> {
         &self,
         iter: impl Iterator<Item = &'a Rc<Instance>>,
         ts: Time,
-        sr: OutputReference,
+        sr: usize,
         ctx: &EvaluationContext<'a>,
     ) -> Value {
         iter.filter_map(|instance| {

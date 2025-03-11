@@ -192,12 +192,18 @@ impl Event for DeadlineEvent {
     }
 
     fn eval_dynamic_stream(ctx: &EvaluationContext, sr: OutputReference, inputs: &Self) -> bool {
-        inputs.is_dynamic && ctx.schedule.get_dynamic().streams.contains(sr)
+        inputs.is_dynamic
+            && ctx
+                .schedule
+                .get_dynamic()
+                .streams
+                .contains(sr.parameterized_idx())
     }
 
     fn eval_dynamic_instance(ctx: &EvaluationContext, sr: OutputReference, inputs: &Self) -> bool {
         inputs.is_dynamic
-            && ctx.schedule.get_dynamic().instances[sr].contains(ctx.parameter.as_ref().unwrap())
+            && ctx.schedule.get_dynamic().instances[sr.parameterized_idx()]
+                .contains(ctx.parameter.as_ref().unwrap())
     }
 
     fn eval_static_stream(indices: &BitSet, inputs: &Self) -> bool {

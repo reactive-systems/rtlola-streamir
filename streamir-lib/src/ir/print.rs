@@ -1,7 +1,7 @@
 use std::{collections::HashMap, fmt::Write, time::Duration};
 
 use itertools::Itertools;
-use rtlola_frontend::mir::{InputReference, OutputReference};
+use rtlola_frontend::mir::InputReference;
 
 use crate::formatter::{
     expressions::{
@@ -15,7 +15,8 @@ use crate::formatter::{
 };
 
 use super::{
-    Expr, Guard, LocalFreq, LocalFreqRef, Stmt, StreamIr, StreamReference, Type, WindowReference,
+    Expr, Guard, LocalFreq, LocalFreqRef, OutputReference, Stmt, StreamIr, StreamReference, Type,
+    WindowReference,
 };
 
 pub struct DebugFormatter {
@@ -337,15 +338,32 @@ impl<'a> DefaultExprFormatter for StreamIrPrinter<'a> {
 
     fn sliding_window_access(&self, window_idx: usize, default: Option<Expr>) -> String {
         let target_name = self.name(self.window_targets[&WindowReference::Sliding(window_idx)]);
-        todo!()
+        let c = format!("{target_name}.aggregate_sliding({window_idx})");
+        if let Some(default) = default {
+            format!("{c}.defaults(to: {})", self.expr(default))
+        } else {
+            c
+        }
     }
 
     fn discrete_window_access(&self, window_idx: usize, default: Option<Expr>) -> String {
-        todo!()
+        let target_name = self.name(self.window_targets[&WindowReference::Sliding(window_idx)]);
+        let c = format!("{target_name}.aggregate_discrete({window_idx})");
+        if let Some(default) = default {
+            format!("{c}.defaults(to: {})", self.expr(default))
+        } else {
+            c
+        }
     }
 
     fn instance_aggregation(&self, window_idx: usize, default: Option<Expr>) -> String {
-        todo!()
+        let target_name = self.name(self.window_targets[&WindowReference::Sliding(window_idx)]);
+        let c = format!("{target_name}.aggregate_instances({window_idx})");
+        if let Some(default) = default {
+            format!("{c}.defaults(to: {})", self.expr(default))
+        } else {
+            c
+        }
     }
 
     fn parameter_access(&self, sr: StreamReference, p: usize) -> String {

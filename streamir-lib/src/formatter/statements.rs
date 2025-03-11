@@ -102,7 +102,7 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
         <Self as DefaultStmtFormatter>::shift(&self, sr)
     }
 
-    fn input(&self, sr: OutputReference) -> Self::Return {
+    fn input(&self, sr: InputReference) -> Self::Return {
         <Self as DefaultStmtFormatter>::input(&self, sr)
     }
 

@@ -5,7 +5,7 @@ use streamir_lib::{
     formatter::expressions::ExprFormatter,
     ir::{
         expressions::{Constant, Expr, Function, Operator},
-        StreamReference, Type, WindowReference,
+        OutputReference, StreamReference, Type, WindowReference,
     },
 };
 
@@ -149,8 +149,11 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
             StreamReference::In(sr) => {
                 CompiledExpr::new(move |ctx| ctx.memory.get_input_value(sr, 0))
             }
-            StreamReference::Out(sr) => {
-                if !parameters.is_empty() {
+            StreamReference::Out(sr) => match sr {
+                OutputReference::Unparameterized(i) => {
+                    CompiledExpr::new(move |ctx| ctx.memory.get_output_value(i, 0))
+                }
+                OutputReference::Parameterized(i) => {
                     let parameters: Vec<_> = parameters
                         .into_iter()
                         .map(|param| self.expr(param))
@@ -158,12 +161,10 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     CompiledExpr::new(move |ctx| {
                         let parameters: Vec<_> =
                             parameters.iter().map(|param| param.execute(ctx)).collect();
-                        ctx.memory.get_output_instance_value(sr, &parameters, 0)
+                        ctx.memory.get_output_instance_value(i, &parameters, 0)
                     })
-                } else {
-                    CompiledExpr::new(move |ctx| ctx.memory.get_output_value(sr, 0))
                 }
-            }
+            },
         }
     }
 
@@ -181,8 +182,13 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     .get_input_value(sr, offset)
                     .unwrap_or_else(|| default.execute(ctx))
             }),
-            StreamReference::Out(sr) => {
-                if !parameters.is_empty() {
+            StreamReference::Out(sr) => match sr {
+                OutputReference::Unparameterized(sr) => CompiledExpr::new(move |ctx| {
+                    ctx.memory
+                        .get_output_value(sr, offset)
+                        .unwrap_or_else(|| default.execute(ctx))
+                }),
+                OutputReference::Parameterized(sr) => {
                     let parameters: Vec<_> = parameters
                         .into_iter()
                         .map(|param| self.expr(param))
@@ -194,14 +200,8 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                             .get_output_instance_value(sr, &parameters, offset)
                             .unwrap_or_else(|| default.execute(ctx))
                     })
-                } else {
-                    CompiledExpr::new(move |ctx| {
-                        ctx.memory
-                            .get_output_value(sr, offset)
-                            .unwrap_or_else(|| default.execute(ctx))
-                    })
                 }
-            }
+            },
         }
     }
 
@@ -218,8 +218,13 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     .get_input_value(sr, 0)
                     .unwrap_or_else(|| default.execute(ctx))
             }),
-            StreamReference::Out(sr) => {
-                if !parameters.is_empty() {
+            StreamReference::Out(sr) => match sr {
+                OutputReference::Unparameterized(sr) => CompiledExpr::new(move |ctx| {
+                    ctx.memory
+                        .get_output_value(sr, 0)
+                        .unwrap_or_else(|| default.execute(ctx))
+                }),
+                OutputReference::Parameterized(sr) => {
                     let parameters: Vec<_> = parameters
                         .into_iter()
                         .map(|param| self.expr(param))
@@ -231,14 +236,8 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                             .get_output_instance_value(sr, &parameters, 0)
                             .unwrap_or_else(|| default.execute(ctx))
                     })
-                } else {
-                    CompiledExpr::new(move |ctx| {
-                        ctx.memory
-                            .get_output_value(sr, 0)
-                            .unwrap_or_else(|| default.execute(ctx))
-                    })
                 }
-            }
+            },
         }
     }
 
@@ -257,8 +256,15 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     default.execute(ctx)
                 }
             }),
-            StreamReference::Out(sr) => {
-                if !parameters.is_empty() {
+            StreamReference::Out(sr) => match sr {
+                OutputReference::Unparameterized(sr) => CompiledExpr::new(move |ctx| {
+                    if ctx.fresh_outputs.contains(sr) {
+                        ctx.memory.get_output_value(sr, 0)
+                    } else {
+                        default.execute(ctx)
+                    }
+                }),
+                OutputReference::Parameterized(sr) => {
                     let parameters: Vec<_> = parameters
                         .into_iter()
                         .map(|param| self.expr(param))
@@ -268,16 +274,8 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                             parameters.iter().map(|param| param.execute(ctx)).collect();
                         todo!()
                     })
-                } else {
-                    CompiledExpr::new(move |ctx| {
-                        if ctx.fresh_outputs.contains(sr) {
-                            ctx.memory.get_output_value(sr, 0)
-                        } else {
-                            default.execute(ctx)
-                        }
-                    })
                 }
-            }
+            },
         }
     }
 
@@ -286,8 +284,11 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
             StreamReference::In(sr) => {
                 CompiledExpr::new(move |ctx| Value::Bool(ctx.fresh_inputs.contains(sr)))
             }
-            StreamReference::Out(sr) => {
-                if !parameters.is_empty() {
+            StreamReference::Out(sr) => match sr {
+                OutputReference::Unparameterized(sr) => {
+                    CompiledExpr::new(move |ctx| Value::Bool(ctx.fresh_outputs.contains(sr)))
+                }
+                OutputReference::Parameterized(sr) => {
                     let parameters: Vec<_> = parameters
                         .into_iter()
                         .map(|param| self.expr(param))
@@ -297,10 +298,8 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                             parameters.iter().map(|param| param.execute(ctx)).collect();
                         todo!()
                     })
-                } else {
-                    CompiledExpr::new(move |ctx| Value::Bool(ctx.fresh_outputs.contains(sr)))
                 }
-            }
+            },
         }
     }
 

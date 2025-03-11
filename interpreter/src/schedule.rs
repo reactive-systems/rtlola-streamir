@@ -88,9 +88,11 @@ impl DynamicSchedule {
             self.current.time = state.time;
             state.time += self.sr2period[&state.deadline];
             if let Some(inst) = &state.deadline.instance {
-                self.current.instances[state.deadline.sr].insert(inst.clone());
+                self.current.instances[state.deadline.sr.parameterized_idx()].insert(inst.clone());
             } else {
-                self.current.streams.insert(state.deadline.sr);
+                self.current
+                    .streams
+                    .insert(state.deadline.sr.unparameterized_idx());
             }
 
             has_event = true;

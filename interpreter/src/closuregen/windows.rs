@@ -102,17 +102,23 @@ impl<E: Event + 'static> Closuregen<E> {
         };
 
         match (window.op, ty, selection) {
-            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::All) => Box::new(
-                InstanceWindow::<aggregations::Sum<Unsigned>, false>::new(target.out_idx()),
-            ),
-            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::Fresh) => Box::new(
-                InstanceWindow::<aggregations::Sum<Unsigned>, true>::new(target.out_idx()),
-            ),
+            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::All) => {
+                Box::new(InstanceWindow::<aggregations::Sum<Unsigned>, false>::new(
+                    target.out_idx().parameterized_idx(),
+                ))
+            }
+            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::Fresh) => {
+                Box::new(InstanceWindow::<aggregations::Sum<Unsigned>, true>::new(
+                    target.out_idx().parameterized_idx(),
+                ))
+            }
             (WindowOperation::Sum, Type::UInt(_), InstanceSelection::FilteredAll { cond, .. }) => {
                 Box::new(ConditionalInstanceWindow::<
                     aggregations::Sum<Unsigned>,
                     false,
-                >::new(self.expr(cond), target.out_idx()))
+                >::new(
+                    self.expr(cond), target.out_idx().parameterized_idx()
+                ))
             }
             (
                 WindowOperation::Sum,
@@ -121,29 +127,29 @@ impl<E: Event + 'static> Closuregen<E> {
             ) => Box::new(
                 ConditionalInstanceWindow::<aggregations::Sum<Unsigned>, true>::new(
                     self.expr(cond),
-                    target.out_idx(),
+                    target.out_idx().parameterized_idx(),
                 ),
             ),
             (WindowOperation::Count, _, InstanceSelection::All) => {
                 Box::new(InstanceWindow::<aggregations::Count, false>::new(
-                    target.out_idx(),
+                    target.out_idx().parameterized_idx(),
                 ))
             }
             (WindowOperation::Count, _, InstanceSelection::Fresh) => {
                 Box::new(InstanceWindow::<aggregations::Count, true>::new(
-                    target.out_idx(),
+                    target.out_idx().parameterized_idx(),
                 ))
             }
             (WindowOperation::Count, _, InstanceSelection::FilteredAll { cond, .. }) => Box::new(
                 ConditionalInstanceWindow::<aggregations::Count, false>::new(
                     self.expr(cond),
-                    target.out_idx(),
+                    target.out_idx().parameterized_idx(),
                 ),
             ),
             (WindowOperation::Count, _, InstanceSelection::FilteredFresh { cond, .. }) => {
                 Box::new(ConditionalInstanceWindow::<aggregations::Count, true>::new(
                     self.expr(cond),
-                    target.out_idx(),
+                    target.out_idx().parameterized_idx(),
                 ))
             }
             op => unimplemented!("{:?}", op),

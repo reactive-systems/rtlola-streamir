@@ -40,16 +40,15 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
             StreamReference::In(idx) => {
                 CompiledStmt::new(move |_ev, ctx| ctx.memory.shift_input(idx))
             }
-            StreamReference::Out(idx) => {
-                if self.is_parameterized(sr) {
-                    CompiledStmt::new(move |_ev, ctx| {
-                        ctx.memory
-                            .shift_output_instance(idx, ctx.parameter.as_ref().unwrap())
-                    })
-                } else {
-                    CompiledStmt::new(move |_ev, ctx| ctx.memory.shift_output_value(idx))
+            StreamReference::Out(idx) => match idx {
+                OutputReference::Unparameterized(i) => {
+                    CompiledStmt::new(move |_ev, ctx| ctx.memory.shift_output_value(i))
                 }
-            }
+                OutputReference::Parameterized(i) => CompiledStmt::new(move |_ev, ctx| {
+                    ctx.memory
+                        .shift_output_instance(i, ctx.parameter.as_ref().unwrap())
+                }),
+            },
         }
     }
 
@@ -69,33 +68,31 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
     fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return {
         let compiled_expr = self.expr(with);
         let windows = self.accept_values(StreamReference::Out(sr));
-        if !self.is_parameterized(StreamReference::Out(sr)) {
-            CompiledStmt::new(move |_ev, ctx| {
+        match sr {
+            OutputReference::Unparameterized(i) => CompiledStmt::new(move |_ev, ctx| {
                 let new_value = compiled_expr.execute(ctx);
-                ctx.fresh_outputs.insert(sr);
+                ctx.fresh_outputs.insert(i);
                 windows.execute(&new_value, ctx);
-                ctx.memory.eval_output_value(sr, new_value);
-            })
-        } else {
-            CompiledStmt::new(move |_, ctx| {
+                ctx.memory.eval_output_value(i, new_value);
+            }),
+            OutputReference::Parameterized(i) => CompiledStmt::new(move |_, ctx| {
                 let new_value = compiled_expr.execute(ctx);
                 windows.execute(&new_value, ctx);
-                ctx.instances[sr].eval(ctx.parameter.as_ref().unwrap().clone());
+                ctx.instances[i].eval(ctx.parameter.as_ref().unwrap().clone());
                 ctx.memory
-                    .eval_output_instance(sr, ctx.parameter.as_ref().unwrap(), new_value);
-            })
+                    .eval_output_instance(i, ctx.parameter.as_ref().unwrap(), new_value);
+            }),
         }
     }
 
     fn close(&self, sr: OutputReference) -> Self::Return {
-        if !self.is_parameterized(StreamReference::Out(sr)) {
-            CompiledStmt::new(move |_, ctx| {
-                ctx.closing_streams.insert(sr);
-            })
-        } else {
-            CompiledStmt::new(move |_, ctx| {
-                ctx.instances[sr].close(ctx.parameter.as_ref().unwrap().clone());
-            })
+        match sr {
+            OutputReference::Unparameterized(i) => CompiledStmt::new(move |_, ctx| {
+                ctx.closing_streams.insert(i);
+            }),
+            OutputReference::Parameterized(i) => CompiledStmt::new(move |_, ctx| {
+                ctx.instances[i].close(ctx.parameter.as_ref().unwrap().clone());
+            }),
         }
     }
 
@@ -122,17 +119,18 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
 
     fn iterate(&self, sr: OutputReference, inner: Stmt) -> Self::Return {
         let compiled_stmt = self.stmt(inner);
+        let sr = sr.parameterized_idx();
         CompiledStmt::new(move |ev, ctx| {
             // we replace the buffer with a default value during iteration,
             // but need to ensure it is returned afterwards.
             // This is only possible because for every iterate parameters block,
             // it can never happen an instance is spawned or removed from the memory inside the block.
-            let instances = ctx.memory.buffer(sr).take_instances();
+            let instances = ctx.memory.instance_buffer(sr).take_instances();
             for p in &instances {
                 ctx.parameter = Some(p.clone());
                 compiled_stmt.execute(ev, ctx);
             }
-            ctx.memory.buffer(sr).return_instances(instances);
+            ctx.memory.instance_buffer(sr).return_instances(instances);
         })
     }
 
@@ -142,6 +140,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
             .into_iter()
             .map(|p| self.expr(p))
             .collect::<Vec<_>>();
+        let sr = sr.parameterized_idx();
         CompiledStmt::new(move |ev, ctx| {
             let instance = parameter_expr
                 .iter()
