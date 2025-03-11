@@ -32,10 +32,6 @@ pub fn optimize(ir: StreamIr, optimizations: Vec<Box<dyn Optimization>>) -> Stre
 
 pub fn translate<F: StreamIrFormatter>(ir: StreamIr) -> F::Return {
     let formatter = F::new(&ir);
-    let StreamIr {
-        stmt,
-        sr2memory: _,
-        wref2window: _,
-    } = ir;
+    let StreamIr { stmt, .. } = ir;
     formatter.format(stmt)
 }

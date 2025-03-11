@@ -17,6 +17,7 @@ pub struct StreamIr {
     pub(crate) stmt: Stmt,
     pub(crate) sr2memory: HashMap<StreamReference, Memory>,
     pub(crate) wref2window: HashMap<WindowReference, Window>,
+    pub(crate) lref2lfreq: HashMap<LocalFreqRef, LocalFreq>,
 }
 
 impl StreamIr {
@@ -89,10 +90,19 @@ pub enum Guard {
     Alive(StreamReference),
     Dynamic(Expr),
     GlobalFreq(Duration),
-    LocalFreq { dur: Duration, sr: StreamReference },
+    LocalFreq(LocalFreqRef),
     And { lhs: Box<Guard>, rhs: Box<Guard> },
     Or { lhs: Box<Guard>, rhs: Box<Guard> },
     Constant(bool),
+}
+
+pub type LocalFreqRef = usize;
+
+#[derive(Debug, Clone, Copy)]
+pub struct LocalFreq {
+    pub dur: Duration,
+    pub sr: StreamReference,
+    pub reference: LocalFreqRef,
 }
 
 /// Allows for referencing an input stream within the specification.

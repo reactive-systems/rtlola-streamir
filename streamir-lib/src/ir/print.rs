@@ -14,12 +14,15 @@ use crate::formatter::{
     StreamIrFormatter,
 };
 
-use super::{Expr, Guard, Stmt, StreamIr, StreamReference, Type, WindowReference};
+use super::{
+    Expr, Guard, LocalFreq, LocalFreqRef, Stmt, StreamIr, StreamReference, Type, WindowReference,
+};
 
 pub struct DebugFormatter {
     sr2name: HashMap<StreamReference, String>,
     sr2parameter: HashMap<StreamReference, Vec<String>>,
     window_targets: HashMap<WindowReference, StreamReference>,
+    lref2lfreq: HashMap<LocalFreqRef, LocalFreq>,
 }
 
 impl StreamIrFormatter for DebugFormatter {
@@ -52,15 +55,23 @@ impl StreamIrFormatter for DebugFormatter {
             .iter()
             .map(|(wref, memory)| (*wref, memory.target))
             .collect();
+        let lref2lfreq = ir.lref2lfreq.clone();
         Self {
             sr2name,
             sr2parameter,
             window_targets,
+            lref2lfreq,
         }
     }
 
     fn format(&self, stmt: Stmt) -> Self::Return {
-        StreamIrPrinter::new(&self.sr2name, &self.sr2parameter, &self.window_targets).stmt(stmt)
+        StreamIrPrinter::new(
+            &self.sr2name,
+            &self.sr2parameter,
+            &self.window_targets,
+            &self.lref2lfreq,
+        )
+        .stmt(stmt)
     }
 }
 
@@ -69,6 +80,7 @@ struct StreamIrPrinter<'a> {
     sr2name: &'a HashMap<StreamReference, String>,
     sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
     window_targets: &'a HashMap<WindowReference, StreamReference>,
+    lref2lfreq: &'a HashMap<LocalFreqRef, LocalFreq>,
 }
 
 impl<'a> StreamIrPrinter<'a> {
@@ -76,12 +88,14 @@ impl<'a> StreamIrPrinter<'a> {
         sr2name: &'a HashMap<StreamReference, String>,
         sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
         window_targets: &'a HashMap<WindowReference, StreamReference>,
+        lref2lfreq: &'a HashMap<LocalFreqRef, LocalFreq>,
     ) -> Self {
         Self {
             whitespace_counter: 0,
             sr2name,
             sr2parameter,
             window_targets,
+            lref2lfreq,
         }
     }
 
@@ -91,6 +105,7 @@ impl<'a> StreamIrPrinter<'a> {
             sr2name: self.sr2name,
             sr2parameter: self.sr2parameter,
             window_targets: self.window_targets,
+            lref2lfreq: self.lref2lfreq,
         }
     }
 
@@ -268,8 +283,13 @@ impl<'a> DefaultGuardFormatter for StreamIrPrinter<'a> {
         format!("@Global({}s)", duration.as_secs_f64())
     }
 
-    fn local_freq(&self, duration: Duration, sr: StreamReference) -> String {
-        format!("@Local({}s, {})", duration.as_secs_f64(), self.name(sr))
+    fn local_freq(&self, lref: LocalFreqRef) -> String {
+        let LocalFreq {
+            dur,
+            sr,
+            reference: _,
+        } = self.lref2lfreq[&lref];
+        format!("@Local({}s, {})", dur.as_secs_f64(), self.name(sr))
     }
 
     fn constant(&self, b: bool) -> String {

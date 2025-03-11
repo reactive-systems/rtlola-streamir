@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::ir::{expressions::Expr, Guard, StreamReference};
+use crate::ir::{expressions::Expr, Guard, LocalFreqRef, StreamReference};
 
 pub trait GuardFormatter {
     type Return;
@@ -8,7 +8,7 @@ pub trait GuardFormatter {
     fn alive(&self, sr: StreamReference) -> Self::Return;
     fn dynamic(&self, expr: Expr) -> Self::Return;
     fn global_freq(&self, duration: Duration) -> Self::Return;
-    fn local_freq(&self, duration: Duration, sr: StreamReference) -> Self::Return;
+    fn local_freq(&self, freq_ref: LocalFreqRef) -> Self::Return;
     fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return;
     fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return;
     fn constant(&self, b: bool) -> Self::Return;
@@ -19,7 +19,7 @@ pub trait GuardFormatter {
             Guard::Alive(sr) => self.alive(sr),
             Guard::Dynamic(expr) => self.dynamic(expr),
             Guard::GlobalFreq(duration) => self.global_freq(duration),
-            Guard::LocalFreq { dur, sr } => self.local_freq(dur, sr),
+            Guard::LocalFreq(freq_ref) => self.local_freq(freq_ref),
             Guard::And { lhs, rhs } => self.and(*lhs, *rhs),
             Guard::Or { lhs, rhs } => self.or(*lhs, *rhs),
             Guard::Constant(b) => self.constant(b),
@@ -32,7 +32,7 @@ pub trait DefaultGuardFormatter {
     fn alive(&self, sr: StreamReference) -> String;
     fn dynamic(&self, expr: Expr) -> String;
     fn global_freq(&self, duration: Duration) -> String;
-    fn local_freq(&self, duration: Duration, sr: StreamReference) -> String;
+    fn local_freq(&self, freq_ref: LocalFreqRef) -> String;
     fn constant(&self, b: bool) -> String;
 }
 
@@ -55,8 +55,8 @@ impl<F: DefaultGuardFormatter> GuardFormatter for F {
         <Self as DefaultGuardFormatter>::global_freq(&self, duration)
     }
 
-    fn local_freq(&self, duration: Duration, sr: StreamReference) -> Self::Return {
-        <Self as DefaultGuardFormatter>::local_freq(&self, duration, sr)
+    fn local_freq(&self, freq_ref: LocalFreqRef) -> Self::Return {
+        <Self as DefaultGuardFormatter>::local_freq(&self, freq_ref)
     }
 
     fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return {

@@ -1,14 +1,3 @@
-#[derive(Clone, Eq, PartialEq, Hash, Debug)]
-pub enum Value {
-    Bool(bool),
-    Unsigned(u64),
-    Signed(i64),
-    Float(NotNan<f64>),
-    Str(String),
-    Tuple(Vec<Value>),
-    None,
-}
-
 use std::cmp::Ordering;
 use std::fmt::{Display, Formatter};
 use std::ops::{
@@ -20,6 +9,17 @@ use ordered_float::NotNan;
 use streamir_lib::ir::Type;
 use thiserror::Error;
 use Value::*;
+
+#[derive(Clone, Eq, PartialEq, Hash, Debug)]
+pub enum Value {
+    Bool(bool),
+    Unsigned(u64),
+    Signed(i64),
+    Float(NotNan<f64>),
+    Str(String),
+    Tuple(Vec<Value>),
+    None,
+}
 
 impl Value {
     pub(crate) fn as_bool(&self) -> bool {

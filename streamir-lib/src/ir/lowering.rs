@@ -18,6 +18,7 @@ use super::{
     memory::{Memory, Parameter, StreamBuffer, StreamMemory},
     Guard, IfStmt, Stmt, StreamIr, StreamReference, Type, WindowReference,
 };
+use super::{LocalFreq, LocalFreqRef};
 
 impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
     type Error = LoweringError;
@@ -35,6 +36,8 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             global_tags: _,
         } = value;
 
+        let mut lref2lfreq: HashMap<LocalFreqRef, LocalFreq> = HashMap::new();
+
         let (sr2memory_inputs, input_stmts): (HashMap<_, _>, Vec<_>) = inputs
             .into_iter()
             .map(|i| {
@@ -48,7 +51,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             .into_iter()
             .map(|o| {
                 let sr = o.reference.into();
-                let (mem, stmts) = StreamIr::lower_output(o)?;
+                let (mem, stmts) = StreamIr::lower_output(o, &mut lref2lfreq)?;
                 Ok(((sr, mem), stmts))
             })
             .collect::<Result<Vec<_>, _>>()?
@@ -91,6 +94,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             stmt: layers,
             sr2memory,
             wref2window,
+            lref2lfreq,
         })
     }
 }
@@ -145,6 +149,7 @@ impl StreamIr {
 
     fn lower_output(
         output: rtlola_frontend::mir::OutputStream,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<(Memory, [(MyLayer, Stmt); 4]), LoweringError> {
         let rtlola_frontend::mir::OutputStream {
             name,
@@ -166,11 +171,11 @@ impl StreamIr {
         let parameter = params.into_iter().map(|p| p.into()).collect();
         let has_spawn = spawn.condition.is_some(); //???
         let has_close = close.condition.is_some(); //???
-        let spawn = StreamIr::lower_spawn(sr, spawn)?;
-        let (shift, eval) = StreamIr::lower_eval(sr, eval)?;
+        let spawn = StreamIr::lower_spawn(sr, spawn, lref2lfreq)?;
+        let (shift, eval) = StreamIr::lower_eval(sr, eval, lref2lfreq)?;
         let shift = shift.iterate(sr, &parameter);
         let eval = eval.iterate(sr, &parameter);
-        let close = StreamIr::lower_close(sr, close)?.iterate(sr, &parameter);
+        let close = StreamIr::lower_close(sr, close, lref2lfreq)?.iterate(sr, &parameter);
         let mem = Memory {
             buffer: parameter
                 .is_empty()
@@ -200,13 +205,14 @@ impl StreamIr {
     fn lower_spawn(
         sr: StreamReference,
         spawn: rtlola_frontend::mir::Spawn,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Stmt, LoweringError> {
         let rtlola_frontend::mir::Spawn {
             expression,
             pacing,
             condition,
         } = spawn;
-        let guard = Self::lower_guard(pacing, condition, sr)?;
+        let guard = Self::lower_guard(pacing, condition, sr, lref2lfreq)?;
         Ok(Stmt::Spawn {
             sr: sr.out_idx(),
             with: expression.map(Expr::try_from).transpose()?,
@@ -217,6 +223,7 @@ impl StreamIr {
     fn lower_eval(
         sr: StreamReference,
         eval: rtlola_frontend::mir::Eval,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<(Stmt, Stmt), LoweringError> {
         let rtlola_frontend::mir::Eval {
             clauses,
@@ -229,7 +236,7 @@ impl StreamIr {
                 with: expr.try_into()?,
             })
         };
-        let construct =
+        let mut construct =
             |f: Box<dyn Fn(rtlola_frontend::mir::Expression) -> Result<Stmt, LoweringError>>| {
                 let mut clauses = clauses.clone();
                 let last = clauses
@@ -240,7 +247,7 @@ impl StreamIr {
                              expression,
                              pacing,
                          }| {
-                            let guard = Self::lower_guard(pacing, condition, sr)?;
+                            let guard = Self::lower_guard(pacing, condition, sr, lref2lfreq)?;
                             Ok(f(expression)?.filter(guard))
                         },
                     )
@@ -253,7 +260,7 @@ impl StreamIr {
                          expression,
                          pacing,
                      }| {
-                        let guard = Self::lower_guard(pacing, condition, sr)?;
+                        let guard = Self::lower_guard(pacing, condition, sr, lref2lfreq)?;
                         Ok(f(expression)?.filter_else(guard, alt?))
                     },
                 )
@@ -264,13 +271,14 @@ impl StreamIr {
     fn lower_close(
         sr: StreamReference,
         close: rtlola_frontend::mir::Close,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Stmt, LoweringError> {
         let rtlola_frontend::mir::Close {
             condition, pacing, ..
         } = close;
         Ok(Stmt::Close(sr.out_idx()).filter(
             condition
-                .map(|g| Self::lower_guard(pacing, Some(g), sr))
+                .map(|g| Self::lower_guard(pacing, Some(g), sr, lref2lfreq))
                 .unwrap_or_else(|| Ok(Guard::Constant(false)))?,
         ))
     }
@@ -279,13 +287,48 @@ impl StreamIr {
         pacing: PacingType,
         condition: Option<Expression>,
         source: StreamReference,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Guard, LoweringError> {
-        let pacing: Guard = Guard::from_pt(pacing, source);
+        let pacing: Guard = Self::lower_pacing(pacing, source, lref2lfreq);
         if let Some(condition) = condition {
             Ok(pacing.and(condition.try_into()?))
         } else {
             Ok(pacing)
         }
+    }
+
+    fn lower_pacing(
+        pt: rtlola_frontend::mir::PacingType,
+        sr: StreamReference,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
+    ) -> Guard {
+        match pt {
+            mir::PacingType::GlobalPeriodic(freq) => Guard::GlobalFreq(Self::lower_frequency(freq)),
+            mir::PacingType::LocalPeriodic(freq) => {
+                let new_ref = lref2lfreq.len();
+                let freq = LocalFreq {
+                    dur: Self::lower_frequency(freq),
+                    sr,
+                    reference: new_ref,
+                };
+                lref2lfreq.insert(new_ref, freq).unwrap();
+                Guard::LocalFreq(new_ref)
+            }
+            mir::PacingType::Event(activation_condition) => activation_condition.into(),
+            mir::PacingType::Constant => Guard::Constant(true),
+        }
+    }
+
+    fn lower_frequency(frequency: UOM_Frequency) -> Duration {
+        let period =
+            Time::new::<uom::si::time::second>(frequency.get::<uom::si::frequency::hertz>().inv());
+        Duration::from_nanos(
+            period
+                .get::<nanosecond>()
+                .to_integer()
+                .try_into()
+                .expect("Period [ns] too large for u64!"),
+        )
     }
 
     fn lower_sliding_window(
@@ -417,32 +460,6 @@ impl TryFrom<rtlola_frontend::mir::Expression> for Guard {
     fn try_from(value: rtlola_frontend::mir::Expression) -> Result<Self, LoweringError> {
         Ok(Guard::Dynamic(value.try_into()?))
     }
-}
-
-impl Guard {
-    fn from_pt(pt: rtlola_frontend::mir::PacingType, sr: StreamReference) -> Self {
-        match pt {
-            mir::PacingType::GlobalPeriodic(freq) => Guard::GlobalFreq(frequency_to_duration(freq)),
-            mir::PacingType::LocalPeriodic(freq) => Guard::LocalFreq {
-                dur: frequency_to_duration(freq),
-                sr,
-            },
-            mir::PacingType::Event(activation_condition) => activation_condition.into(),
-            mir::PacingType::Constant => Guard::Constant(true),
-        }
-    }
-}
-
-fn frequency_to_duration(frequency: UOM_Frequency) -> Duration {
-    let period =
-        Time::new::<uom::si::time::second>(frequency.get::<uom::si::frequency::hertz>().inv());
-    Duration::from_nanos(
-        period
-            .get::<nanosecond>()
-            .to_integer()
-            .try_into()
-            .expect("Period [ns] too large for u64!"),
-    )
 }
 
 impl From<rtlola_frontend::mir::ActivationCondition> for Guard {
