@@ -11,7 +11,7 @@ impl RewriteRule for RemoveSkip {
                 let len = inner.len();
                 let inner: Vec<_> = inner
                     .into_iter()
-                    .filter(|stmt| stmt != Stmt::Skip)
+                    .filter(|stmt| !matches!(stmt, Stmt::Skip))
                     .collect();
                 let cs = if len == inner.len() {
                     ChangeSet::default()
@@ -28,7 +28,7 @@ impl RewriteRule for RemoveSkip {
                 let len = inner.len();
                 let inner: Vec<_> = inner
                     .into_iter()
-                    .filter(|stmt| stmt != Stmt::Skip)
+                    .filter(|stmt| !matches!(stmt, Stmt::Skip))
                     .collect();
                 let cs = if len == inner.len() {
                     ChangeSet::default()
@@ -41,13 +41,19 @@ impl RewriteRule for RemoveSkip {
                     Ok((Stmt::Parallel(inner), cs))
                 }
             }
-            Stmt::If(IfStmt { guard, cons, alt }) if *cons == Stmt::Skip && *alt == Stmt::Skip => {
+            Stmt::If(IfStmt {
+                guard: _,
+                cons,
+                alt,
+            }) if matches!(*cons, Stmt::Skip) && matches!(*alt, Stmt::Skip) => {
                 Ok((Stmt::Skip, ChangeSet::local_change()))
             }
-            Stmt::Iterate { stmt, .. } | Stmt::Assign { stmt, .. } if *stmt = Stmt::Skip => {
+            Stmt::Iterate { stmt, .. } | Stmt::Assign { stmt, .. }
+                if matches!(*stmt, Stmt::Skip) =>
+            {
                 Ok((Stmt::Skip, ChangeSet::local_change()))
             }
-            Stmt::other => Ok((other, ChangeSet::default())),
+            other => Ok((other, ChangeSet::default())),
         }
     }
 }
