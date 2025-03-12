@@ -4,6 +4,7 @@ use std::{
 };
 
 use crate::ir::{memory::Memory, IfStmt, Stmt, StreamIr, StreamReference};
+mod assign;
 pub mod combine_if;
 pub mod combine_seq;
 mod skip;
