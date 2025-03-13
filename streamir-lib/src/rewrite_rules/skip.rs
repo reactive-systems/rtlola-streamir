@@ -1,11 +1,17 @@
-use crate::ir::{IfStmt, Stmt};
+use std::collections::HashMap;
+
+use crate::ir::{memory::Memory, IfStmt, Stmt, StreamReference};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
 pub struct RemoveSkip {}
 
 impl RewriteRule for RemoveSkip {
-    fn rewrite_stmt(&self, stmt: Stmt) -> Result<(Stmt, ChangeSet), RewriteError> {
+    fn rewrite_stmt(
+        &self,
+        stmt: Stmt,
+        _memory: &HashMap<StreamReference, Memory>,
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::Seq(inner) => {
                 let len = inner.len();

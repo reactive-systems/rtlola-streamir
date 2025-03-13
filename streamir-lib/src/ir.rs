@@ -7,6 +7,7 @@ mod display;
 pub mod expressions;
 mod lowering;
 pub mod memory;
+pub(crate) mod parse;
 mod print;
 pub mod windows;
 pub use lowering::LoweringError;
@@ -30,7 +31,7 @@ impl StreamIr {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stmt {
     Skip,
     Seq(Vec<Stmt>),
@@ -58,7 +59,7 @@ pub enum Stmt {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IfStmt {
     pub(crate) guard: Guard,
     pub(crate) cons: Box<Stmt>,
@@ -84,7 +85,7 @@ impl IfStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Guard {
     Stream(StreamReference),
     Alive(StreamReference),
@@ -94,40 +95,6 @@ pub enum Guard {
     And { lhs: Box<Guard>, rhs: Box<Guard> },
     Or { lhs: Box<Guard>, rhs: Box<Guard> },
     Constant(bool),
-}
-
-impl Guard {
-    pub(crate) fn eq(&self, other: &Guard) -> bool {
-        match (self, other) {
-            (Self::Stream(l0), Self::Stream(r0)) => l0 == r0,
-            (Self::Alive(l0), Self::Alive(r0)) => l0 == r0,
-            (Self::Dynamic(l0), Self::Dynamic(r0)) => unimplemented!(),
-            (Self::GlobalFreq(l0), Self::GlobalFreq(r0)) => l0 == r0,
-            (Self::LocalFreq(l0), Self::LocalFreq(r0)) => unimplemented!(),
-            (
-                Self::And {
-                    lhs: l_lhs,
-                    rhs: l_rhs,
-                },
-                Self::And {
-                    lhs: r_lhs,
-                    rhs: r_rhs,
-                },
-            ) => l_lhs.eq(r_lhs) && l_rhs.eq(r_rhs),
-            (
-                Self::Or {
-                    lhs: l_lhs,
-                    rhs: l_rhs,
-                },
-                Self::Or {
-                    lhs: r_lhs,
-                    rhs: r_rhs,
-                },
-            ) => l_lhs.eq(r_lhs) && l_rhs.eq(r_rhs),
-            (Self::Constant(l0), Self::Constant(r0)) => l0 == r0,
-            _ => false,
-        }
-    }
 }
 
 pub type LocalFreqRef = usize;

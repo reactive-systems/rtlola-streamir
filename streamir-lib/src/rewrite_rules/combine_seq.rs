@@ -1,11 +1,17 @@
-use crate::ir::Stmt;
+use std::collections::HashMap;
+
+use crate::ir::{memory::Memory, Stmt, StreamReference};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
 pub struct CombineSeq {}
 
 impl RewriteRule for CombineSeq {
-    fn rewrite_stmt(&self, stmt: Stmt) -> Result<(Stmt, ChangeSet), RewriteError> {
+    fn rewrite_stmt(
+        &self,
+        stmt: Stmt,
+        _memory: &HashMap<StreamReference, Memory>,
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::Seq(inner) => {
                 let len = inner.len();
@@ -22,9 +28,48 @@ impl RewriteRule for CombineSeq {
                 } else {
                     ChangeSet::local_change()
                 };
-                Ok((Stmt::Seq(inner), cs))
+                match inner.len() {
+                    2.. => Ok((Stmt::Seq(inner), cs)),
+                    1 => Ok((inner.into_iter().next().unwrap(), ChangeSet::local_change())),
+                    0 => Ok((Stmt::Skip, ChangeSet::local_change())),
+                }
             }
             stmt => Ok((stmt, ChangeSet::default())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        ir::parse::parse_ir,
+        rewrite_rules::{combine_seq::CombineSeq, Rewriter},
+    };
+
+    #[test]
+    fn simple() {
+        let ir = parse_ir(
+            "seq {
+            input 0;
+            seq {
+                input 1;
+                seq {};
+                input 2
+            };
+            seq { seq { input 3 }}
+        }",
+        );
+        let reference = parse_ir(
+            "seq {
+            input 0;
+            input 1;
+            input 2;
+            input 3
+        }",
+        );
+        let rewriter = Rewriter::new(vec![Box::new(CombineSeq {})]);
+        let (res, changed) = rewriter.apply(ir).unwrap();
+        assert!(changed);
+        assert!(res.stmt.eq(&reference.stmt));
     }
 }

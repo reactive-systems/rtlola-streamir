@@ -1,6 +1,6 @@
 use super::{StreamReference, Type, WindowReference};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Expr {
     pub ty: Type,
     pub kind: ExprKind,
@@ -177,3 +177,109 @@ pub enum Operator {
     /// greater-than test
     Gt,
 }
+
+impl PartialEq for ExprKind {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Constant(l0), Self::Constant(r0)) => l0 == r0,
+            (Self::BinaryOperation(l0, l1, l2), Self::BinaryOperation(r0, r1, r2)) => {
+                l0 == r0 && l1 == r1 && l2 == r2
+            }
+            (Self::UnaryOperation(l0, l1), Self::UnaryOperation(r0, r1)) => l0 == r0 && l1 == r1,
+            (Self::Ite(l0, l1, l2), Self::Ite(r0, r1, r2)) => l0 == r0 && l1 == r1 && l2 == r2,
+            (
+                Self::SyncStreamAccess {
+                    target: l_target,
+                    parameters: l_parameters,
+                },
+                Self::SyncStreamAccess {
+                    target: r_target,
+                    parameters: r_parameters,
+                },
+            ) => l_target == r_target && l_parameters == r_parameters,
+            (
+                Self::OffsetStreamAccess {
+                    target: l_target,
+                    offset: l_offset,
+                    default: l_default,
+                    parameters: l_parameters,
+                },
+                Self::OffsetStreamAccess {
+                    target: r_target,
+                    offset: r_offset,
+                    default: r_default,
+                    parameters: r_parameters,
+                },
+            ) => {
+                l_target == r_target
+                    && l_offset == r_offset
+                    && l_default == r_default
+                    && l_parameters == r_parameters
+            }
+            (
+                Self::HoldStreamAccess {
+                    target: l_target,
+                    default: l_default,
+                    parameters: l_parameters,
+                },
+                Self::HoldStreamAccess {
+                    target: r_target,
+                    default: r_default,
+                    parameters: r_parameters,
+                },
+            ) => l_target == r_target && l_default == r_default && l_parameters == r_parameters,
+            (
+                Self::IsFresh {
+                    target: l_target,
+                    parameters: l_parameters,
+                },
+                Self::IsFresh {
+                    target: r_target,
+                    parameters: r_parameters,
+                },
+            ) => l_target == r_target && l_parameters == r_parameters,
+            (
+                Self::GetAccess {
+                    target: l_target,
+                    default: l_default,
+                    parameters: l_parameters,
+                },
+                Self::GetAccess {
+                    target: r_target,
+                    default: r_default,
+                    parameters: r_parameters,
+                },
+            ) => l_target == r_target && l_default == r_default && l_parameters == r_parameters,
+            (
+                Self::WindowAccess {
+                    target: l_target,
+                    window: l_window,
+                    parameters: l_parameters,
+                    default: l_default,
+                },
+                Self::WindowAccess {
+                    target: r_target,
+                    window: r_window,
+                    parameters: r_parameters,
+                    default: r_default,
+                },
+            ) => {
+                l_target == r_target
+                    && l_window == r_window
+                    && l_parameters == r_parameters
+                    && l_default == r_default
+            }
+            (Self::Cast(l0, l1), Self::Cast(r0, r1)) => l0 == r0 && l1 == r1,
+            (Self::ParameterAccess(_, l1), Self::ParameterAccess(_, r1)) => l1 == r1, // ignore the stream reference
+            (Self::FunctionCall(l0, l1), Self::FunctionCall(r0, r1)) => l0 == r0 && l1 == r1,
+            (Self::Tuple(l0), Self::Tuple(r0)) => l0 == r0,
+            (Self::TupleAccess(l0, l1), Self::TupleAccess(r0, r1)) => l0 == r0 && l1 == r1,
+            (Self::LambdaParameterAccess(l0, l1), Self::LambdaParameterAccess(r0, r1)) => {
+                l0 == r0 && l1 == r1
+            }
+            _ => false,
+        }
+    }
+}
+
+impl Eq for ExprKind {}

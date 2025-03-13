@@ -1,13 +1,25 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ops::{Add, AddAssign},
 };
 
-use crate::ir::{memory::Memory, IfStmt, Stmt, StreamIr, StreamReference};
-mod assign;
+use thiserror::Error;
+
+use crate::ir::{
+    memory::{Memory, StreamBuffer, StreamMemory},
+    Guard, IfStmt, Stmt, StreamIr, StreamReference,
+};
+pub mod assign;
 pub mod combine_if;
 pub mod combine_seq;
-mod skip;
+pub mod if_outside;
+pub mod implied_guards;
+mod memory_optimizations;
+pub mod nested_ifs;
+pub mod remove_ifs;
+mod remove_shift;
+pub mod simplify_guard;
+pub mod skip;
 
 #[derive(Debug, Clone)]
 enum LocalChangeInstruction {
@@ -81,11 +93,193 @@ impl AddAssign for ChangeSet {
     }
 }
 
+#[derive(Error, Debug)]
 pub enum RewriteError {}
 
 pub trait RewriteRule {
-    fn rewrite_stmt(&self, stmt: Stmt) -> Result<(Stmt, ChangeSet), RewriteError> {
+    fn rewrite_stmt(
+        &self,
+        stmt: Stmt,
+        _memory: &HashMap<StreamReference, Memory>,
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
         Ok((stmt, ChangeSet::default()))
+    }
+
+    fn rewrite_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), RewriteError> {
+        Ok((guard, ChangeSet::default()))
+    }
+
+    fn rewrite_memory(
+        &self,
+        _sr: StreamReference,
+        memory: StreamMemory,
+    ) -> Result<(StreamMemory, ChangeSet), RewriteError> {
+        Ok((memory, ChangeSet::default()))
+    }
+
+    fn rewrite_buffer(
+        &self,
+        _sr: StreamReference,
+        memory: StreamBuffer,
+    ) -> Result<(StreamBuffer, ChangeSet), RewriteError> {
+        Ok((memory, ChangeSet::default()))
+    }
+
+    fn apply_stmt(
+        &self,
+        mut stmt: Stmt,
+        memory: &HashMap<StreamReference, Memory>,
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
+        let mut cs = ChangeSet::default();
+        stmt = match stmt {
+            old @ (Stmt::Skip
+            | Stmt::Input(_)
+            | Stmt::Shift(_)
+            | Stmt::Spawn { .. }
+            | Stmt::Eval { .. }
+            | Stmt::Close(_)) => old,
+            Stmt::Seq(stmts) => {
+                let inner = stmts
+                    .into_iter()
+                    .map(|stmt| {
+                        let (stmt, c) = self.apply_stmt(stmt, memory)?;
+                        cs += c;
+                        Ok(stmt)
+                    })
+                    .collect::<Result<_, _>>()?;
+                Stmt::Seq(inner)
+            }
+            Stmt::Parallel(stmts) => {
+                let inner = stmts
+                    .into_iter()
+                    .map(|stmt| {
+                        let (stmt, c) = self.apply_stmt(stmt, memory)?;
+                        cs += c;
+                        Ok(stmt)
+                    })
+                    .collect::<Result<_, _>>()?;
+                Stmt::Parallel(inner)
+            }
+            Stmt::If(IfStmt { guard, cons, alt }) => {
+                let (guard, guard_cs) = self.apply_guard(guard)?;
+                let (cons, cons_cs) = self.apply_stmt(*cons, memory)?;
+                let (alt, alt_cs) = self.apply_stmt(*alt, memory)?;
+                cs += guard_cs + cons_cs + alt_cs;
+                Stmt::If(IfStmt {
+                    guard,
+                    cons: Box::new(cons),
+                    alt: Box::new(alt),
+                })
+            }
+            Stmt::Iterate { sr, stmt } => {
+                let (stmt, c) = self.apply_stmt(*stmt, memory)?;
+                cs += c;
+                Stmt::Iterate {
+                    sr,
+                    stmt: Box::new(stmt),
+                }
+            }
+            Stmt::Assign {
+                parameter_expr,
+                sr,
+                stmt,
+            } => {
+                let (stmt, c) = self.apply_stmt(*stmt, memory)?;
+                cs += c;
+                Stmt::Assign {
+                    parameter_expr,
+                    sr,
+                    stmt: Box::new(stmt),
+                }
+            }
+        };
+        let (new_stmt, cur_cs) = self.rewrite_stmt(stmt, memory)?;
+        stmt = new_stmt;
+        cs += cur_cs;
+        Ok((stmt, cs))
+    }
+
+    fn apply_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), RewriteError> {
+        let mut cs = ChangeSet::default();
+        let mut guard = match guard {
+            Guard::And { lhs, rhs } => {
+                let (lhs, cs1) = self.apply_guard(*lhs)?;
+                let (rhs, cs2) = self.apply_guard(*rhs)?;
+                cs += cs1 + cs2;
+                Guard::And {
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                }
+            }
+            Guard::Or { lhs, rhs } => {
+                let (lhs, cs1) = self.apply_guard(*lhs)?;
+                let (rhs, cs2) = self.apply_guard(*rhs)?;
+                cs += cs1 + cs2;
+                Guard::Or {
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                }
+            }
+            other => other,
+        };
+
+        let (new_guard, cur_cs) = self.rewrite_guard(guard)?;
+        guard = new_guard;
+        cs += cur_cs;
+
+        Ok((guard, cs))
+    }
+
+    fn apply_memory(
+        &self,
+        memory: HashMap<StreamReference, Memory>,
+    ) -> Result<(HashMap<StreamReference, Memory>, ChangeSet), RewriteError> {
+        let mut cs = ChangeSet::default();
+        let new_memory = memory
+            .into_iter()
+            .map(|(sr, Memory { buffer, ty, name })| {
+                let (new_buffer, cur_cs) = self.rewrite_memory(sr, buffer)?;
+                let new_buffer = match new_buffer {
+                    StreamMemory::NoMemory => StreamMemory::NoMemory,
+                    StreamMemory::Static(buffer) => {
+                        let (new_buffer, cur_cs) = self.rewrite_buffer(sr, buffer)?;
+                        cs += cur_cs;
+                        StreamMemory::Static(new_buffer)
+                    }
+                    StreamMemory::Dynamic {
+                        buffer,
+                        has_spawn,
+                        has_close,
+                    } => {
+                        let (new_buffer, cur_cs) = self.rewrite_buffer(sr, buffer)?;
+                        cs += cur_cs;
+                        StreamMemory::Dynamic {
+                            buffer: new_buffer,
+                            has_spawn,
+                            has_close,
+                        }
+                    }
+                    StreamMemory::Instances { buffer, parameter } => {
+                        let (new_buffer, cur_cs) = self.rewrite_buffer(sr, buffer)?;
+                        cs += cur_cs;
+                        StreamMemory::Instances {
+                            buffer: new_buffer,
+                            parameter,
+                        }
+                    }
+                };
+                cs += cur_cs;
+                Ok((
+                    sr,
+                    Memory {
+                        buffer: new_buffer,
+                        ty,
+                        name,
+                    },
+                ))
+            })
+            .collect::<Result<_, _>>()?;
+        Ok((new_memory, cs))
     }
 }
 
@@ -94,6 +288,10 @@ pub struct Rewriter {
 }
 
 impl Rewriter {
+    pub fn new(rules: Vec<Box<dyn RewriteRule>>) -> Self {
+        Self { rules }
+    }
+
     pub fn all() -> Self {
         let all = vec![];
         Self { rules: all }
@@ -107,99 +305,34 @@ impl Rewriter {
         Ok(ir)
     }
 
-    fn apply(&self, ir: StreamIr) -> Result<(StreamIr, bool), RewriteError> {
-        let StreamIr {
-            stmt,
-            sr2memory,
-            wref2window,
-            lref2lfreq,
-        } = ir;
-        let (stmt, cs) = self.apply_stmt(stmt)?;
-        let mut new_ir = StreamIr {
-            stmt,
-            sr2memory,
-            wref2window,
-            lref2lfreq,
-        };
-        let ChangeSet {
-            local_change,
-            global_instructions,
-        } = cs;
-        let changed = local_change || !global_instructions.is_empty();
-        for i in global_instructions {
-            i.apply(&mut new_ir);
-        }
-        Ok((new_ir, changed))
-    }
-
-    fn apply_stmt(&self, mut stmt: Stmt) -> Result<(Stmt, ChangeSet), RewriteError> {
-        let mut cs = ChangeSet::default();
+    fn apply(&self, mut ir: StreamIr) -> Result<(StreamIr, bool), RewriteError> {
+        let mut changed = false;
         for rule in &self.rules {
-            stmt = match stmt {
-                old @ (Stmt::Skip
-                | Stmt::Input(_)
-                | Stmt::Shift(_)
-                | Stmt::Spawn { .. }
-                | Stmt::Eval { .. }
-                | Stmt::Close(_)) => old,
-                Stmt::Seq(stmts) => {
-                    let inner = stmts
-                        .into_iter()
-                        .map(|stmt| {
-                            let (stmt, c) = self.apply_stmt(stmt)?;
-                            cs += c;
-                            Ok(stmt)
-                        })
-                        .collect::<Result<_, _>>()?;
-                    Stmt::Seq(inner)
-                }
-                Stmt::Parallel(stmts) => {
-                    let inner = stmts
-                        .into_iter()
-                        .map(|stmt| {
-                            let (stmt, c) = self.apply_stmt(stmt)?;
-                            cs += c;
-                            Ok(stmt)
-                        })
-                        .collect::<Result<_, _>>()?;
-                    Stmt::Parallel(inner)
-                }
-                Stmt::If(IfStmt { guard, cons, alt }) => {
-                    let (cons, cons_cs) = self.apply_stmt(*cons)?;
-                    let (alt, alt_cs) = self.apply_stmt(*alt)?;
-                    cs += cons_cs + alt_cs;
-                    Stmt::If(IfStmt {
-                        guard,
-                        cons: Box::new(cons),
-                        alt: Box::new(alt),
-                    })
-                }
-                Stmt::Iterate { sr, stmt } => {
-                    let (stmt, c) = self.apply_stmt(*stmt)?;
-                    cs += c;
-                    Stmt::Iterate {
-                        sr,
-                        stmt: Box::new(stmt),
-                    }
-                }
-                Stmt::Assign {
-                    parameter_expr,
-                    sr,
-                    stmt,
-                } => {
-                    let (stmt, c) = self.apply_stmt(*stmt)?;
-                    cs += c;
-                    Stmt::Assign {
-                        parameter_expr,
-                        sr,
-                        stmt: Box::new(stmt),
-                    }
-                }
+            let StreamIr {
+                stmt,
+                sr2memory,
+                wref2window,
+                lref2lfreq,
+            } = ir;
+
+            let (sr2memory, cs_memory) = rule.apply_memory(sr2memory)?;
+            let (stmt, cs_stmt) = rule.apply_stmt(stmt, &sr2memory)?;
+
+            ir = StreamIr {
+                stmt,
+                sr2memory,
+                wref2window,
+                lref2lfreq,
             };
-            let (new_stmt, cur_cs) = rule.rewrite_stmt(stmt)?;
-            stmt = new_stmt;
-            cs += cur_cs
+            let ChangeSet {
+                local_change,
+                global_instructions,
+            } = cs_memory + cs_stmt;
+            changed |= local_change || !global_instructions.is_empty();
+            for i in global_instructions {
+                i.apply(&mut ir);
+            }
         }
-        Ok((stmt, cs))
+        Ok((ir, changed))
     }
 }

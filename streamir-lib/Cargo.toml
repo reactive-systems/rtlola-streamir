@@ -9,3 +9,5 @@ itertools = "0.14.0"
 rtlola-frontend = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Frontend.git", branch = "shift_layer_feature", features=["shift_layer"] }
 thiserror = "2.0.12"
 uom = { version = "0.31.1", features = ["rational64"] }
+# winnow = {version="0.7.3", features=["debug"]}
+winnow = "0.7.3"

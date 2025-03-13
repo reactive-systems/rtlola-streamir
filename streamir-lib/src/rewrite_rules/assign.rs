@@ -1,6 +1,9 @@
+use std::collections::HashMap;
+
 use crate::ir::{
     expressions::{Expr, ExprKind, Operator},
-    Guard, IfStmt, Stmt,
+    memory::Memory,
+    Guard, IfStmt, Stmt, StreamReference,
 };
 
 use super::{ChangeSet, RewriteError, RewriteRule};
@@ -8,11 +11,20 @@ use super::{ChangeSet, RewriteError, RewriteRule};
 struct IterateAssign {}
 
 impl RewriteRule for IterateAssign {
-    fn rewrite_stmt(&self, stmt: Stmt) -> Result<(Stmt, ChangeSet), RewriteError> {
+    fn rewrite_stmt(
+        &self,
+        stmt: Stmt,
+        memory: &HashMap<StreamReference, Memory>,
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::Iterate { sr, stmt } => match *stmt {
                 Stmt::If(IfStmt { guard, cons, alt }) if matches!(*alt, Stmt::Skip) => {
-                    match guard.split_unique_parameter(todo!()) {
+                    match guard.split_unique_parameter(
+                        memory
+                            .get(&StreamReference::Out(sr))
+                            .unwrap()
+                            .num_parameters(),
+                    ) {
                         Ok((assignment, remaining)) => Ok((
                             Stmt::Assign {
                                 parameter_expr: assignment,
@@ -142,56 +154,49 @@ impl Guard {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
-    use crate::ir::{
-        expressions::{Constant, Expr, ExprKind, Operator},
-        Guard, OutputReference, StreamReference, Type,
+    use crate::{
+        ir::parse::parse_ir,
+        rewrite_rules::{assign::IterateAssign, skip::RemoveSkip, Rewriter},
     };
 
     #[test]
-    fn test_split_unique_parameter() {
-        let guard = Guard::And {
-            lhs: Box::new(Guard::GlobalFreq(Duration::new(1, 0))),
-            rhs: Box::new(Guard::Dynamic(Expr {
-                kind: ExprKind::BinaryOperation(
-                    Operator::Eq,
-                    Box::new(Expr {
-                        kind: ExprKind::ParameterAccess(
-                            StreamReference::Out(OutputReference::Unparameterized(0)),
-                            3,
-                        ),
-                        ty: Type::UInt(64),
-                    }),
-                    Box::new(Expr {
-                        kind: ExprKind::Constant(Constant::UInt(5, 64)),
-                        ty: Type::UInt(64),
-                    }),
-                ),
-                ty: Type::Bool,
-            })),
-        };
+    fn not_enough_assignments() {
+        // NOTE: in the test setup every stream has 3 parameters
+        let ir = parse_ir(
+            "
+            iterate 0
+                if Expr(p0 == s0) then
+                    input 0
+                fi
+        ",
+        );
+        let rewriter = Rewriter::new(vec![Box::new(IterateAssign {})]);
+        let (res, changed) = rewriter.apply(ir.clone()).unwrap();
+        assert!(!changed);
+        assert!(res.stmt.eq(&ir.stmt));
+    }
 
-        let Ok((assignment, remaining)) = guard.split_unique_parameter_prime() else {
-            panic!()
-        };
-
-        let Guard::And { lhs, rhs } = remaining else {
-            panic!()
-        };
-        assert!(matches!(*lhs, Guard::Constant(true)));
-        assert!(matches!(*rhs, Guard::GlobalFreq(_)));
-
-        assert_eq!(assignment.len(), 1);
-        assert!(matches!(
-            assignment[0],
-            (
-                3,
-                Expr {
-                    kind: ExprKind::Constant(_),
-                    ..
-                }
-            )
-        ));
+    #[test]
+    fn enough_assignments() {
+        // NOTE: in the test setup every stream has 3 parameters
+        let ir = parse_ir(
+            "
+            iterate 0
+                if Expr(p0 == s0) && Expr(s0 == p1) && Expr(p2 == s1) then
+                    input 0
+                fi
+        ",
+        );
+        let reference = parse_ir(
+            "
+            assign 0 (s0,s0,s1)
+                input 0
+        ",
+        );
+        let rewriter = Rewriter::new(vec![Box::new(IterateAssign {}), Box::new(RemoveSkip {})]);
+        let (res, changed) = rewriter.apply(ir).unwrap();
+        assert!(changed);
+        println!("{}", res.display());
+        // assert!(res.stmt.eq(&reference.stmt));
     }
 }

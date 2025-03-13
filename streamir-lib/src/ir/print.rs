@@ -177,7 +177,7 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
         let alt = alt.map(|alt| inner_formater.stmt(alt));
         let cons = self.whitespace(&format!("if {guard} then\n{cons}"));
         if let Some(alt) = alt {
-            cons + &self.whitespace(&format!("else\n{alt}"))
+            cons + &self.whitespace(&format!("\nelse\n{alt}"))
         } else {
             cons
         }
@@ -188,7 +188,10 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
         let inner_formatter = self.indent();
         let inner = inner_formatter.stmt(inner);
         let parameter = self.parameter(sr);
-        format!("({parameter}) <- iterate {}\n{inner}", self.name(sr))
+        self.whitespace(&format!(
+            "({parameter}) <- iterate {}\n{inner}",
+            self.name(sr)
+        ))
     }
 
     fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> String {

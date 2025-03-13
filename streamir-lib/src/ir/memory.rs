@@ -45,4 +45,25 @@ impl Memory {
             _ => None,
         }
     }
+
+    pub(crate) fn num_parameters(&self) -> usize {
+        match &self.buffer {
+            StreamMemory::Instances {
+                buffer: _,
+                parameter,
+            } => parameter.len(),
+            _ => 0,
+        }
+    }
+}
+
+impl StreamMemory {
+    pub(crate) fn buffer(&self) -> Option<&StreamBuffer> {
+        match self {
+            StreamMemory::NoMemory => None,
+            StreamMemory::Static(buffer)
+            | StreamMemory::Dynamic { buffer, .. }
+            | StreamMemory::Instances { buffer, .. } => Some(buffer),
+        }
+    }
 }

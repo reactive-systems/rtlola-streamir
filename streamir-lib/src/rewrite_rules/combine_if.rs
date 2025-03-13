@@ -1,8 +1,8 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use itertools::Itertools;
 
-use crate::ir::{Guard, IfStmt, Stmt};
+use crate::ir::{memory::Memory, Guard, IfStmt, Stmt, StreamReference};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
@@ -33,7 +33,11 @@ impl CombineIf {
 }
 
 impl RewriteRule for CombineIf {
-    fn rewrite_stmt(&self, stmt: Stmt) -> Result<(Stmt, ChangeSet), RewriteError> {
+    fn rewrite_stmt(
+        &self,
+        stmt: Stmt,
+        _memory: &HashMap<StreamReference, Memory>,
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::Seq(inner) => {
                 let old_length = inner.len();
@@ -87,5 +91,46 @@ impl RewriteRule for CombineIf {
             }
             stmt => Ok((stmt, ChangeSet::default())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        ir::parse::parse_ir,
+        rewrite_rules::{
+            combine_if::CombineIf, combine_seq::CombineSeq, skip::RemoveSkip, Rewriter,
+        },
+    };
+
+    #[test]
+    fn seq() {
+        let ir = parse_ir(
+            "seq {
+                if @0 then
+                    input 0
+                fi;
+                if @0 then
+                    input 1
+                fi
+        }",
+        );
+        let reference = parse_ir(
+            "if @0 then
+                seq {
+                    input 0;
+                    input 1
+                }
+            fi
+        ",
+        );
+        let rewriter = Rewriter::new(vec![
+            Box::new(CombineIf {}),
+            Box::new(RemoveSkip {}),
+            Box::new(CombineSeq {}),
+        ]);
+        let (res, changed) = rewriter.apply(ir).unwrap();
+        assert!(changed);
+        assert!(res.stmt.eq(&reference.stmt));
     }
 }
