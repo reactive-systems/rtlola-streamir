@@ -196,6 +196,16 @@ pub enum WindowReference {
     Instance(usize),
 }
 
+impl WindowReference {
+    pub fn idx(self) -> usize {
+        match self {
+            WindowReference::Sliding(i)
+            | WindowReference::Discrete(i)
+            | WindowReference::Instance(i) => i,
+        }
+    }
+}
+
 /// Represents the type of a stream
 #[derive(Clone, Debug, Hash, Eq, PartialEq, PartialOrd, Ord)]
 pub enum Type {

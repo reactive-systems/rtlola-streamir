@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use aggregations::Unsigned;
 use dyn_clone::DynClone;
 use instances::{ConditionalInstanceWindow, InstanceWindow};
@@ -6,7 +8,7 @@ use streamir_lib::{
     formatter::expressions::ExprFormatter,
     ir::{
         windows::{InstanceSelection, Window, WindowKind, WindowOperation},
-        StreamReference, Type,
+        Guard, StreamReference, Type, WindowReference,
     },
 };
 
@@ -96,6 +98,8 @@ impl<E: Event + 'static> Closuregen<E> {
             caller,
             kind,
             ty,
+            origin,
+            origin_pacing,
         } = window;
         let WindowKind::Instances { selection } = kind else {
             unreachable!()
@@ -172,5 +176,47 @@ impl CompiledAcceptValues {
 impl<E: Event> Closuregen<E> {
     pub(crate) fn accept_values(&self, sr: StreamReference) -> CompiledAcceptValues {
         todo!()
+    }
+}
+
+impl<E: Event> Closuregen<E> {
+    pub(crate) fn compile_instance_spawn(&self, wref: WindowReference) -> CompiledStmt<E> {
+        match wref {
+            WindowReference::Sliding(idx) => {
+                let Window {
+                    wref,
+                    op,
+                    target,
+                    caller,
+                    origin,
+                    origin_pacing,
+                    kind,
+                    ty,
+                } = &self.wref2windows[&wref];
+                let spawn_window_instance = move |ctx: &mut EvaluationContext, ts| {
+                    let mut base = ctx.memory.sliding_windows[idx].clone();
+                    base.activate(ts);
+                    ctx.memory.instanced_sliding_windows[idx]
+                        .insert(ctx.parameter.clone().unwrap(), base);
+                };
+                match origin_pacing {
+                    Guard::GlobalFreq(duration) => CompiledStmt::new(move |_, ctx| {
+                        spawn_window_instance(ctx, Duration::new(0, 0))
+                    }),
+                    Guard::LocalFreq(_) => {
+                        CompiledStmt::new(move |_, ctx| spawn_window_instance(ctx, ctx.ts))
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    pub(crate) fn compile_dynamic_spawn(&self, wref: WindowReference) -> CompiledStmt<E> {
+        match wref {
+            WindowReference::Sliding(_) => todo!(),
+            _ => unreachable!(),
+        }
     }
 }

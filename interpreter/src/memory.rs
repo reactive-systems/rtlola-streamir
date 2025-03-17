@@ -7,6 +7,7 @@ use streamir_lib::ir::{
     InputReference, OutputReference, StreamIr, StreamReference, WindowReference,
 };
 
+use crate::closuregen::windows::{InstanceWindowTrait, SlidingWindowTrait};
 use crate::closuregen::EvaluationContext;
 use crate::value::Value;
 use crate::Time;
@@ -261,9 +262,9 @@ pub(crate) struct Memory {
     inputs: Vec<UnparameterizedStreamBuffer>,
     parameterized_outputs: Vec<ParameterizedStreamBuffer>,
     unparameterized_outputs: Vec<UnparameterizedStreamBuffer>,
-    // pub(crate) sliding_windows: Vec<Box<dyn SlidingWindowTrait>>,
-    // pub(crate) instanced_sliding_windows: Vec<HashMap<Rc<Instance>, Box<dyn SlidingWindowTrait>>>,
-    // instance_windows: Vec<Box<dyn InstanceWindowTrait>>,
+    pub(crate) sliding_windows: Vec<Box<dyn SlidingWindowTrait>>,
+    pub(crate) instanced_sliding_windows: Vec<HashMap<Rc<Instance>, Box<dyn SlidingWindowTrait>>>,
+    instance_windows: Vec<Box<dyn InstanceWindowTrait>>,
 }
 
 impl Memory {
@@ -343,8 +344,7 @@ impl Memory {
         v: Value,
         ts: Time,
     ) {
-        // self.sliding_windows[wref.idx()].accept_value(v, ts);
-        todo!()
+        self.sliding_windows[wref.idx()].accept_value(v, ts);
     }
 
     pub(crate) fn instance_sliding_window_accept_value(
@@ -354,15 +354,15 @@ impl Memory {
         instance: &Instance,
         ts: Time,
     ) {
-        // if let Some(window) = self.instanced_sliding_windows[wref.idx()].get_mut(instance) {
-        //     window.accept_value(v, ts);
-        // } // TODO: check what happens if not
-        todo!()
+        if let Some(window) = self.instanced_sliding_windows[wref.idx()].get_mut(instance) {
+            window.accept_value(v, ts);
+        } else {
+            unreachable!()
+        }
     }
 
     pub(crate) fn sliding_window_get_value(&self, idx: usize, ts: Time) -> Value {
-        // self.sliding_windows[idx].get_value(ts)
-        todo!()
+        self.sliding_windows[idx].get_value(ts)
     }
 
     pub(crate) fn instance_sliding_window_get_value(
@@ -371,11 +371,10 @@ impl Memory {
         instance: &Instance,
         ts: Time,
     ) -> Value {
-        // self.instanced_sliding_windows[idx]
-        //     .get(instance)
-        //     .unwrap()
-        //     .get_value(ts)
-        todo!()
+        self.instanced_sliding_windows[idx]
+            .get(instance)
+            .unwrap()
+            .get_value(ts)
     }
 
     pub(crate) fn instance_window_get_value(
@@ -383,8 +382,7 @@ impl Memory {
         idx: usize,
         ctx: &EvaluationContext<'_>,
     ) -> Value {
-        // self.instance_windows[idx].get_value(ctx)
-        todo!()
+        self.instance_windows[idx].get_value(ctx)
     }
 
     pub(crate) fn instances(&self, idx: usize) -> impl Iterator<Item = &Rc<Instance>> + '_ {

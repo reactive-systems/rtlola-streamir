@@ -3,7 +3,7 @@ use std::{cell::RefCell, collections::HashMap, marker::PhantomData, rc::Rc};
 use bit_set::BitSet;
 use streamir_lib::ir::{
     memory::StreamMemory, windows::Window, InputReference, LocalFreq, LocalFreqRef,
-    OutputReference, StreamIr, StreamReference,
+    OutputReference, StreamIr, StreamReference, WindowReference,
 };
 
 use crate::{
@@ -16,10 +16,11 @@ use crate::{
 mod expressions;
 mod guards;
 pub(crate) mod statements;
-mod windows;
+pub(crate) mod windows;
 
 pub(crate) struct Closuregen<E: Event> {
     sr2memory: HashMap<StreamReference, StreamMemory>,
+    wref2windows: HashMap<WindowReference, Window>,
     lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
     phantom: PhantomData<E>,
 }
