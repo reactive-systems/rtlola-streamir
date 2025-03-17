@@ -16,6 +16,7 @@ pub mod if_outside;
 pub mod implied_guards;
 mod memory_optimizations;
 pub mod nested_ifs;
+pub mod partial_evaluation;
 pub mod remove_ifs;
 mod remove_shift;
 pub mod simplify_guard;

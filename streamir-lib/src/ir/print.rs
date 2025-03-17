@@ -65,14 +65,14 @@ impl StreamIrFormatter for DebugFormatter {
         }
     }
 
-    fn format(&self, stmt: Stmt) -> Self::Return {
+    fn format(self, ir: StreamIr) -> Self::Return {
         StreamIrPrinter::new(
             &self.sr2name,
             &self.sr2parameter,
             &self.window_targets,
             &self.lref2lfreq,
         )
-        .stmt(stmt)
+        .stmt(ir.stmt)
     }
 }
 
@@ -437,7 +437,7 @@ impl<'a> TypeFormatter for StreamIrPrinter<'a> {
 
 impl StreamIr {
     pub fn display<'a>(self) -> String {
-        DebugFormatter::new(&self).format(self.stmt)
+        DebugFormatter::new(&self).format(self)
     }
 }
 

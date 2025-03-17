@@ -1,0 +1,80 @@
+use crate::ir::{Guard, Stmt, StreamReference};
+
+use super::{ChangeSet, RewriteRule};
+
+pub struct EvaluateGuards(Box<dyn Fn(&Guard) -> Option<bool>>);
+
+impl RewriteRule for EvaluateGuards {
+    fn rewrite_guard(
+        &self,
+        guard: Guard,
+    ) -> Result<(Guard, super::ChangeSet), super::RewriteError> {
+        if matches!(guard, Guard::Constant(_)) {
+            return Ok((guard, ChangeSet::default()));
+        }
+        match self.0(&guard) {
+            Some(b) => Ok((Guard::Constant(b), ChangeSet::local_change())),
+            None => Ok((guard, ChangeSet::default())),
+        }
+    }
+}
+
+impl EvaluateGuards {
+    pub fn only_event_based() -> Self {
+        Self(Box::new(|g| match g {
+            Guard::LocalFreq(_) | Guard::GlobalFreq(_) => Some(false),
+            _ => None,
+        }))
+    }
+
+    pub fn only_time_based() -> Self {
+        Self(Box::new(|g| match g {
+            Guard::Stream(_) => Some(false),
+            _ => None,
+        }))
+    }
+
+    pub fn only_streams(streams: Vec<StreamReference>) -> Self {
+        Self(Box::new(move |g| match g {
+            Guard::Stream(s) => {
+                if streams.contains(s) {
+                    Some(true)
+                } else {
+                    Some(false)
+                }
+            }
+            _ => None,
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        ir::parse::parse_ir,
+        rewrite_rules::{simplify_guard::SimplifyGuard, RewriteRule, Rewriter},
+    };
+
+    use super::EvaluateGuards;
+
+    #[test]
+    fn test() {
+        let ir = parse_ir(
+            "if @0 || Global(1) then
+				input 0	
+			fi",
+        );
+        let reference = parse_ir(
+            "if @0 then
+				input 0	
+			fi",
+        );
+        let rewriter = Rewriter::new(vec![
+            Box::new(EvaluateGuards::only_event_based()),
+            Box::new(SimplifyGuard {}),
+        ]);
+        let (res, changed) = rewriter.apply(ir).unwrap();
+        assert!(changed);
+        assert!(res.stmt.eq(&reference.stmt));
+    }
+}

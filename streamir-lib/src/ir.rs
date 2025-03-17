@@ -16,10 +16,10 @@ pub use print::DebugFormatter;
 
 #[derive(Debug, Clone)]
 pub struct StreamIr {
-    pub(crate) stmt: Stmt,
-    pub(crate) sr2memory: HashMap<StreamReference, Memory>,
-    pub(crate) wref2window: HashMap<WindowReference, Window>,
-    pub(crate) lref2lfreq: HashMap<LocalFreqRef, LocalFreq>,
+    pub stmt: Stmt,
+    pub sr2memory: HashMap<StreamReference, Memory>,
+    pub wref2window: HashMap<WindowReference, Window>,
+    pub lref2lfreq: HashMap<LocalFreqRef, LocalFreq>,
 }
 
 impl StreamIr {

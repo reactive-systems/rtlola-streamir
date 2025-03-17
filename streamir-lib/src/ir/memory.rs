@@ -1,3 +1,5 @@
+use std::ops::Add;
+
 use super::Type;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -65,5 +67,14 @@ impl StreamMemory {
             | StreamMemory::Dynamic { buffer, .. }
             | StreamMemory::Instances { buffer, .. } => Some(buffer),
         }
+    }
+}
+
+impl Add for StreamMemory {
+    type Output = StreamMemory;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        assert!(self == rhs);
+        self
     }
 }

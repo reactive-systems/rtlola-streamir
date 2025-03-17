@@ -25,7 +25,7 @@ pub(crate) struct Closuregen<E: Event> {
 }
 
 impl<E: Event> Closuregen<E> {
-    pub fn new(ir: StreamIr) -> Self {
+    pub fn new(ir: &StreamIr) -> Self {
         todo!()
     }
 

@@ -32,6 +32,5 @@ pub fn optimize(ir: StreamIr, rules: Vec<Box<dyn RewriteRule>>) -> StreamIr {
 
 pub fn translate<F: StreamIrFormatter>(ir: StreamIr) -> F::Return {
     let formatter = F::new(&ir);
-    let StreamIr { stmt, .. } = ir;
-    formatter.format(stmt)
+    formatter.format(ir)
 }

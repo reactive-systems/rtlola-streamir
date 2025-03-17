@@ -1,10 +1,13 @@
 use std::time::Duration;
 
 use bit_set::BitSet;
-use closuregen::{statements::CompiledStmt, EvaluationContext, InstanceCollection};
+use closuregen::{statements::CompiledStmt, Closuregen, EvaluationContext, InstanceCollection};
 use memory::Memory;
 use schedule::{DeadlineEvent, Schedule};
-use streamir_lib::ir::StreamIr;
+use streamir_lib::{
+    formatter::statements::StmtFormatter, ir::StreamIr, optimize, optimize_all,
+    rewrite_rules::partial_evaluation::EvaluateGuards,
+};
 use value::Value;
 use verdict::{TotalIncremental, Verdict};
 
@@ -32,8 +35,39 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn build(_ir: StreamIr) -> Self {
-        todo!()
+    pub fn build(ir: StreamIr, optimized: bool) -> Self {
+        let event_based = optimize(
+            ir.clone(),
+            vec![Box::new(EvaluateGuards::only_event_based())],
+        );
+        let event_based = if optimized {
+            optimize_all(event_based)
+        } else {
+            event_based
+        };
+        let event_clouregen = Closuregen::<Inputs>::new(&event_based);
+        let event_prog = event_clouregen.stmt(event_based.stmt);
+
+        let time_based = optimize(ir, vec![Box::new(EvaluateGuards::only_time_based())]);
+        let time_based = if optimized {
+            optimize_all(time_based)
+        } else {
+            time_based
+        };
+        let timed_closuregen = Closuregen::<DeadlineEvent>::new(&time_based);
+        let timed_prog = timed_closuregen.stmt(time_based.stmt);
+
+        Self {
+            memory: todo!(),
+            event_prog,
+            timed_prog,
+            fresh_inputs: todo!(),
+            fresh_outputs: todo!(),
+            spawned_streams: todo!(),
+            closing_streams: todo!(),
+            instances: todo!(),
+            schedule: todo!(),
+        }
     }
 
     pub fn accept_event(&mut self, ev: Inputs, ts: Time) -> Verdict {
