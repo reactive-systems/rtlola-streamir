@@ -1,7 +1,9 @@
 use itertools::Itertools;
-use rtlola_frontend::mir::InputReference;
 
-use crate::ir::{expressions::Expr, Guard, LocalFreqRef, OutputReference, Stmt, StreamReference};
+use crate::ir::{
+    expressions::Expr, Guard, InputReference, LocalFreqRef, OutputReference, Stmt, StreamReference,
+    WindowReference,
+};
 
 pub trait StmtFormatter {
     type Return;
@@ -21,11 +23,17 @@ pub trait StmtFormatter {
         sr: OutputReference,
         with: Option<Expr>,
         local_frequencies: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
     ) -> Self::Return;
 
     fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return;
 
-    fn close(&self, sr: OutputReference, local_frequencies: Vec<LocalFreqRef>) -> Self::Return;
+    fn close(
+        &self,
+        sr: OutputReference,
+        local_frequencies: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
+    ) -> Self::Return;
 
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> Self::Return;
 
@@ -44,12 +52,14 @@ pub trait StmtFormatter {
                 sr,
                 with,
                 local_frequencies,
-            } => self.spawn(sr, with, local_frequencies),
+                windows,
+            } => self.spawn(sr, with, local_frequencies, windows),
             Stmt::Eval { sr, with } => self.eval(sr, with),
             Stmt::Close {
                 sr,
                 local_frequencies,
-            } => self.close(sr, local_frequencies),
+                windows,
+            } => self.close(sr, local_frequencies, windows),
             Stmt::If(if_stmt) => {
                 let (guard, cons, alt) = if_stmt.destruct();
                 self.r#if(guard, cons, alt)
@@ -79,11 +89,17 @@ where
         sr: OutputReference,
         with: Option<Expr>,
         local_frequencies: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
     ) -> String;
 
     fn eval(&self, sr: OutputReference, with: Expr) -> String;
 
-    fn close(&self, sr: OutputReference, local_frequencies: Vec<LocalFreqRef>) -> String;
+    fn close(
+        &self,
+        sr: OutputReference,
+        local_frequencies: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
+    ) -> String;
 
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> String;
 
@@ -128,16 +144,22 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
         sr: OutputReference,
         with: Option<Expr>,
         local_frequencies: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
     ) -> Self::Return {
-        <Self as DefaultStmtFormatter>::spawn(&self, sr, with, local_frequencies)
+        <Self as DefaultStmtFormatter>::spawn(&self, sr, with, local_frequencies, windows)
     }
 
     fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return {
         <Self as DefaultStmtFormatter>::eval(&self, sr, with)
     }
 
-    fn close(&self, sr: OutputReference, local_frequencies: Vec<LocalFreqRef>) -> Self::Return {
-        <Self as DefaultStmtFormatter>::close(&self, sr, local_frequencies)
+    fn close(
+        &self,
+        sr: OutputReference,
+        local_frequencies: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
+    ) -> Self::Return {
+        <Self as DefaultStmtFormatter>::close(&self, sr, local_frequencies, windows)
     }
 
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> Self::Return {

@@ -153,6 +153,7 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
         sr: OutputReference,
         with: Option<Expr>,
         _local_frequencies: Vec<LocalFreqRef>,
+        _windows: Vec<WindowReference>,
     ) -> String {
         let with = with
             .map(|with| format!("with {}", self.expr(with)))
@@ -171,7 +172,12 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
         ))
     }
 
-    fn close(&self, sr: OutputReference, _local_frequencies: Vec<LocalFreqRef>) -> String {
+    fn close(
+        &self,
+        sr: OutputReference,
+        _local_frequencies: Vec<LocalFreqRef>,
+        _windows: Vec<WindowReference>,
+    ) -> String {
         self.whitespace(&format!("close {}", self.name(StreamReference::Out(sr))))
     }
 

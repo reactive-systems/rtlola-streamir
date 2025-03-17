@@ -113,6 +113,14 @@ pub struct LocalFreq {
     pub reference: LocalFreqRef,
 }
 
+impl PartialEq for LocalFreq {
+    fn eq(&self, other: &Self) -> bool {
+        self.dur == other.dur && self.sr == other.sr
+    }
+}
+
+impl Eq for LocalFreq {}
+
 /// Allows for referencing an input stream within the specification.
 pub type InputReference = usize;
 /// Allows for referencing an output stream within the specification.

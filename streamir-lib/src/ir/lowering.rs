@@ -12,7 +12,7 @@ use expressions::convert_stream_expression;
 use itertools::Itertools;
 use rtlola_frontend::mir::{self, Expression, PacingType, Stream};
 
-use super::windows::{self, InstanceSelection, Window, WindowKind, WindowOperation};
+use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
 use super::OutputReference;
 use super::{
     expressions::Expr,
@@ -99,21 +99,33 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             .map(|swin| {
                 Ok((
                     swin.reference.into(),
-                    StreamIr::lower_sliding_window(swin, &sr2sr)?,
+                    StreamIr::lower_sliding_window(swin, &sr2sr, &mut lref2lfreq)?,
                 ))
             })
-            .chain(discrete_windows.into_iter().map(|dwin| {
-                Ok((
-                    dwin.reference.into(),
-                    StreamIr::lower_discrete_window(dwin, &sr2sr)?,
-                ))
-            }))
-            .chain(instance_aggregations.into_iter().map(|iwin| {
-                Ok((
-                    iwin.reference.into(),
-                    StreamIr::lower_instance_aggregation(iwin, &sr2sr)?,
-                ))
-            }))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .chain(
+                discrete_windows
+                    .into_iter()
+                    .map(|dwin| {
+                        Ok((
+                            dwin.reference.into(),
+                            StreamIr::lower_discrete_window(dwin, &sr2sr, &mut lref2lfreq)?,
+                        ))
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .chain(
+                instance_aggregations
+                    .into_iter()
+                    .map(|iwin| {
+                        Ok((
+                            iwin.reference.into(),
+                            StreamIr::lower_instance_aggregation(iwin, &sr2sr, &mut lref2lfreq)?,
+                        ))
+                    })
+                    .collect::<Vec<_>>(),
+            )
             .collect::<Result<_, _>>()?;
 
         Ok(StreamIr {
@@ -190,7 +202,7 @@ impl StreamIr {
             close,
             accesses: _,
             accessed_by: _,
-            aggregated_by,
+            aggregated_by: _,
             aggregates,
             memory_bound,
             layer,
@@ -404,6 +416,7 @@ impl StreamIr {
     fn lower_sliding_window(
         sliding_window: rtlola_frontend::mir::SlidingWindow,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Window, LoweringError> {
         let rtlola_frontend::mir::SlidingWindow {
             target,
@@ -416,6 +429,7 @@ impl StreamIr {
             reference,
             ty,
             origin,
+            pacing,
         } = sliding_window;
         Ok(Window {
             wref: reference.into(),
@@ -429,14 +443,15 @@ impl StreamIr {
                 wait,
                 bucket_duration: bucket_size,
             },
+            origin_pacing: Guard::from_pt(pacing, sr2sr[&caller], sr2sr, lref2lfreq).0,
             origin: origin.into(),
-            origin_pacing,
         })
     }
 
     fn lower_discrete_window(
         discrete_window: rtlola_frontend::mir::DiscreteWindow,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Window, LoweringError> {
         let rtlola_frontend::mir::DiscreteWindow {
             target,
@@ -446,6 +461,8 @@ impl StreamIr {
             op,
             reference,
             ty,
+            origin,
+            pacing,
         } = discrete_window;
         Ok(Window {
             wref: reference.into(),
@@ -457,12 +474,15 @@ impl StreamIr {
                 num_values: duration,
                 wait: wait,
             },
+            origin_pacing: Guard::from_pt(pacing, sr2sr[&caller], sr2sr, lref2lfreq).0,
+            origin: origin.into(),
         })
     }
 
     fn lower_instance_aggregation(
         instance_aggregation: rtlola_frontend::mir::InstanceAggregation,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Window, LoweringError> {
         let rtlola_frontend::mir::InstanceAggregation {
             target,
@@ -471,6 +491,8 @@ impl StreamIr {
             aggr,
             reference,
             ty,
+            origin,
+            pacing,
         } = instance_aggregation;
         Ok(Window {
             wref: reference.into(),
@@ -481,6 +503,8 @@ impl StreamIr {
             kind: WindowKind::Instances {
                 selection: InstanceSelection::from_mir_selection(selection, sr2sr)?,
             },
+            origin_pacing: Guard::from_pt(pacing, sr2sr[&caller], sr2sr, lref2lfreq).0,
+            origin: origin.into(),
         })
     }
 }
@@ -555,8 +579,15 @@ impl Guard {
                     sr,
                     reference: new_ref,
                 };
-                lref2lfreq.insert(new_ref, freq).unwrap();
-                (Guard::LocalFreq(new_ref), Some(new_ref))
+                if let Some(r) = lref2lfreq
+                    .iter()
+                    .find_map(|(k, v)| (*v == freq).then_some(*k))
+                {
+                    (Guard::LocalFreq(r), Some(r))
+                } else {
+                    lref2lfreq.insert(new_ref, freq).unwrap();
+                    (Guard::LocalFreq(new_ref), Some(new_ref))
+                }
             }
             mir::PacingType::Event(activation_condition) => {
                 (Guard::from_ac(activation_condition, sr2sr), None)
