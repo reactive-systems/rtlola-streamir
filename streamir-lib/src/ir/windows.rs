@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use super::{expressions::Expr, memory::Parameter, StreamReference, Type, WindowReference};
+use super::{
+    expressions::Expr, memory::Parameter, Guard, Origin, StreamReference, Type, WindowReference,
+};
 
 #[derive(Debug, Clone)]
 pub struct Window {
@@ -8,6 +10,8 @@ pub struct Window {
     pub op: WindowOperation,
     pub target: StreamReference,
     pub caller: StreamReference,
+    pub origin: Origin,
+    pub origin_pacing: Guard,
     pub kind: WindowKind,
     pub ty: Type,
 }

@@ -12,7 +12,7 @@ use expressions::convert_stream_expression;
 use itertools::Itertools;
 use rtlola_frontend::mir::{self, Expression, PacingType, Stream};
 
-use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
+use super::windows::{self, InstanceSelection, Window, WindowKind, WindowOperation};
 use super::OutputReference;
 use super::{
     expressions::Expr,
@@ -190,7 +190,8 @@ impl StreamIr {
             close,
             accesses: _,
             accessed_by: _,
-            aggregated_by: _,
+            aggregated_by,
+            aggregates,
             memory_bound,
             layer,
             reference,
@@ -201,11 +202,36 @@ impl StreamIr {
         let parameter = params.into_iter().map(|p| p.into()).collect();
         let has_spawn = spawn.condition.is_some(); //???
         let has_close = close.condition.is_some(); //???
-        let spawn = StreamIr::lower_spawn(sr, spawn, sr2sr, lref2lfreq)?;
-        let (shift, eval) = StreamIr::lower_eval(sr, eval, sr2sr, lref2lfreq)?;
+        let spawned_and_closed_windows = aggregates
+            .iter()
+            .filter_map(|(_target, origin, wref)| match origin {
+                mir::Origin::Spawn => None,
+                mir::Origin::Filter(_) | mir::Origin::Eval(_) | mir::Origin::Close => {
+                    Some((*wref).into())
+                }
+            })
+            .collect::<Vec<_>>();
+        let (shift, eval, mut eval_freq) = StreamIr::lower_eval(sr, eval, sr2sr, lref2lfreq)?;
         let shift = shift.iterate(sr, &parameter);
         let eval = eval.iterate(sr, &parameter);
-        let close = StreamIr::lower_close(sr, close, sr2sr, lref2lfreq)?.iterate(sr, &parameter);
+        let (close, close_freq) = StreamIr::lower_close(
+            sr,
+            close,
+            sr2sr,
+            lref2lfreq,
+            eval_freq.clone(),
+            spawned_and_closed_windows.clone(),
+        )?;
+        let close = close.iterate(sr, &parameter);
+        eval_freq.extend(close_freq);
+        let spawn = StreamIr::lower_spawn(
+            sr,
+            spawn,
+            sr2sr,
+            lref2lfreq,
+            eval_freq,
+            spawned_and_closed_windows,
+        )?;
         let mem = Memory {
             buffer: parameter
                 .is_empty()
@@ -237,20 +263,28 @@ impl StreamIr {
         spawn: rtlola_frontend::mir::Spawn,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
+        local_freqs: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
     ) -> Result<Stmt, LoweringError> {
         let rtlola_frontend::mir::Spawn {
             expression,
             pacing,
             condition,
         } = spawn;
-        let guard = Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
-        Ok(Stmt::Spawn {
-            sr: sr.out_idx(),
-            with: expression
-                .map(|expr| convert_stream_expression(expr, None, sr2sr))
-                .transpose()?,
+        let (guard, lref) = Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
+        if lref.is_some() {
+            Err(LoweringError::LocalFreq)
+        } else {
+            Ok(Stmt::Spawn {
+                sr: sr.out_idx(),
+                with: expression
+                    .map(|expr| convert_stream_expression(expr, None, sr2sr))
+                    .transpose()?,
+                local_frequencies: local_freqs,
+                windows,
+            }
+            .filter(guard))
         }
-        .filter(guard))
     }
 
     fn lower_eval(
@@ -258,7 +292,7 @@ impl StreamIr {
         eval: rtlola_frontend::mir::Eval,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
-    ) -> Result<(Stmt, Stmt), LoweringError> {
+    ) -> Result<(Stmt, Stmt, Vec<LocalFreqRef>), LoweringError> {
         let rtlola_frontend::mir::Eval {
             clauses,
             eval_pacing: _,
@@ -270,37 +304,45 @@ impl StreamIr {
                 with: convert_stream_expression(expr, None, sr2sr)?,
             })
         };
-        let mut construct = |f: Box<
-            dyn Fn(rtlola_frontend::mir::Expression) -> Result<Stmt, LoweringError>,
-        >| {
-            let mut clauses = clauses.clone();
-            let last = clauses
-                .pop()
-                .map(
-                    |rtlola_frontend::mir::EvalClause {
+        let mut local_freqs = Vec::new();
+        let mut construct =
+            |f: Box<dyn Fn(rtlola_frontend::mir::Expression) -> Result<Stmt, LoweringError>>| {
+                let mut clauses = clauses.clone();
+                let last = clauses
+                    .pop()
+                    .map(
+                        |rtlola_frontend::mir::EvalClause {
+                             condition,
+                             expression,
+                             pacing,
+                         }| {
+                            let (guard, lref) =
+                                Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
+                            local_freqs.extend(lref);
+                            Ok(f(expression)?.filter(guard))
+                        },
+                    )
+                    .unwrap();
+                clauses.into_iter().rfold(
+                    last,
+                    |alt,
+                     rtlola_frontend::mir::EvalClause {
                          condition,
                          expression,
                          pacing,
                      }| {
-                        let guard = Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
-                        Ok(f(expression)?.filter(guard))
+                        let (guard, lref) =
+                            Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
+                        local_freqs.extend(lref);
+                        Ok(f(expression)?.filter_else(guard, alt?))
                     },
                 )
-                .unwrap();
-            clauses.into_iter().rfold(
-                last,
-                |alt,
-                 rtlola_frontend::mir::EvalClause {
-                     condition,
-                     expression,
-                     pacing,
-                 }| {
-                    let guard = Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
-                    Ok(f(expression)?.filter_else(guard, alt?))
-                },
-            )
-        };
-        Ok((construct(Box::new(shift))?, construct(Box::new(eval))?))
+            };
+        Ok((
+            construct(Box::new(shift))?,
+            construct(Box::new(eval))?,
+            local_freqs,
+        ))
     }
 
     fn lower_close(
@@ -308,14 +350,24 @@ impl StreamIr {
         close: rtlola_frontend::mir::Close,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
-    ) -> Result<Stmt, LoweringError> {
+        mut eval_local_freqs: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
+    ) -> Result<(Stmt, Option<LocalFreqRef>), LoweringError> {
         let rtlola_frontend::mir::Close {
             condition, pacing, ..
         } = close;
-        Ok(Stmt::Close(sr.out_idx()).filter(
-            condition
-                .map(|g| Self::lower_guard(pacing, Some(g), sr, sr2sr, lref2lfreq))
-                .unwrap_or_else(|| Ok(Guard::Constant(false)))?,
+        let (condition, lfreq) = condition
+            .map(|g| Self::lower_guard(pacing, Some(g), sr, sr2sr, lref2lfreq))
+            .unwrap_or_else(|| Ok((Guard::Constant(false), None)))?;
+        eval_local_freqs.extend(lfreq);
+        Ok((
+            Stmt::Close {
+                sr: sr.out_idx(),
+                local_frequencies: eval_local_freqs,
+                windows,
+            }
+            .filter(condition),
+            lfreq,
         ))
     }
 
@@ -325,12 +377,15 @@ impl StreamIr {
         source: StreamReference,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref1lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
-    ) -> Result<Guard, LoweringError> {
-        let pacing: Guard = Guard::from_pt(pacing, source, sr2sr, lref1lfreq);
+    ) -> Result<(Guard, Option<LocalFreqRef>), LoweringError> {
+        let (pacing, lref) = Guard::from_pt(pacing, source, sr2sr, lref1lfreq);
         if let Some(condition) = condition {
-            Ok(pacing.and(convert_stream_expression(condition, None, sr2sr)?.into()))
+            Ok((
+                pacing.and(convert_stream_expression(condition, None, sr2sr)?.into()),
+                lref,
+            ))
         } else {
-            Ok(pacing)
+            Ok((pacing, lref))
         }
     }
 
@@ -360,6 +415,7 @@ impl StreamIr {
             op,
             reference,
             ty,
+            origin,
         } = sliding_window;
         Ok(Window {
             wref: reference.into(),
@@ -373,6 +429,8 @@ impl StreamIr {
                 wait,
                 bucket_duration: bucket_size,
             },
+            origin: origin.into(),
+            origin_pacing,
         })
     }
 
@@ -485,9 +543,11 @@ impl Guard {
         sr: StreamReference,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
-    ) -> Self {
+    ) -> (Self, Option<LocalFreqRef>) {
         match pt {
-            mir::PacingType::GlobalPeriodic(freq) => Guard::GlobalFreq(frequency_to_duration(freq)),
+            mir::PacingType::GlobalPeriodic(freq) => {
+                (Guard::GlobalFreq(frequency_to_duration(freq)), None)
+            }
             mir::PacingType::LocalPeriodic(freq) => {
                 let new_ref = lref2lfreq.len();
                 let freq = LocalFreq {
@@ -496,12 +556,12 @@ impl Guard {
                     reference: new_ref,
                 };
                 lref2lfreq.insert(new_ref, freq).unwrap();
-                Guard::LocalFreq(new_ref)
+                (Guard::LocalFreq(new_ref), Some(new_ref))
             }
             mir::PacingType::Event(activation_condition) => {
-                Guard::from_ac(activation_condition, sr2sr)
+                (Guard::from_ac(activation_condition, sr2sr), None)
             }
-            mir::PacingType::Constant => Guard::Constant(true),
+            mir::PacingType::Constant => (Guard::Constant(true), None),
         }
     }
 }
@@ -677,4 +737,6 @@ pub enum LoweringError {
     FutureAccess,
     #[error("specification contains the unsupported function {0}")]
     UnsupportedFunction(String),
+    #[error("Local frequency in an invalid position")]
+    LocalFreq,
 }

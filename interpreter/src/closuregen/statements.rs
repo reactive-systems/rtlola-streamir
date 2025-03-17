@@ -1,8 +1,12 @@
 use std::rc::Rc;
 
+use itertools::Itertools;
 use streamir_lib::{
     formatter::{expressions::ExprFormatter, guards::GuardFormatter, statements::StmtFormatter},
-    ir::{expressions::Expr, Guard, InputReference, OutputReference, Stmt, StreamReference},
+    ir::{
+        expressions::Expr, Guard, InputReference, LocalFreq, LocalFreqRef, OutputReference, Stmt,
+        StreamReference,
+    },
 };
 
 use super::{Closuregen, EvaluationContext, Event};
@@ -61,8 +65,59 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
         })
     }
 
-    fn spawn(&self, sr: OutputReference, with: Option<Expr>) -> Self::Return {
-        todo!()
+    fn spawn(
+        &self,
+        sr: OutputReference,
+        with: Option<Expr>,
+        local_frequencies: Vec<LocalFreqRef>,
+    ) -> Self::Return {
+        match sr {
+            OutputReference::Unparameterized(idx) => {
+                let dynamic_queue_update: Vec<_> = local_frequencies
+                    .into_iter()
+                    .map(|r| self.lr2local_freq[&r])
+                    .unique_by(
+                        |LocalFreq {
+                             dur,
+                             sr: lsr,
+                             reference,
+                         }| {
+                            assert_eq!(lsr.out_idx(), sr);
+                            dur
+                        },
+                    )
+                    .collect();
+                let spawn_deadlines = match dynamic_queue_update[..] {
+                    [] => CompiledStmt::new(|_, _| {}),
+                    [LocalFreq {
+                        dur: period,
+                        sr: _,
+                        reference,
+                    }] => CompiledStmt::new(move |_ev, ctx| {
+                        ctx.schedule
+                            .dynamic_schedule
+                            .add_stream(ctx.ts + period, period, sr);
+                    }),
+                    _ => unreachable!(),
+                };
+                let windows_activate = lir
+                    .window_memory
+                    .windows()
+                    .filter(|w| matches!(w.reference, WindowReference::Sliding(_)))
+                    .filter(|w| w.caller == sr)
+                    .map(|w| lir.window_memory(w.reference).compile_dynamic_spawn::<E>())
+                    .collect::<CompiledStmt<E>>();
+
+                CompiledStmt::new(move |ev, ctx| {
+                    if ctx.memory.spawn_stream(idx) {
+                        dynamic_queue_update.execute(ev, ctx);
+                        windows_activate.execute(ev, ctx);
+                        ctx.spawned_streams.insert(out_ix);
+                    }
+                })
+            }
+            OutputReference::Parameterized(_) => todo!(),
+        }
     }
 
     fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return {
@@ -85,7 +140,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
         }
     }
 
-    fn close(&self, sr: OutputReference) -> Self::Return {
+    fn close(&self, sr: OutputReference, _local_frequencies: Vec<LocalFreqRef>) -> Self::Return {
         match sr {
             OutputReference::Unparameterized(i) => CompiledStmt::new(move |_, ctx| {
                 ctx.closing_streams.insert(i);

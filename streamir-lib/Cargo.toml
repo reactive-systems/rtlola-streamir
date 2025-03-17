@@ -6,7 +6,9 @@ edition = "2021"
 [dependencies]
 clap = { version = "4.5.32", features = ["derive"] }
 itertools = "0.14.0"
-rtlola-frontend = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Frontend.git", branch = "shift_layer_feature", features=["shift_layer"] }
+rtlola-frontend = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Frontend.git", branch = "add_aggregates_field", features = [
+    "shift_layer",
+] }
 thiserror = "2.0.12"
 uom = { version = "0.31.1", features = ["rational64"] }
 # winnow = {version="0.7.3", features=["debug"]}

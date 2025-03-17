@@ -26,7 +26,7 @@ impl ImpliedGuards {
             | Stmt::Input(_)
             | Stmt::Spawn { .. }
             | Stmt::Eval { .. }
-            | Stmt::Close(_)
+            | Stmt::Close { .. }
             | Stmt::Skip => Ok((stmt, ChangeSet::default())),
             Stmt::Seq(stmts) => {
                 let mut cs = ChangeSet::default();

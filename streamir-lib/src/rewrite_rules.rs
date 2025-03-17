@@ -137,7 +137,7 @@ pub trait RewriteRule {
             | Stmt::Shift(_)
             | Stmt::Spawn { .. }
             | Stmt::Eval { .. }
-            | Stmt::Close(_)) => old,
+            | Stmt::Close { .. }) => old,
             Stmt::Seq(stmts) => {
                 let inner = stmts
                     .into_iter()

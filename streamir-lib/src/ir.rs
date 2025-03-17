@@ -2,6 +2,7 @@ use std::{collections::HashMap, time::Duration};
 
 use expressions::Expr;
 use memory::Memory;
+use rtlola_frontend::mir;
 use windows::Window;
 mod display;
 pub mod expressions;
@@ -41,12 +42,18 @@ pub enum Stmt {
     Spawn {
         sr: OutputReference,
         with: Option<Expr>,
+        local_frequencies: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
     },
     Eval {
         sr: OutputReference,
         with: Expr,
     },
-    Close(OutputReference),
+    Close {
+        sr: OutputReference,
+        local_frequencies: Vec<LocalFreqRef>,
+        windows: Vec<WindowReference>,
+    },
     If(IfStmt),
     Iterate {
         sr: OutputReference,
@@ -151,6 +158,25 @@ impl StreamReference {
         match self {
             StreamReference::In(_) => unreachable!("Called out_idx on an Inputstream"),
             StreamReference::Out(o) => o,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Origin {
+    Spawn,
+    EvalWhen(usize),
+    EvalWith(usize),
+    Close,
+}
+
+impl From<mir::Origin> for Origin {
+    fn from(value: mir::Origin) -> Self {
+        match value {
+            mir::Origin::Spawn => Origin::Spawn,
+            mir::Origin::Filter(clause) => Origin::EvalWhen(clause),
+            mir::Origin::Eval(clause) => Origin::EvalWith(clause),
+            mir::Origin::Close => todo!(),
         }
     }
 }

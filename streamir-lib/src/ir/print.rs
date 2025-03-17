@@ -148,7 +148,12 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
         self.whitespace(&format!("input {}", self.name(StreamReference::In(sr))))
     }
 
-    fn spawn(&self, sr: OutputReference, with: Option<Expr>) -> String {
+    fn spawn(
+        &self,
+        sr: OutputReference,
+        with: Option<Expr>,
+        _local_frequencies: Vec<LocalFreqRef>,
+    ) -> String {
         let with = with
             .map(|with| format!("with {}", self.expr(with)))
             .unwrap_or_else(|| String::new());
@@ -166,7 +171,7 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
         ))
     }
 
-    fn close(&self, sr: OutputReference) -> String {
+    fn close(&self, sr: OutputReference, _local_frequencies: Vec<LocalFreqRef>) -> String {
         self.whitespace(&format!("close {}", self.name(StreamReference::Out(sr))))
     }
 
