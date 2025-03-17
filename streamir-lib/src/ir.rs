@@ -189,7 +189,7 @@ impl From<mir::Origin> for Origin {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum WindowReference {
     Sliding(usize),
     Discrete(usize),

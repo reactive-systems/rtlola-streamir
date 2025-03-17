@@ -31,6 +31,17 @@ pub enum StreamBuffer {
     UnBounded,
 }
 
+impl StreamBuffer {
+    /// Returns the Memorybound of the Streambuffer. Returns None if the Buffer is unbounded.
+    pub fn bound(&self) -> Option<usize> {
+        match self {
+            StreamBuffer::SingleValue => Some(1),
+            StreamBuffer::Bounded(b) => Some(*b),
+            StreamBuffer::UnBounded => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Parameter {
     pub name: String,

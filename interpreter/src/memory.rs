@@ -2,15 +2,14 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::Duration;
 
+use itertools::Itertools;
 use streamir_lib::ir::memory::{Memory as IrMemory, StreamMemory};
-use streamir_lib::ir::{
-    InputReference, OutputReference, StreamIr, StreamReference, WindowReference,
-};
+use streamir_lib::ir::{InputReference, OutputReference, StreamReference, WindowReference};
 
 use crate::closuregen::windows::{InstanceWindowTrait, SlidingWindowTrait};
-use crate::closuregen::EvaluationContext;
+use crate::closuregen::{EvaluationContext, Event};
 use crate::value::Value;
-use crate::Time;
+use crate::{Closuregen, Time};
 
 pub(crate) type Instance = Vec<Value>;
 
@@ -63,41 +62,58 @@ pub(crate) enum UnparameterizedStreamBuffer {
     },
 }
 
+impl From<&IrMemory> for UnparameterizedStreamBuffer {
+    fn from(value: &IrMemory) -> Self {
+        match &value.buffer {
+            StreamMemory::NoMemory => todo!(),
+            StreamMemory::Static(streamir_lib::ir::memory::StreamBuffer::Bounded(b)) => {
+                UnparameterizedStreamBuffer::Static(InstanceBuffer::new(*b))
+            }
+            StreamMemory::Static(streamir_lib::ir::memory::StreamBuffer::SingleValue) => {
+                UnparameterizedStreamBuffer::SingleValue(Value::None)
+            }
+            StreamMemory::Static(streamir_lib::ir::memory::StreamBuffer::UnBounded) => {
+                unimplemented!("No implementation for an unbounded streambuffer")
+            }
+            StreamMemory::Dynamic {
+                buffer,
+                has_spawn: _,
+                has_close: _,
+            } => UnparameterizedStreamBuffer::Dynamic {
+                buffer: None,
+                memory_bound: buffer.bound().unwrap(),
+            },
+            StreamMemory::Instances { .. } => {
+                unreachable!("Streambuffer invalid for Unparameterized Stream")
+            }
+        }
+    }
+}
+
 pub(crate) struct ParameterizedStreamBuffer {
     instances: HashMap<Rc<Instance>, InstanceBuffer>,
     alive_instances: HashSet<Rc<Instance>>,
     memory_bound: usize,
 }
 
-impl From<&IrMemory> for UnparameterizedStreamBuffer {
+impl From<&IrMemory> for ParameterizedStreamBuffer {
     fn from(value: &IrMemory) -> Self {
-        // match &value.buffer {
-        // StreamMemory::NoMemory | StreamMemory::Static(StreamBuffer::LastValue) => {
-        //     StreamBuffer::SingleValue(Value::None)
-        // }
-        // StreamMemory::Static(StreamBuffer::Bounded { bound }) => {
-        //     StreamBuffer::Static(InstanceBuffer::new(*bound as usize))
-        // }
-        // StreamMemory::StaticBuffer(StreamBuffer::Unbounded) => {
-        //     panic!()
-        // }
-        // StreamMemory::DynamicBuffer { kind: _, spawned } => {
-        //     let memory_bound = value.bound().unwrap() as usize;
-        //     StreamBuffer::Dynamic {
-        //         buffer: spawned.then_some(InstanceBuffer::new(memory_bound)),
-        //         memory_bound,
-        //     }
-        // }
-        // StreamMemory::Instances { buffer, parameter } => {
-        //     let memory_bound = value.bound().unwrap() as usize;
-        //     StreamBuffer::Instances {
-        //         instances: HashMap::new(),
-        //         alive_instances: HashSet::new(),
-        //         memory_bound,
-        //     }
-        // }
-        // }
-        todo!()
+        match &value.buffer {
+            StreamMemory::NoMemory | StreamMemory::Static(_) | StreamMemory::Dynamic { .. } => {
+                unreachable!("Streambuffer invalid for Parameterized Stream")
+            }
+            StreamMemory::Instances {
+                buffer,
+                parameter: _,
+            } => {
+                let memory_bound = buffer.bound().unwrap();
+                Self {
+                    instances: HashMap::new(),
+                    alive_instances: HashSet::new(),
+                    memory_bound,
+                }
+            }
+        }
     }
 }
 
@@ -394,37 +410,54 @@ impl Memory {
     }
 }
 
-impl Memory {
-    pub(crate) fn new(ir: &StreamIr) -> Self {
-        // let mut sliding_windows = Vec::new();
-        // let mut instanced_sliding_windows = Vec::new();
-        // let mut instance_windows = Vec::new();
-        todo!()
+impl<E: Event + 'static> Closuregen<E> {
+    pub(crate) fn memory(&self) -> Memory {
+        let mut sliding_windows = Vec::new();
+        let mut instanced_sliding_windows = Vec::new();
+        let mut instance_windows = Vec::new();
 
-        // lir.window_memory.windows().for_each(|w| match &w.kind {
-        //     WindowKind::Sliding { .. } => {
-        //         sliding_windows.push(sliding_window_from_window(w, Duration::new(0, 0)));
-        //         instanced_sliding_windows.push(HashMap::new())
-        //     }
-        //     rtlola_compiler::lir::WindowMemoryKind::Discrete { .. } => unimplemented!(),
-        //     rtlola_compiler::lir::WindowMemoryKind::Instances { .. } => {
-        //         instance_windows.push(instance_window_from_window(w))
-        //     }
-        // });
-        // Self {
-        //     inputs: lir
-        //         .mir
-        //         .input_refs()
-        //         .map(|sr| StreamBuffer::from(lir.stream_memory(StreamReference::In(sr))))
-        //         .collect(),
-        //     outputs: lir
-        //         .mir
-        //         .output_refs()
-        //         .map(|sr| StreamBuffer::from(lir.stream_memory(StreamReference::Out(sr))))
-        //         .collect(),
-        //     sliding_windows,
-        //     instanced_sliding_windows,
-        //     instance_windows,
-        // }
+        self.wref2windows
+            .iter()
+            .sorted_by_key(|(w, _)| *w)
+            .for_each(|(wref, w)| match wref {
+                WindowReference::Sliding(_) => {
+                    sliding_windows.push(self.sliding_window(w, Duration::new(0, 0)));
+                    instanced_sliding_windows.push(HashMap::new())
+                }
+                WindowReference::Discrete(_) => unimplemented!(),
+                WindowReference::Instance(_) => {
+                    instance_windows.push(self.instance_window(w.clone()))
+                }
+            });
+        let (inputs, outputs): (Vec<_>, Vec<_>) =
+            self.sr2memory.iter().partition_map(|(sr, mem)| match sr {
+                StreamReference::In(i) => itertools::Either::Left((i, mem)),
+                StreamReference::Out(o) => itertools::Either::Right((o, mem)),
+            });
+        let (unparameterized_outputs, parameterized_outputs): (Vec<_>, Vec<_>) =
+            outputs.into_iter().partition_map(|(o, mem)| match o {
+                OutputReference::Unparameterized(i) => itertools::Either::Left((i, mem)),
+                OutputReference::Parameterized(i) => itertools::Either::Right((i, mem)),
+            });
+        Memory {
+            inputs: inputs
+                .into_iter()
+                .sorted_by_key(|(i, _mem)| *i)
+                .map(|(_i, mem)| UnparameterizedStreamBuffer::from(mem))
+                .collect(),
+            parameterized_outputs: parameterized_outputs
+                .into_iter()
+                .sorted_by_key(|(i, _mem)| *i)
+                .map(|(_i, mem)| ParameterizedStreamBuffer::from(mem))
+                .collect(),
+            unparameterized_outputs: unparameterized_outputs
+                .into_iter()
+                .sorted_by_key(|(i, _mem)| *i)
+                .map(|(_i, mem)| UnparameterizedStreamBuffer::from(mem))
+                .collect(),
+            sliding_windows,
+            instanced_sliding_windows,
+            instance_windows,
+        }
     }
 }

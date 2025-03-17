@@ -303,16 +303,49 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
         }
     }
 
-    fn sliding_window_access(&self, window_idx: usize, default: Option<Expr>) -> Self::Return {
-        todo!()
+    fn sliding_window_access(&self, idx: usize, default: Option<Expr>) -> Self::Return {
+        let default = default.map(|d| self.expr(d));
+        let instanced = matches!(
+            self.wref2windows[&WindowReference::Sliding(idx)].caller,
+            StreamReference::Out(OutputReference::Parameterized(_))
+        );
+        match (default, instanced) {
+            (Some(d), false) => CompiledExpr::new(move |ctx| {
+                ctx.memory
+                    .sliding_window_get_value(idx, ctx.ts)
+                    .unwrap_or_else(|| d.execute(ctx))
+            }),
+            (Some(d), true) => CompiledExpr::new(move |ctx| {
+                ctx.memory
+                    .instance_sliding_window_get_value(idx, ctx.parameter.as_ref().unwrap(), ctx.ts)
+                    .unwrap_or_else(|| d.execute(ctx))
+            }),
+            (None, false) => {
+                CompiledExpr::new(move |ctx| ctx.memory.sliding_window_get_value(idx, ctx.ts))
+            }
+            (None, true) => CompiledExpr::new(move |ctx| {
+                ctx.memory.instance_sliding_window_get_value(
+                    idx,
+                    ctx.parameter.as_ref().unwrap(),
+                    ctx.ts,
+                )
+            }),
+        }
     }
 
-    fn discrete_window_access(&self, window_idx: usize, default: Option<Expr>) -> Self::Return {
-        todo!()
+    fn discrete_window_access(&self, _window_idx: usize, _default: Option<Expr>) -> Self::Return {
+        unimplemented!("Discrete Windows are not yet implemented")
     }
 
-    fn instance_aggregation(&self, window_idx: usize, default: Option<Expr>) -> Self::Return {
-        todo!()
+    fn instance_aggregation(&self, idx: usize, default: Option<Expr>) -> Self::Return {
+        match default.map(|d| self.expr(d)) {
+            Some(d) => CompiledExpr::new(move |ctx| {
+                ctx.memory
+                    .instance_window_get_value(idx, ctx)
+                    .unwrap_or_else(|| d.execute(ctx))
+            }),
+            None => CompiledExpr::new(move |ctx| ctx.memory.instance_window_get_value(idx, ctx)),
+        }
     }
 
     fn parameter_access(&self, _sr: StreamReference, p: usize) -> Self::Return {

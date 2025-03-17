@@ -39,6 +39,14 @@ impl Display for Change {
 }
 
 #[derive(Debug, Clone)]
+pub struct VerdictFacotory {
+    num_outputs: usize,
+    static_outputs: Vec<OutputReference>,
+    dynamic_outputs: Vec<OutputReference>,
+    parameterized_outputs: Vec<OutputReference>,
+}
+
+#[derive(Debug, Clone)]
 pub struct TotalIncremental {
     /// The set of changed inputs.
     pub inputs: Vec<(InputReference, Value)>,
@@ -47,16 +55,16 @@ pub struct TotalIncremental {
 }
 
 impl TotalIncremental {
-    pub(crate) fn create(data: &EvaluationContext<'_>) -> Self {
+    pub(crate) fn create(data: &EvaluationContext<'_>, factory: &VerdictFacotory) -> Self {
         // let inputs = data
         //     .fresh_inputs
         //     .iter()
         //     .map(|i| (i, data.memory.get_input_value(i, 0)))
         //     .collect();
 
-        // let mut outputs = Vec::with_capacity(mir.mir.outputs.len());
+        // let mut outputs = Vec::with_capacity(factory.num_outputs);
 
-        // for &output in &mir.static_outputs {
+        // for &output in &factory.static_outputs {
         //     if data.fresh_outputs.contains(output) {
         //         outputs.push((
         //             output,
@@ -65,7 +73,7 @@ impl TotalIncremental {
         //     }
         // }
 
-        // for &output in &mir.dynamic_outputs {
+        // for &output in &factory.dynamic_outputs {
         //     let mut res = Vec::with_capacity(data.fresh_outputs.len());
         //     if data.fresh_outputs.contains(output) {
         //         res.push(Change::Value(None, data.memory.get_output_value(output, 0)));
@@ -80,7 +88,7 @@ impl TotalIncremental {
         //         outputs.push((output, res))
         //     }
         // }
-        // for &output in &mir.parameterized_outputs {
+        // for &output in &factory.parameterized_outputs {
         //     let InstanceCollection {
         //         spawned,
         //         eval,

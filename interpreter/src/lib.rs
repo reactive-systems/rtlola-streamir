@@ -9,7 +9,7 @@ use streamir_lib::{
     rewrite_rules::partial_evaluation::EvaluateGuards,
 };
 use value::Value;
-use verdict::{TotalIncremental, Verdict};
+use verdict::{TotalIncremental, Verdict, VerdictFacotory};
 
 mod closuregen;
 mod memory;
@@ -32,6 +32,7 @@ pub struct Monitor {
     closing_streams: BitSet,
     instances: Vec<InstanceCollection>,
     schedule: Schedule,
+    verdict_factory: VerdictFacotory,
 }
 
 impl Monitor {
@@ -68,6 +69,7 @@ impl Monitor {
             closing_streams: todo!(),
             instances: todo!(),
             schedule: todo!(),
+            verdict_factory: todo!(),
         }
     }
 
@@ -89,7 +91,7 @@ impl Monitor {
             }
         }
         self.event_prog.execute(&ev, &mut ctx);
-        let event_verdict = TotalIncremental::create(&mut ctx);
+        let event_verdict = TotalIncremental::create(&mut ctx, &self.verdict_factory);
         let verdict = Verdict {
             timed: timed_verdicts,
             ts,
@@ -117,7 +119,10 @@ impl Monitor {
                 &mut self.schedule,
             );
             self.timed_prog.execute(&deadline, &mut ctx);
-            verdicts.push((deadline.ts, TotalIncremental::create(&mut ctx)));
+            verdicts.push((
+                deadline.ts,
+                TotalIncremental::create(&mut ctx, &self.verdict_factory),
+            ));
             ctx.clear();
         }
         verdicts

@@ -1,9 +1,6 @@
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use streamir_lib::ir::expressions::Expr;
-use streamir_lib::ir::OutputReference;
-
 use crate::closuregen::expressions::CompiledExpr;
 use crate::closuregen::EvaluationContext;
 use crate::memory::Instance;

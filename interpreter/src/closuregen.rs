@@ -2,7 +2,7 @@ use std::{cell::RefCell, collections::HashMap, marker::PhantomData, rc::Rc};
 
 use bit_set::BitSet;
 use streamir_lib::ir::{
-    memory::StreamMemory, windows::Window, InputReference, LocalFreq, LocalFreqRef,
+    memory::Memory as IrMemory, windows::Window, InputReference, LocalFreq, LocalFreqRef,
     OutputReference, StreamIr, StreamReference, WindowReference,
 };
 
@@ -10,6 +10,7 @@ use crate::{
     memory::{Instance, Memory},
     schedule::{DeadlineEvent, Schedule},
     value::Value,
+    verdict::VerdictFacotory,
     Inputs, Time,
 };
 
@@ -19,9 +20,9 @@ pub(crate) mod statements;
 pub(crate) mod windows;
 
 pub(crate) struct Closuregen<E: Event> {
-    sr2memory: HashMap<StreamReference, StreamMemory>,
-    wref2windows: HashMap<WindowReference, Window>,
-    lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
+    pub(crate) sr2memory: HashMap<StreamReference, IrMemory>,
+    pub(crate) wref2windows: HashMap<WindowReference, Window>,
+    pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
     phantom: PhantomData<E>,
 }
 

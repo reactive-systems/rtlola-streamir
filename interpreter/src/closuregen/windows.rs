@@ -8,7 +8,7 @@ use streamir_lib::{
     formatter::expressions::ExprFormatter,
     ir::{
         windows::{InstanceSelection, Window, WindowKind, WindowOperation},
-        Guard, StreamReference, Type, WindowReference,
+        Guard, OutputReference, StreamReference, Type, WindowReference,
     },
 };
 
@@ -27,61 +27,63 @@ pub(crate) trait SlidingWindowTrait: DynClone {
 }
 dyn_clone::clone_trait_object!(SlidingWindowTrait);
 
-pub(crate) fn sliding_window_from_window(window: &Window, ts: Time) -> Box<dyn SlidingWindowTrait> {
-    let WindowKind::Sliding {
-        duration,
-        bucket_count,
-        bucket_duration,
-        wait,
-    } = window.kind
-    else {
-        unreachable!()
-    };
-    debug_assert_eq!(duration, bucket_duration * (bucket_count as u32));
-    match (window.op, window.ty.inner_ty(), wait) {
-        (WindowOperation::Sum, Type::UInt(_), true) => {
-            Box::new(SlidingWindow::<true, aggregations::Sum<Unsigned>>::new(
-                bucket_count,
-                ts,
-                bucket_duration,
-            ))
+impl<E: Event> Closuregen<E> {
+    pub(crate) fn sliding_window(&self, window: &Window, ts: Time) -> Box<dyn SlidingWindowTrait> {
+        let WindowKind::Sliding {
+            duration,
+            bucket_count,
+            bucket_duration,
+            wait,
+        } = window.kind
+        else {
+            unreachable!()
+        };
+        debug_assert_eq!(duration, bucket_duration * (bucket_count as u32));
+        match (window.op, window.ty.inner_ty(), wait) {
+            (WindowOperation::Sum, Type::UInt(_), true) => {
+                Box::new(SlidingWindow::<true, aggregations::Sum<Unsigned>>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            (WindowOperation::Sum, Type::UInt(_), false) => {
+                Box::new(SlidingWindow::<false, aggregations::Sum<Unsigned>>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            (WindowOperation::Conjunction, Type::Bool, false) => {
+                Box::new(SlidingWindow::<false, aggregations::Conjunction>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            (WindowOperation::Conjunction, Type::Bool, true) => {
+                Box::new(SlidingWindow::<true, aggregations::Conjunction>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            (WindowOperation::Disjunction, Type::Bool, false) => {
+                Box::new(SlidingWindow::<false, aggregations::Disjunction>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            (WindowOperation::Disjunction, Type::Bool, true) => {
+                Box::new(SlidingWindow::<true, aggregations::Disjunction>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            other => unreachable!("{:?}", other),
         }
-        (WindowOperation::Sum, Type::UInt(_), false) => {
-            Box::new(SlidingWindow::<false, aggregations::Sum<Unsigned>>::new(
-                bucket_count,
-                ts,
-                bucket_duration,
-            ))
-        }
-        (WindowOperation::Conjunction, Type::Bool, false) => {
-            Box::new(SlidingWindow::<false, aggregations::Conjunction>::new(
-                bucket_count,
-                ts,
-                bucket_duration,
-            ))
-        }
-        (WindowOperation::Conjunction, Type::Bool, true) => {
-            Box::new(SlidingWindow::<true, aggregations::Conjunction>::new(
-                bucket_count,
-                ts,
-                bucket_duration,
-            ))
-        }
-        (WindowOperation::Disjunction, Type::Bool, false) => {
-            Box::new(SlidingWindow::<false, aggregations::Disjunction>::new(
-                bucket_count,
-                ts,
-                bucket_duration,
-            ))
-        }
-        (WindowOperation::Disjunction, Type::Bool, true) => {
-            Box::new(SlidingWindow::<true, aggregations::Disjunction>::new(
-                bucket_count,
-                ts,
-                bucket_duration,
-            ))
-        }
-        other => unreachable!("{:?}", other),
     }
 }
 
@@ -92,14 +94,14 @@ pub(crate) trait InstanceWindowTrait {
 impl<E: Event + 'static> Closuregen<E> {
     pub(crate) fn instance_window(&self, window: Window) -> Box<dyn InstanceWindowTrait> {
         let Window {
-            wref,
-            op,
+            wref: _,
+            op: _,
             target,
-            caller,
+            caller: _,
             kind,
             ty,
-            origin,
-            origin_pacing,
+            origin: _,
+            origin_pacing: _,
         } = window;
         let WindowKind::Instances { selection } = kind else {
             unreachable!()
@@ -175,7 +177,53 @@ impl CompiledAcceptValues {
 
 impl<E: Event> Closuregen<E> {
     pub(crate) fn accept_values(&self, sr: StreamReference) -> CompiledAcceptValues {
-        todo!()
+        self.wref2windows
+            .iter()
+            .filter(|(_, w)| w.caller == sr) // bug in alter implementierung?
+            .filter(|(_, w)| matches!(w.wref, WindowReference::Sliding(_)))
+            .map(|(_, w)| self.accept_value(w))
+            .fold(CompiledAcceptValues::new(move |_, _| {}), |init, cur| {
+                CompiledAcceptValues::new(move |v, ctx| {
+                    init.execute(v, ctx);
+                    cur.execute(v, ctx);
+                })
+            })
+    }
+
+    pub(crate) fn accept_value(&self, window: &Window) -> CompiledAcceptValues {
+        match window.wref {
+            WindowReference::Sliding(_)
+                if matches!(
+                    window.caller,
+                    StreamReference::Out(OutputReference::Parameterized(_))
+                ) =>
+            {
+                let wref = window.wref;
+                CompiledAcceptValues::new(move |v, ctx| {
+                    ctx.memory.instance_sliding_window_accept_value(
+                        wref,
+                        v.clone(),
+                        ctx.parameter.as_ref().unwrap(),
+                        ctx.ts,
+                    )
+                })
+            }
+            WindowReference::Sliding(_)
+                if matches!(
+                    window.caller,
+                    StreamReference::Out(OutputReference::Unparameterized(_))
+                ) =>
+            {
+                let wref = window.wref;
+                CompiledAcceptValues::new(move |v, ctx| {
+                    ctx.memory
+                        .sliding_window_accept_value(wref, v.clone(), ctx.ts)
+                })
+            }
+            WindowReference::Discrete(_)
+            | WindowReference::Sliding(_)
+            | WindowReference::Instance(_) => unreachable!(),
+        }
     }
 }
 
@@ -184,14 +232,14 @@ impl<E: Event> Closuregen<E> {
         match wref {
             WindowReference::Sliding(idx) => {
                 let Window {
-                    wref,
-                    op,
-                    target,
-                    caller,
-                    origin,
+                    wref: _,
+                    op: _,
+                    target: _,
+                    caller: _,
+                    origin: _,
                     origin_pacing,
-                    kind,
-                    ty,
+                    kind: _,
+                    ty: _,
                 } = &self.wref2windows[&wref];
                 let spawn_window_instance = move |ctx: &mut EvaluationContext, ts| {
                     let mut base = ctx.memory.sliding_windows[idx].clone();
@@ -200,7 +248,7 @@ impl<E: Event> Closuregen<E> {
                         .insert(ctx.parameter.clone().unwrap(), base);
                 };
                 match origin_pacing {
-                    Guard::GlobalFreq(duration) => CompiledStmt::new(move |_, ctx| {
+                    Guard::GlobalFreq(_duration) => CompiledStmt::new(move |_, ctx| {
                         spawn_window_instance(ctx, Duration::new(0, 0))
                     }),
                     Guard::LocalFreq(_) => {
