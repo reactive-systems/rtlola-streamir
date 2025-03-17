@@ -4,7 +4,8 @@ use crate::ir::{Guard, IfStmt, Stmt};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-struct ImpliedGuards {}
+#[derive(Debug)]
+pub struct ImpliedGuards {}
 
 impl RewriteRule for ImpliedGuards {
     fn apply_stmt(

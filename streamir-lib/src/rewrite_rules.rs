@@ -11,14 +11,15 @@ use crate::ir::{
 };
 pub mod assign;
 pub mod combine_if;
+pub mod combine_iterate;
 pub mod combine_seq;
 pub mod if_outside;
 pub mod implied_guards;
-mod memory_optimizations;
+pub mod memory_optimizations;
 pub mod nested_ifs;
 pub mod partial_evaluation;
 pub mod remove_ifs;
-mod remove_shift;
+pub mod remove_shift;
 pub mod simplify_guard;
 pub mod skip;
 
@@ -97,7 +98,7 @@ impl AddAssign for ChangeSet {
 #[derive(Error, Debug)]
 pub enum RewriteError {}
 
-pub trait RewriteRule {
+pub trait RewriteRule: std::fmt::Debug {
     fn rewrite_stmt(
         &self,
         stmt: Stmt,
@@ -293,11 +294,6 @@ impl Rewriter {
         Self { rules }
     }
 
-    pub fn all() -> Self {
-        let all = vec![];
-        Self { rules: all }
-    }
-
     pub fn run(&self, mut ir: StreamIr) -> Result<StreamIr, RewriteError> {
         let mut changed = true;
         while changed {
@@ -309,6 +305,16 @@ impl Rewriter {
     fn apply(&self, mut ir: StreamIr) -> Result<(StreamIr, bool), RewriteError> {
         let mut changed = false;
         for rule in &self.rules {
+            // println!("");
+            // println!("");
+            // println!("");
+            // println!(">>>>> ---- {rule:?}-------------------- <<<<<");
+            // println!("{}", ir.clone().display());
+            // println!("{:#?}", ir.stmt);
+            // let mut buffer = String::new();
+            // std::io::stdin()
+            //     .read_line(&mut buffer)
+            //     .expect("Failed to read line");
             let StreamIr {
                 stmt,
                 sr2memory,

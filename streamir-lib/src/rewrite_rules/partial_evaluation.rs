@@ -4,6 +4,12 @@ use super::{ChangeSet, RewriteRule};
 
 pub struct EvaluateGuards(Box<dyn Fn(&Guard) -> Option<bool>>);
 
+impl std::fmt::Debug for EvaluateGuards {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("EvaluateGuards").finish()
+    }
+}
+
 impl RewriteRule for EvaluateGuards {
     fn rewrite_guard(
         &self,

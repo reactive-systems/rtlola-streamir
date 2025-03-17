@@ -4,6 +4,7 @@ use crate::ir::{memory::Memory, Stmt, StreamReference};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
+#[derive(Debug)]
 pub struct CombineSeq {}
 
 impl RewriteRule for CombineSeq {
@@ -30,6 +31,27 @@ impl RewriteRule for CombineSeq {
                 };
                 match inner.len() {
                     2.. => Ok((Stmt::Seq(inner), cs)),
+                    1 => Ok((inner.into_iter().next().unwrap(), ChangeSet::local_change())),
+                    0 => Ok((Stmt::Skip, ChangeSet::local_change())),
+                }
+            }
+            Stmt::Parallel(inner) => {
+                let len = inner.len();
+                let inner: Vec<_> = inner
+                    .into_iter()
+                    .map(|stmt| match stmt {
+                        Stmt::Parallel(inner) => inner,
+                        stmt => vec![stmt],
+                    })
+                    .flatten()
+                    .collect();
+                let cs = if len == inner.len() {
+                    ChangeSet::default()
+                } else {
+                    ChangeSet::local_change()
+                };
+                match inner.len() {
+                    2.. => Ok((Stmt::Parallel(inner), cs)),
                     1 => Ok((inner.into_iter().next().unwrap(), ChangeSet::local_change())),
                     0 => Ok((Stmt::Skip, ChangeSet::local_change())),
                 }

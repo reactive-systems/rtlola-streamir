@@ -1,6 +1,12 @@
 use formatter::{statements::StmtFormatter, StreamIrFormatter};
 use ir::{LoweringError, StreamIr};
-use rewrite_rules::RewriteRule;
+use rewrite_rules::{
+    assign::IterateAssign, combine_if::CombineIf, combine_seq::CombineSeq,
+    if_outside::MoveIfOutside, implied_guards::ImpliedGuards,
+    memory_optimizations::MemoryOptimizations, nested_ifs::CombineNestedIf,
+    remove_shift::RemoveShift, simplify_guard::SimplifyGuard, skip::RemoveSkip, RewriteError,
+    RewriteRule, Rewriter,
+};
 use rtlola_frontend::{FrontendConfig, RtLolaError};
 use thiserror::Error;
 
@@ -22,12 +28,40 @@ pub fn parse<'a>(config: impl Into<FrontendConfig<'a>>) -> Result<StreamIr, Pars
     Ok(streamir)
 }
 
-pub fn optimize_all(ir: StreamIr) -> StreamIr {
-    todo!()
+pub fn optimize_all(ir: StreamIr) -> Result<StreamIr, RewriteError> {
+    optimize(
+        ir,
+        vec![
+            // Box::new(SimplifyGuard {}),
+            // Box::new(RemoveSkip {}),
+            // Box::new(CombineSeq {}),
+            Box::new(CombineIf {}),
+            // Box::new(RemoveSkip {}),
+            Box::new(CombineSeq {}),
+            // Box::new(ImpliedGuards {}),
+            // Box::new(RemoveSkip {}),
+            // Box::new(CombineSeq {}),
+            // Box::new(MoveIfOutside {}),
+            // Box::new(RemoveSkip {}),
+            // Box::new(CombineSeq {}),
+            // Box::new(IterateAssign {}),
+            // Box::new(RemoveSkip {}),
+            // Box::new(CombineSeq {}),
+            // Box::new(CombineNestedIf {}),
+            // Box::new(RemoveSkip {}),
+            // Box::new(CombineSeq {}),
+            // Box::new(CombineIterate {}),
+            // Box::new(RemoveSkip {}),
+            // Box::new(CombineSeq {}),
+            // Box::new(RemoveShift {}),
+            // Box::new(MemoryOptimizations {}),
+        ],
+    )
 }
 
-pub fn optimize(ir: StreamIr, rules: Vec<Box<dyn RewriteRule>>) -> StreamIr {
-    todo!()
+pub fn optimize(ir: StreamIr, rules: Vec<Box<dyn RewriteRule>>) -> Result<StreamIr, RewriteError> {
+    let rewriter = Rewriter::new(rules);
+    rewriter.run(ir)
 }
 
 pub fn translate<F: StreamIrFormatter>(ir: StreamIr) -> F::Return {

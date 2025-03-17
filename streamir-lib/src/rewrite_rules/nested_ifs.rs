@@ -2,7 +2,8 @@ use crate::ir::{Guard, IfStmt, Stmt};
 
 use super::{ChangeSet, RewriteRule};
 
-struct CombineNestedIf {}
+#[derive(Debug)]
+pub struct CombineNestedIf {}
 
 impl RewriteRule for CombineNestedIf {
     fn rewrite_stmt(

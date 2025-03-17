@@ -4,6 +4,7 @@ use crate::ir::{memory::Memory, IfStmt, Stmt, StreamReference};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
+#[derive(Debug)]
 pub struct RemoveSkip {}
 
 impl RewriteRule for RemoveSkip {
@@ -25,7 +26,7 @@ impl RewriteRule for RemoveSkip {
                     ChangeSet::local_change()
                 };
                 if inner.is_empty() {
-                    Ok((Stmt::Skip, cs))
+                    Ok((Stmt::Skip, ChangeSet::local_change()))
                 } else {
                     Ok((Stmt::Seq(inner), cs))
                 }
@@ -42,7 +43,7 @@ impl RewriteRule for RemoveSkip {
                     ChangeSet::local_change()
                 };
                 if inner.is_empty() {
-                    Ok((Stmt::Skip, cs))
+                    Ok((Stmt::Skip, ChangeSet::local_change()))
                 } else {
                     Ok((Stmt::Parallel(inner), cs))
                 }

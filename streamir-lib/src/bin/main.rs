@@ -23,7 +23,7 @@ fn print(
 ) -> Result<String, ParseError> {
     let streamir = parse(config)?;
     let streamir = if optimize_all {
-        streamir_lib::optimize_all(streamir)
+        streamir_lib::optimize_all(streamir).expect("optimize error")
     } else {
         assert!(!optimize_all);
         // streamir_lib::optimize(
@@ -39,6 +39,7 @@ fn print(
             todo!()
         }
     };
+    // println!("{:#?}", &streamir.stmt);
     Ok(translate::<DebugFormatter>(streamir))
 }
 

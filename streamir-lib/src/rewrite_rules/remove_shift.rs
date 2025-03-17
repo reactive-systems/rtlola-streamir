@@ -5,7 +5,8 @@ use crate::ir::{
 
 use super::{ChangeSet, RewriteRule};
 
-struct RemoveShift {}
+#[derive(Debug)]
+pub struct RemoveShift {}
 
 impl RewriteRule for RemoveShift {
     fn rewrite_stmt(

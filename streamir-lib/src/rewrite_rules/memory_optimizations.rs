@@ -5,7 +5,8 @@ use crate::ir::{
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-struct MemoryOptimizations {}
+#[derive(Debug)]
+pub struct MemoryOptimizations {}
 
 impl RewriteRule for MemoryOptimizations {
     fn rewrite_memory(

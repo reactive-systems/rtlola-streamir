@@ -8,7 +8,8 @@ use crate::ir::{
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-struct IterateAssign {}
+#[derive(Debug)]
+pub struct IterateAssign {}
 
 impl RewriteRule for IterateAssign {
     fn rewrite_stmt(

@@ -2,6 +2,7 @@ use crate::ir::{Guard, IfStmt, Stmt};
 
 use super::{ChangeSet, RewriteRule};
 
+#[derive(Debug)]
 pub(crate) struct RemoveIfs {}
 
 impl RewriteRule for RemoveIfs {

@@ -8,7 +8,8 @@ use crate::ir::{
 
 use super::{ChangeSet, RewriteRule};
 
-struct MoveIfOutside {}
+#[derive(Debug)]
+pub struct MoveIfOutside {}
 
 impl RewriteRule for MoveIfOutside {
     fn rewrite_stmt(

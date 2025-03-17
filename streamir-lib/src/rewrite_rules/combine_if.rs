@@ -6,6 +6,7 @@ use crate::ir::{memory::Memory, Guard, IfStmt, Stmt, StreamReference};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
+#[derive(Debug)]
 pub struct CombineIf {}
 
 impl CombineIf {
@@ -117,6 +118,37 @@ mod tests {
         );
         let reference = parse_ir(
             "if @0 then
+                seq {
+                    input 0;
+                    input 1
+                }
+            fi
+        ",
+        );
+        let rewriter = Rewriter::new(vec![
+            Box::new(CombineIf {}),
+            Box::new(RemoveSkip {}),
+            Box::new(CombineSeq {}),
+        ]);
+        let (res, changed) = rewriter.apply(ir).unwrap();
+        assert!(changed);
+        assert!(res.stmt.eq(&reference.stmt));
+    }
+
+    #[test]
+    fn alive() {
+        let ir = parse_ir(
+            "seq {
+                if ?0 then
+                    input 0
+                fi;
+                if ?0 then
+                    input 1
+                fi
+        }",
+        );
+        let reference = parse_ir(
+            "if ?0 then
                 seq {
                     input 0;
                     input 1

@@ -5,6 +5,7 @@ use crate::ir::{
 
 use super::{ChangeSet, RewriteRule};
 
+#[derive(Debug)]
 pub(crate) struct SimplifyGuard {}
 
 impl RewriteRule for SimplifyGuard {
