@@ -65,7 +65,7 @@ impl RewriteRule for CombineSeq {
 mod tests {
     use crate::{
         ir::parse::parse_ir,
-        rewrite_rules::{combine_seq::CombineSeq, Rewriter},
+        rewrite_rules::{combine_seq::CombineSeq, skip::RemoveSkip, Rewriter},
     };
 
     #[test]
@@ -89,7 +89,7 @@ mod tests {
             input 3
         }",
         );
-        let rewriter = Rewriter::new(vec![Box::new(CombineSeq {})]);
+        let rewriter = Rewriter::new(vec![Box::new(CombineSeq {}), Box::new(RemoveSkip {})]);
         let (res, changed) = rewriter.apply(ir).unwrap();
         assert!(changed);
         assert!(res.stmt.eq(&reference.stmt));

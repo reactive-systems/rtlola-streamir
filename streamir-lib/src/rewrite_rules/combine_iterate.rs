@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use itertools::Itertools;
 
-use crate::ir::{memory::Memory, Guard, IfStmt, OutputReference, Stmt, StreamReference};
+use crate::ir::{
+    expressions::Expr, memory::Memory, Guard, IfStmt, OutputReference, Stmt, StreamReference,
+};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
@@ -23,6 +25,22 @@ impl CombineIterate {
                 },
             ) if sr1.eq(&sr2) => Ok(Stmt::Iterate {
                 sr: sr1,
+                stmt: Box::new(Stmt::seq([*stmt1, *stmt2])),
+            }),
+            (
+                Stmt::Assign {
+                    sr: sr1,
+                    parameter_expr: exp1,
+                    stmt: stmt1,
+                },
+                Stmt::Assign {
+                    sr: _,
+                    parameter_expr: exp2,
+                    stmt: stmt2,
+                },
+            ) if exp1.eq(&exp2) => Ok(Stmt::Assign {
+                sr: sr1,
+                parameter_expr: exp1,
                 stmt: Box::new(Stmt::seq([*stmt1, *stmt2])),
             }),
             (lhs, rhs) => Err((lhs, rhs)),
@@ -48,12 +66,27 @@ impl RewriteRule for CombineIterate {
                 Ok((Stmt::seq(inner), cs))
             }
             Stmt::Parallel(inner) => {
-                let (iterated, uniterated): (Vec<_>, Vec<_>) =
-                    inner.into_iter().partition_map(|stmt| match stmt {
-                        Stmt::Iterate { sr, stmt } => itertools::Either::Left((sr, stmt)),
-                        stmt => itertools::Either::Right(stmt),
-                    });
+                let (iterated, assigned, other) = inner.into_iter().fold(
+                    (Vec::new(), Vec::new(), Vec::new()),
+                    |(mut iterated, mut assigned, mut other), stmt| {
+                        match stmt {
+                            Stmt::Iterate { sr, stmt } => {
+                                iterated.push((sr, stmt));
+                            }
+                            Stmt::Assign {
+                                sr,
+                                parameter_expr,
+                                stmt,
+                            } => {
+                                assigned.push((sr, parameter_expr, stmt));
+                            }
+                            stmt => other.push(stmt),
+                        }
+                        (iterated, assigned, other)
+                    },
+                );
                 let num_iterated = iterated.len();
+                let num_assigned = assigned.len();
                 let iterated = iterated.into_iter().fold(
                     Vec::new(),
                     |mut iterated: Vec<(OutputReference, Vec<Stmt>)>, (sr, stmt)| {
@@ -65,19 +98,65 @@ impl RewriteRule for CombineIterate {
                         iterated
                     },
                 );
+                let assigned = assigned.into_iter().fold(
+                    Vec::new(),
+                    |mut assigned: Vec<(OutputReference, Vec<Expr>, Vec<Stmt>)>,
+                     (sr, expr, stmt)| {
+                        if let Some((_, _, stmt2)) = assigned.iter_mut().find(|(_, expr1, _)| {
+                            expr.iter().zip(expr1.iter()).all(|(e1, e2)| e1.eq(e2))
+                        }) {
+                            stmt2.push(*stmt);
+                        } else {
+                            assigned.push((sr, expr, vec![*stmt]));
+                        }
+                        assigned
+                    },
+                );
                 let iterated: Vec<Stmt> = iterated
                     .into_iter()
-                    .map(|(sr, stmt)| Stmt::Iterate {
-                        sr,
-                        stmt: Box::new(Stmt::parallel(stmt)),
+                    .map(|(sr, stmt)| {
+                        let stmt = match stmt.len() {
+                            0 => unreachable!(),
+                            1 => stmt.into_iter().next().unwrap(),
+                            2.. => Stmt::parallel(stmt),
+                        };
+                        Stmt::Iterate {
+                            sr,
+                            stmt: Box::new(stmt),
+                        }
                     })
                     .collect();
-                let cs = if num_iterated == iterated.len() {
+                let assigned: Vec<Stmt> = assigned
+                    .into_iter()
+                    .map(|(sr, parameter_expr, stmt)| {
+                        let stmt = match stmt.len() {
+                            0 => unreachable!(),
+                            1 => stmt.into_iter().next().unwrap(),
+                            2.. => Stmt::parallel(stmt),
+                        };
+                        Stmt::Assign {
+                            sr,
+                            parameter_expr,
+                            stmt: Box::new(stmt),
+                        }
+                    })
+                    .collect();
+                let cs = if num_iterated == iterated.len() && num_assigned == assigned.len() {
                     ChangeSet::default()
                 } else {
                     ChangeSet::local_change()
                 };
-                Ok((Stmt::parallel(iterated.into_iter().chain(uniterated)), cs))
+                let stmts = iterated
+                    .into_iter()
+                    .chain(assigned)
+                    .chain(other)
+                    .collect::<Vec<_>>();
+                let stmt = match stmts.len() {
+                    0 => unreachable!(),
+                    1 => stmts.into_iter().next().unwrap(),
+                    2.. => Stmt::parallel(stmts),
+                };
+                Ok((stmt, cs))
             }
             stmt => Ok((stmt, ChangeSet::default())),
         }

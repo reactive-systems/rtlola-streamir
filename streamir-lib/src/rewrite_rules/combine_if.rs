@@ -76,10 +76,20 @@ impl RewriteRule for CombineIf {
                 let guarded: Vec<Stmt> = guarded
                     .into_iter()
                     .map(|(g, cons, alt)| {
+                        let cons = match cons.len() {
+                            0 => unreachable!(),
+                            1 => cons.into_iter().next().unwrap(),
+                            2.. => Stmt::parallel(cons),
+                        };
+                        let alt = match alt.len() {
+                            0 => unreachable!(),
+                            1 => alt.into_iter().next().unwrap(),
+                            2.. => Stmt::parallel(alt),
+                        };
                         Stmt::If(IfStmt {
                             guard: g,
-                            cons: Box::new(Stmt::parallel(cons)),
-                            alt: Box::new(Stmt::parallel(alt)),
+                            cons: Box::new(cons),
+                            alt: Box::new(alt),
                         })
                     })
                     .collect();
@@ -88,7 +98,13 @@ impl RewriteRule for CombineIf {
                 } else {
                     ChangeSet::local_change()
                 };
-                Ok((Stmt::parallel(guarded.into_iter().chain(unguarded)), cs))
+                let stmts = guarded.into_iter().chain(unguarded).collect::<Vec<_>>();
+                let stmt = match stmts.len() {
+                    0 => unreachable!(),
+                    1 => stmts.into_iter().next().unwrap(),
+                    2.. => Stmt::parallel(stmts),
+                };
+                Ok((stmt, cs))
             }
             stmt => Ok((stmt, ChangeSet::default())),
         }
