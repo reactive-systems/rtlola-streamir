@@ -7,9 +7,10 @@ use thiserror::Error;
 
 use crate::ir::{
     memory::{Memory, StreamBuffer, StreamMemory},
-    Guard, IfStmt, Stmt, StreamIr, StreamReference,
+    Guard, IfStmt, LivetimeEquivalences, Stmt, StreamIr, StreamReference,
 };
 pub mod assign;
+pub mod bitset_guards;
 pub mod combine_if;
 pub mod combine_iterate;
 pub mod combine_seq;
@@ -103,6 +104,7 @@ pub trait RewriteRule: std::fmt::Debug {
         &self,
         stmt: Stmt,
         _memory: &HashMap<StreamReference, Memory>,
+        _liveness_equivalences: &LivetimeEquivalences,
     ) -> Result<(Stmt, ChangeSet), RewriteError> {
         Ok((stmt, ChangeSet::default()))
     }
@@ -131,6 +133,7 @@ pub trait RewriteRule: std::fmt::Debug {
         &self,
         mut stmt: Stmt,
         memory: &HashMap<StreamReference, Memory>,
+        livetime_equivalences: &LivetimeEquivalences,
     ) -> Result<(Stmt, ChangeSet), RewriteError> {
         let mut cs = ChangeSet::default();
         stmt = match stmt {
@@ -144,7 +147,7 @@ pub trait RewriteRule: std::fmt::Debug {
                 let inner = stmts
                     .into_iter()
                     .map(|stmt| {
-                        let (stmt, c) = self.apply_stmt(stmt, memory)?;
+                        let (stmt, c) = self.apply_stmt(stmt, memory, livetime_equivalences)?;
                         cs += c;
                         Ok(stmt)
                     })
@@ -155,7 +158,7 @@ pub trait RewriteRule: std::fmt::Debug {
                 let inner = stmts
                     .into_iter()
                     .map(|stmt| {
-                        let (stmt, c) = self.apply_stmt(stmt, memory)?;
+                        let (stmt, c) = self.apply_stmt(stmt, memory, livetime_equivalences)?;
                         cs += c;
                         Ok(stmt)
                     })
@@ -164,8 +167,8 @@ pub trait RewriteRule: std::fmt::Debug {
             }
             Stmt::If(IfStmt { guard, cons, alt }) => {
                 let (guard, guard_cs) = self.apply_guard(guard)?;
-                let (cons, cons_cs) = self.apply_stmt(*cons, memory)?;
-                let (alt, alt_cs) = self.apply_stmt(*alt, memory)?;
+                let (cons, cons_cs) = self.apply_stmt(*cons, memory, livetime_equivalences)?;
+                let (alt, alt_cs) = self.apply_stmt(*alt, memory, livetime_equivalences)?;
                 cs += guard_cs + cons_cs + alt_cs;
                 Stmt::If(IfStmt {
                     guard,
@@ -174,7 +177,7 @@ pub trait RewriteRule: std::fmt::Debug {
                 })
             }
             Stmt::Iterate { sr, stmt } => {
-                let (stmt, c) = self.apply_stmt(*stmt, memory)?;
+                let (stmt, c) = self.apply_stmt(*stmt, memory, livetime_equivalences)?;
                 cs += c;
                 Stmt::Iterate {
                     sr,
@@ -186,7 +189,7 @@ pub trait RewriteRule: std::fmt::Debug {
                 sr,
                 stmt,
             } => {
-                let (stmt, c) = self.apply_stmt(*stmt, memory)?;
+                let (stmt, c) = self.apply_stmt(*stmt, memory, livetime_equivalences)?;
                 cs += c;
                 Stmt::Assign {
                     parameter_expr,
@@ -195,7 +198,7 @@ pub trait RewriteRule: std::fmt::Debug {
                 }
             }
         };
-        let (new_stmt, cur_cs) = self.rewrite_stmt(stmt, memory)?;
+        let (new_stmt, cur_cs) = self.rewrite_stmt(stmt, memory, livetime_equivalences)?;
         stmt = new_stmt;
         cs += cur_cs;
         Ok((stmt, cs))
@@ -320,16 +323,18 @@ impl Rewriter {
                 sr2memory,
                 wref2window,
                 lref2lfreq,
+                livetime_equivalences,
             } = ir;
 
             let (sr2memory, cs_memory) = rule.apply_memory(sr2memory)?;
-            let (stmt, cs_stmt) = rule.apply_stmt(stmt, &sr2memory)?;
+            let (stmt, cs_stmt) = rule.apply_stmt(stmt, &sr2memory, &livetime_equivalences)?;
 
             ir = StreamIr {
                 stmt,
                 sr2memory,
                 wref2window,
                 lref2lfreq,
+                livetime_equivalences,
             };
             let ChangeSet {
                 local_change,

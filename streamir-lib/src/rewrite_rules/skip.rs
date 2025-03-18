@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::ir::{memory::Memory, IfStmt, Stmt, StreamReference};
+use crate::ir::{memory::Memory, IfStmt, LivetimeEquivalences, Stmt, StreamReference};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
@@ -12,6 +12,7 @@ impl RewriteRule for RemoveSkip {
         &self,
         stmt: Stmt,
         _memory: &HashMap<StreamReference, Memory>,
+        _liveness_equivalences: &LivetimeEquivalences,
     ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::Seq(inner) => {

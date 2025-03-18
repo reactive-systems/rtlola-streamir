@@ -1,5 +1,6 @@
 use std::{collections::HashMap, time::Duration};
 
+use disjoint::DisjointSet;
 use winnow::{
     ascii::{dec_int, dec_uint, multispace0, multispace1, space0, space1},
     combinator::{alt, cut_err, delimited, eof, opt, preceded, separated, seq},
@@ -11,7 +12,7 @@ use winnow::{
 use super::{
     expressions::{Constant, Expr, ExprKind, Operator},
     memory::{Memory, Parameter, StreamBuffer, StreamMemory},
-    Guard, OutputReference, Stmt, StreamIr, StreamReference, Type,
+    Guard, LivetimeEquivalences, OutputReference, Stmt, StreamIr, StreamReference, Type,
 };
 
 fn iws<Input, Output, Error, ParseNext>(parser: ParseNext) -> impl Parser<Input, Output, Error>
@@ -94,6 +95,25 @@ fn parse_guard_term(input: &mut &str) -> winnow::ModalResult<Guard> {
         preceded("?", dec_int).map(|i: i32| Guard::Alive(StreamReference::In(i as usize))),
         delimited("Global(", dec_uint, ")").map(|i| Guard::GlobalFreq(Duration::new(i, 0))),
         delimited("Local(", dec_uint, ")").map(|i| Guard::LocalFreq(i)),
+        delimited(
+            "FastAnd(",
+            separated(.., dec_uint::<_, u32, _>, iws(",")),
+            ")",
+        )
+        .map(|i: Vec<_>| {
+            Guard::FastAnd(
+                i.into_iter()
+                    .map(|i| StreamReference::In(i as usize))
+                    .collect(),
+            )
+        }),
+        delimited("FastOr(", separated(.., dec_uint::<_, u32, _>, ","), ")").map(|i: Vec<_>| {
+            Guard::FastOr(
+                i.into_iter()
+                    .map(|i| StreamReference::In(i as usize))
+                    .collect(),
+            )
+        }),
         delimited("Expr(", cut_err(parse_expr), ")")
             .context(StrContext::Label("expr guard"))
             .map(|e| Guard::Dynamic(e)),
@@ -206,5 +226,13 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
             .collect(),
         wref2window: HashMap::new(),
         lref2lfreq: HashMap::new(),
+        livetime_equivalences: LivetimeEquivalences {
+            idx: (0..10)
+                .into_iter()
+                .map(|o| ((OutputReference::Unparameterized(o), o)))
+                .collect(),
+            sets: DisjointSet::with_len(10),
+            input_idx: 10,
+        },
     }
 }

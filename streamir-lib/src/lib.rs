@@ -32,10 +32,10 @@ pub fn optimize_all(ir: StreamIr) -> Result<StreamIr, RewriteError> {
     optimize(
         ir,
         vec![
-            Box::new(SimplifyGuard {}),
+            Box::new(CombineIf {}),
             Box::new(RemoveSkip {}),
             Box::new(CombineSeq {}),
-            Box::new(CombineIf {}),
+            Box::new(SimplifyGuard {}),
             Box::new(RemoveSkip {}),
             Box::new(CombineSeq {}),
             Box::new(ImpliedGuards {}),

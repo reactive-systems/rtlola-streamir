@@ -1,5 +1,7 @@
 mod expressions;
+pub(crate) mod livetime_equivalences;
 
+use livetime_equivalences::LivetimeEquivalences;
 use std::{collections::HashMap, iter, time::Duration};
 use thiserror::Error;
 use uom::num_traits::Inv;
@@ -10,7 +12,7 @@ use uom::si::{
 
 use expressions::convert_stream_expression;
 use itertools::Itertools;
-use rtlola_frontend::mir::{self, Expression, PacingType, Stream};
+use rtlola_frontend::mir::{self, Close, Expression, OutputStream, PacingType, Spawn, Stream};
 
 use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
 use super::OutputReference;
@@ -58,6 +60,8 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             }))
             .collect();
         let mut lref2lfreq: HashMap<LocalFreqRef, LocalFreq> = HashMap::new();
+
+        let livetime_equivalences = LivetimeEquivalences::new(&outputs, &sr2sr);
 
         let (sr2memory_inputs, input_stmts): (HashMap<_, _>, Vec<_>) = inputs
             .into_iter()
@@ -133,6 +137,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             sr2memory,
             wref2window,
             lref2lfreq,
+            livetime_equivalences,
         })
     }
 }
@@ -527,11 +532,21 @@ impl Stmt {
     }
 
     pub(crate) fn seq(iter: impl IntoIterator<Item = Stmt>) -> Self {
-        Stmt::Seq(iter.into_iter().collect())
+        let stmts = iter.into_iter().collect::<Vec<_>>();
+        match stmts.len() {
+            0 => Stmt::Skip,
+            1 => stmts.into_iter().next().unwrap(),
+            2.. => Stmt::Seq(stmts),
+        }
     }
 
     pub(crate) fn parallel(iter: impl IntoIterator<Item = Stmt>) -> Self {
-        Stmt::Parallel(iter.into_iter().collect())
+        let stmts = iter.into_iter().collect::<Vec<_>>();
+        match stmts.len() {
+            0 => Stmt::Skip,
+            1 => stmts.into_iter().next().unwrap(),
+            2.. => Stmt::Parallel(stmts),
+        }
     }
 
     fn iterate(self, sr: StreamReference, parameter: &Vec<Parameter>) -> Self {
@@ -585,7 +600,7 @@ impl Guard {
                 {
                     (Guard::LocalFreq(r), Some(r))
                 } else {
-                    lref2lfreq.insert(new_ref, freq).unwrap();
+                    lref2lfreq.insert(new_ref, freq);
                     (Guard::LocalFreq(new_ref), Some(new_ref))
                 }
             }

@@ -12,6 +12,8 @@ pub trait GuardFormatter {
     fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return;
     fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return;
     fn constant(&self, b: bool) -> Self::Return;
+    fn fast_and(&self, inner: Vec<StreamReference>) -> Self::Return;
+    fn fast_or(&self, inner: Vec<StreamReference>) -> Self::Return;
 
     fn guard(&self, g: Guard) -> Self::Return {
         match g {
@@ -23,6 +25,8 @@ pub trait GuardFormatter {
             Guard::And { lhs, rhs } => self.and(*lhs, *rhs),
             Guard::Or { lhs, rhs } => self.or(*lhs, *rhs),
             Guard::Constant(b) => self.constant(b),
+            Guard::FastAnd(inner) => self.fast_and(inner),
+            Guard::FastOr(inner) => self.fast_or(inner),
         }
     }
 }
@@ -34,6 +38,8 @@ pub trait DefaultGuardFormatter {
     fn global_freq(&self, duration: Duration) -> String;
     fn local_freq(&self, freq_ref: LocalFreqRef) -> String;
     fn constant(&self, b: bool) -> String;
+    fn fast_and(&self, inner: Vec<StreamReference>) -> String;
+    fn fast_or(&self, inner: Vec<StreamReference>) -> String;
 }
 
 impl<F: DefaultGuardFormatter> GuardFormatter for F {
@@ -73,5 +79,13 @@ impl<F: DefaultGuardFormatter> GuardFormatter for F {
 
     fn constant(&self, b: bool) -> Self::Return {
         <Self as DefaultGuardFormatter>::constant(&self, b)
+    }
+
+    fn fast_and(&self, inner: Vec<StreamReference>) -> Self::Return {
+        <Self as DefaultGuardFormatter>::fast_and(&self, inner)
+    }
+
+    fn fast_or(&self, inner: Vec<StreamReference>) -> Self::Return {
+        <Self as DefaultGuardFormatter>::fast_or(&self, inner)
     }
 }

@@ -1,4 +1,4 @@
-use crate::ir::{Guard, IfStmt, Stmt};
+use crate::ir::{Guard, IfStmt, LivetimeEquivalences, Stmt};
 
 use super::{ChangeSet, RewriteRule};
 
@@ -10,6 +10,7 @@ impl RewriteRule for CombineNestedIf {
         &self,
         stmt: crate::ir::Stmt,
         _memory: &std::collections::HashMap<crate::ir::StreamReference, crate::ir::memory::Memory>,
+        _liveness_equivalences: &LivetimeEquivalences,
     ) -> Result<(crate::ir::Stmt, super::ChangeSet), super::RewriteError> {
         match stmt {
             Stmt::If(IfStmt {

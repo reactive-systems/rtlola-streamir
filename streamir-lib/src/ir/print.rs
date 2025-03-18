@@ -211,7 +211,9 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
         let inner = &inner_formatter.stmt(inner);
         let parameter = self.parameter(sr);
         let parameter_expr = parameter_expr.into_iter().map(|p| self.expr(p)).join(",");
-        format!("({parameter}) <- assign {parameter_expr}\n{inner}",)
+        self.whitespace(&format!(
+            "({parameter}) <- assign {parameter_expr}\n{inner}",
+        ))
     }
 
     fn seq(&self, inner: Vec<Stmt>) -> String {
@@ -240,6 +242,15 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
             .into_iter()
             .map(|stmt| self.stmt(stmt))
             .collect::<Vec<_>>();
+        let leading_whitespace = inner_strings
+            .iter()
+            .map(|s| {
+                s.lines()
+                    .map(|l| l.chars().take_while(|c| c.is_whitespace()).count())
+                    .min()
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
         let mut inner_lines = inner_strings
             .iter()
             .map(|stmt| stmt.lines())
@@ -267,8 +278,16 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
                 write!(
                     &mut res,
                     "{:width$}",
-                    line.unwrap_or(""),
-                    width = longest_line_per_stmt[i]
+                    if i == 0 {
+                        line.unwrap_or("")
+                    } else {
+                        line.map(|l| &l[leading_whitespace[i]..]).unwrap_or("")
+                    },
+                    width = if i == 0 {
+                        longest_line_per_stmt[i]
+                    } else {
+                        longest_line_per_stmt[i] - leading_whitespace[i]
+                    }
                 )
                 .expect("can't fail with strings");
                 if i != inner_lines.len() - 1 {
@@ -313,6 +332,16 @@ impl<'a> DefaultGuardFormatter for StreamIrPrinter<'a> {
         } else {
             format!("⊥")
         }
+    }
+
+    fn fast_and(&self, inner: Vec<StreamReference>) -> String {
+        let s = inner.into_iter().map(|s| self.name(s)).join("&&");
+        format!("@({s})")
+    }
+
+    fn fast_or(&self, inner: Vec<StreamReference>) -> String {
+        let s = inner.into_iter().map(|s| self.name(s)).join("||");
+        format!("@({s})")
     }
 }
 

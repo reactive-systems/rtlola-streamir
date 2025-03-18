@@ -1,6 +1,6 @@
 use crate::ir::{
     memory::{StreamBuffer, StreamMemory},
-    Stmt,
+    LivetimeEquivalences, Stmt,
 };
 
 use super::{ChangeSet, RewriteRule};
@@ -13,16 +13,13 @@ impl RewriteRule for RemoveShift {
         &self,
         stmt: crate::ir::Stmt,
         memory: &std::collections::HashMap<crate::ir::StreamReference, crate::ir::memory::Memory>,
+        _liveness_equivalences: &LivetimeEquivalences,
     ) -> Result<(crate::ir::Stmt, super::ChangeSet), super::RewriteError> {
         match stmt {
             Stmt::Shift(sr) => {
-                let can_be_removed = match &memory.get(&sr).unwrap().buffer {
-                    StreamMemory::NoMemory | StreamMemory::Static(StreamBuffer::SingleValue) => {
-                        true
-                    }
-                    StreamMemory::Static(_)
-                    | StreamMemory::Dynamic { .. }
-                    | StreamMemory::Instances { .. } => false,
+                let can_be_removed = match &memory.get(&sr).unwrap().buffer.buffer() {
+                    None | Some(StreamBuffer::SingleValue) => true,
+                    Some(StreamBuffer::Bounded(_) | StreamBuffer::UnBounded) => false,
                 };
                 if can_be_removed {
                     Ok((Stmt::Skip, ChangeSet::local_change()))

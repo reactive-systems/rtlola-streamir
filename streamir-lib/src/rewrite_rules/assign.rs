@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::ir::{
     expressions::{Expr, ExprKind, Operator},
     memory::Memory,
-    Guard, IfStmt, Stmt, StreamReference,
+    Guard, IfStmt, LivetimeEquivalences, Stmt, StreamReference,
 };
 
 use super::{ChangeSet, RewriteError, RewriteRule};
@@ -16,6 +16,7 @@ impl RewriteRule for IterateAssign {
         &self,
         stmt: Stmt,
         memory: &HashMap<StreamReference, Memory>,
+        _liveness_equivalences: &LivetimeEquivalences,
     ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::Iterate { sr, stmt } => match *stmt {
@@ -95,7 +96,9 @@ impl Guard {
             | Guard::Stream(_)
             | Guard::Alive(_)
             | Guard::GlobalFreq(_)
-            | Guard::LocalFreq(_) => Err(self),
+            | Guard::LocalFreq(_)
+            | Guard::FastAnd(_)
+            | Guard::FastOr(_) => Err(self),
             Guard::Dynamic(Expr {
                 kind: ExprKind::BinaryOperation(Operator::Eq, lhs, rhs),
                 ty,

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::ir::{
     expressions::{Expr, ExprKind},
     memory::Memory,
-    Guard, IfStmt, Stmt, StreamReference,
+    Guard, IfStmt, LivetimeEquivalences, Stmt, StreamReference,
 };
 
 use super::{ChangeSet, RewriteRule};
@@ -16,6 +16,7 @@ impl RewriteRule for MoveIfOutside {
         &self,
         stmt: Stmt,
         _memory: &HashMap<StreamReference, Memory>,
+        _liveness_equivalences: &LivetimeEquivalences,
     ) -> Result<(crate::ir::Stmt, super::ChangeSet), super::RewriteError> {
         match stmt {
             Stmt::Iterate { sr, stmt } => match *stmt {
@@ -69,6 +70,8 @@ impl Guard {
     fn split_without_param_access(self) -> (Option<Guard>, Option<Guard>) {
         match self {
             Guard::Stream(sr) => (Some(Guard::Stream(sr)), None),
+            Guard::FastAnd(inner) => (Some(Guard::FastAnd(inner)), None),
+            Guard::FastOr(inner) => (Some(Guard::FastOr(inner)), None),
             Guard::Alive(sr) => (Some(Guard::Alive(sr)), None),
             Guard::Dynamic(expr) if expr.contains_parameter_access() => {
                 (None, Some(Guard::Dynamic(expr)))

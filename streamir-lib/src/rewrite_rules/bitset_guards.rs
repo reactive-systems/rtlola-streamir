@@ -1,0 +1,96 @@
+use crate::ir::Guard;
+
+use super::{ChangeSet, RewriteRule};
+
+#[derive(Debug)]
+struct FastGuards {}
+
+impl RewriteRule for FastGuards {
+    fn rewrite_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), super::RewriteError> {
+        let (guard, changed) = match guard {
+            Guard::And { lhs, rhs } => match (*lhs, *rhs) {
+                (Guard::Stream(sr1), Guard::Stream(sr2)) => (Guard::FastAnd(vec![sr1, sr2]), true),
+                (Guard::FastAnd(mut other), Guard::Stream(sr))
+                | (Guard::Stream(sr), Guard::FastAnd(mut other)) => {
+                    other.push(sr);
+                    (Guard::FastAnd(other), true)
+                }
+                (Guard::FastAnd(mut lhs), Guard::FastAnd(rhs)) => {
+                    lhs.extend(rhs);
+                    (Guard::FastAnd(lhs), true)
+                }
+                (lhs, rhs) => (
+                    Guard::And {
+                        lhs: Box::new(lhs),
+                        rhs: Box::new(rhs),
+                    },
+                    false,
+                ),
+            },
+            Guard::Or { lhs, rhs } => match (*lhs, *rhs) {
+                (Guard::Stream(sr1), Guard::Stream(sr2)) => (Guard::FastOr(vec![sr1, sr2]), true),
+                (Guard::FastOr(mut other), Guard::Stream(sr))
+                | (Guard::Stream(sr), Guard::FastOr(mut other)) => {
+                    other.push(sr);
+                    (Guard::FastOr(other), true)
+                }
+                (Guard::FastOr(mut lhs), Guard::FastOr(rhs)) => {
+                    lhs.extend(rhs);
+                    (Guard::FastOr(lhs), true)
+                }
+                (lhs, rhs) => (
+                    Guard::Or {
+                        lhs: Box::new(lhs),
+                        rhs: Box::new(rhs),
+                    },
+                    false,
+                ),
+            },
+            other => (other, false),
+        };
+        if changed {
+            Ok((guard, ChangeSet::local_change()))
+        } else {
+            Ok((guard, ChangeSet::default()))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        ir::parse::parse_guard,
+        rewrite_rules::{bitset_guards::FastGuards, RewriteRule, Rewriter},
+        SimplifyGuard,
+    };
+
+    #[test]
+    fn simple() {
+        let guard = parse_guard(&mut "@0 && (@1 && @2) && @3").unwrap();
+        let reference = parse_guard(&mut "FastAnd(0, 1, 2, 3)").unwrap();
+        let (guard, cs1) = FastGuards {}.apply_guard(guard).unwrap();
+        let (res, cs2) = SimplifyGuard {}.apply_guard(guard).unwrap();
+        assert_eq!(res, reference);
+        assert!((cs1 + cs2).local_change);
+    }
+
+    #[test]
+    fn simple2() {
+        let guard = parse_guard(&mut "?0 && (@1 && @2) && @3").unwrap();
+        let reference = parse_guard(&mut "?0 && FastAnd(1,2,3)").unwrap();
+        let (guard, cs1) = FastGuards {}.apply_guard(guard).unwrap();
+        let (res, cs2) = SimplifyGuard {}.apply_guard(guard).unwrap();
+        assert_eq!(res, reference);
+        assert!((cs1 + cs2).local_change);
+    }
+
+    #[test]
+    fn simple3() {
+        let guard = parse_guard(&mut "@0 && (@1 || @2)").unwrap();
+        let reference = parse_guard(&mut "@0 && FastOr(1,2)").unwrap();
+        let (guard, cs1) = FastGuards {}.apply_guard(guard).unwrap();
+        let (res, cs2) = SimplifyGuard {}.apply_guard(guard).unwrap();
+        assert_eq!(res, reference);
+        assert!((cs1 + cs2).local_change);
+    }
+}

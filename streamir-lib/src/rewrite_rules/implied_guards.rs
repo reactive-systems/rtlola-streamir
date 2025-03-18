@@ -1,6 +1,6 @@
 use std::iter;
 
-use crate::ir::{Guard, IfStmt, Stmt};
+use crate::ir::{Guard, IfStmt, LivetimeEquivalences, Stmt};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
@@ -12,6 +12,7 @@ impl RewriteRule for ImpliedGuards {
         &self,
         stmt: Stmt,
         _memory: &std::collections::HashMap<crate::ir::StreamReference, crate::ir::memory::Memory>,
+        _le: &LivetimeEquivalences,
     ) -> Result<(crate::ir::Stmt, super::ChangeSet), RewriteError> {
         Self::remove_implied_guards(stmt, Vec::new())
     }
@@ -115,7 +116,9 @@ impl Guard {
             | Guard::GlobalFreq(_)
             | Guard::LocalFreq(_)
             | Guard::Or { .. }
-            | Guard::Constant(_) => Box::new(iter::once(self.clone())),
+            | Guard::Constant(_)
+            | Guard::FastAnd(_)
+            | Guard::FastOr(_) => Box::new(iter::once(self.clone())),
             Guard::And { lhs, rhs } => {
                 Box::new(lhs.implied_subguards().chain(rhs.implied_subguards()))
             }

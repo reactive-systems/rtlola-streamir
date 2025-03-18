@@ -1,3 +1,5 @@
+use itertools::Itertools;
+
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Operator},
     Guard, Stmt,
@@ -19,6 +21,24 @@ impl RewriteRule for SimplifyGuard {
             | Guard::GlobalFreq(_)
             | Guard::Stream(_)
             | Guard::Alive(_) => Ok((guard, ChangeSet::default())),
+            Guard::FastAnd(inner) => {
+                let inner_len = inner.len();
+                let new_inner: Vec<_> = inner.into_iter().sorted().unique().collect();
+                if inner_len != new_inner.len() {
+                    Ok((Guard::FastAnd(new_inner), ChangeSet::local_change()))
+                } else {
+                    Ok((Guard::FastAnd(new_inner), ChangeSet::default()))
+                }
+            }
+            Guard::FastOr(inner) => {
+                let inner_len = inner.len();
+                let new_inner: Vec<_> = inner.into_iter().sorted().unique().collect();
+                if inner_len != new_inner.len() {
+                    Ok((Guard::FastOr(new_inner), ChangeSet::local_change()))
+                } else {
+                    Ok((Guard::FastOr(new_inner), ChangeSet::default()))
+                }
+            }
             Guard::Dynamic(expr) => {
                 let (guard, changed) = expr.split_guards();
                 if changed {
