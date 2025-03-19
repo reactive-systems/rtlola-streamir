@@ -49,7 +49,7 @@ impl RewriteRule for MoveIfOutside {
                         Stmt::If(IfStmt {
                             guard: before,
                             cons: Box::new(Stmt::Iterate { sr, stmt: cons }),
-                            alt: Box::new(Stmt::Iterate { sr: sr, stmt: alt }),
+                            alt: Box::new(Stmt::Iterate { sr, stmt: alt }),
                         }),
                         ChangeSet::local_change(),
                     )),
@@ -114,7 +114,6 @@ impl Guard {
 }
 
 impl Expr {
-    // TODO: we need to include the filtered instance aggregation expression in the expr
     fn contains_parameter_access(&self) -> bool {
         match &self.kind {
             ExprKind::ParameterAccess(_, _) => true,

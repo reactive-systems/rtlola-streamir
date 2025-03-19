@@ -17,15 +17,15 @@ impl RewriteRule for RemoveIfs {
     ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::If(IfStmt {
-                guard,
+                guard: Guard::Constant(true),
                 cons,
                 alt: _,
-            }) if matches!(guard, Guard::Constant(true)) => Ok((*cons, ChangeSet::local_change())),
+            }) => Ok((*cons, ChangeSet::local_change())),
             Stmt::If(IfStmt {
-                guard,
+                guard: Guard::Constant(false),
                 cons: _,
                 alt,
-            }) if matches!(guard, Guard::Constant(false)) => Ok((*alt, ChangeSet::local_change())),
+            }) => Ok((*alt, ChangeSet::local_change())),
             other => Ok((other, ChangeSet::default())),
         }
     }

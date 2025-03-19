@@ -36,7 +36,7 @@ pub trait GuardFormatter {
     fn fast_and(&self, inner: Vec<StreamReference>) -> Self::Return {
         let g = inner
             .into_iter()
-            .map(|sr| Guard::Stream(sr))
+            .map(Guard::Stream)
             .reduce(|a, b| Guard::And {
                 lhs: Box::new(a),
                 rhs: Box::new(b),
@@ -52,7 +52,7 @@ pub trait GuardFormatter {
     fn fast_or(&self, inner: Vec<StreamReference>) -> Self::Return {
         let g = inner
             .into_iter()
-            .map(|sr| Guard::Stream(sr))
+            .map(Guard::Stream)
             .reduce(|a, b| Guard::Or {
                 lhs: Box::new(a),
                 rhs: Box::new(b),
@@ -125,42 +125,42 @@ impl<F: DefaultGuardFormatter> GuardFormatter for F {
     type Return = String;
 
     fn stream(&self, sr: StreamReference) -> Self::Return {
-        <Self as DefaultGuardFormatter>::stream(&self, sr)
+        <Self as DefaultGuardFormatter>::stream(self, sr)
     }
 
     fn alive(&self, sr: StreamReference) -> Self::Return {
-        <Self as DefaultGuardFormatter>::alive(&self, sr)
+        <Self as DefaultGuardFormatter>::alive(self, sr)
     }
 
     fn dynamic(&self, expr: Expr) -> Self::Return {
-        <Self as DefaultGuardFormatter>::dynamic(&self, expr)
+        <Self as DefaultGuardFormatter>::dynamic(self, expr)
     }
 
     fn global_freq(&self, duration: Duration) -> Self::Return {
-        <Self as DefaultGuardFormatter>::global_freq(&self, duration)
+        <Self as DefaultGuardFormatter>::global_freq(self, duration)
     }
 
     fn local_freq(&self, freq_ref: LocalFreqRef) -> Self::Return {
-        <Self as DefaultGuardFormatter>::local_freq(&self, freq_ref)
+        <Self as DefaultGuardFormatter>::local_freq(self, freq_ref)
     }
 
     fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return {
-        <Self as DefaultGuardFormatter>::and(&self, lhs, rhs)
+        <Self as DefaultGuardFormatter>::and(self, lhs, rhs)
     }
 
     fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return {
-        <Self as DefaultGuardFormatter>::or(&self, lhs, rhs)
+        <Self as DefaultGuardFormatter>::or(self, lhs, rhs)
     }
 
     fn constant(&self, b: bool) -> Self::Return {
-        <Self as DefaultGuardFormatter>::constant(&self, b)
+        <Self as DefaultGuardFormatter>::constant(self, b)
     }
 
     fn fast_and(&self, inner: Vec<StreamReference>) -> Self::Return {
-        <Self as DefaultGuardFormatter>::fast_and(&self, inner)
+        <Self as DefaultGuardFormatter>::fast_and(self, inner)
     }
 
     fn fast_or(&self, inner: Vec<StreamReference>) -> Self::Return {
-        <Self as DefaultGuardFormatter>::fast_or(&self, inner)
+        <Self as DefaultGuardFormatter>::fast_or(self, inner)
     }
 }

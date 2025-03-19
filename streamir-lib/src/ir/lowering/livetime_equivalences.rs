@@ -6,6 +6,7 @@ use rtlola_frontend::mir::{self, Close, OutputStream, Spawn, Stream};
 use crate::ir::{OutputReference, StreamReference};
 
 #[derive(Clone)]
+/// Contains information about the equivalences of stream livetimes
 pub struct LivetimeEquivalences {
     pub(crate) idx: HashMap<OutputReference, usize>,
     pub(crate) sets: DisjointSet,
@@ -14,7 +15,7 @@ pub struct LivetimeEquivalences {
 
 impl LivetimeEquivalences {
     pub(super) fn new(
-        outputs: &Vec<OutputStream>,
+        outputs: &[OutputStream],
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
     ) -> Self {
         let idx = outputs
@@ -40,17 +41,17 @@ impl LivetimeEquivalences {
                 pacing: i_close_pacing,
                 has_self_reference: _,
             } = &output.close;
-            for j in 0..i {
+            for (j, other_output) in outputs.iter().enumerate().take(i) {
                 let Spawn {
                     expression: j_spawn_expr,
                     pacing: j_spawn_pacing,
                     condition: j_spawn_condition,
-                } = &outputs[j].spawn;
+                } = &other_output.spawn;
                 let Close {
                     condition: j_close_condition,
                     pacing: j_close_pacing,
                     has_self_reference: _,
-                } = &outputs[j].close;
+                } = &other_output.close;
                 if compare_expr_option(j_spawn_expr.as_ref(), i_spawn_expr.as_ref())
                     && compare_expr_option(j_spawn_condition.as_ref(), i_spawn_condition.as_ref())
                     && j_spawn_pacing == i_spawn_pacing
@@ -70,6 +71,7 @@ impl LivetimeEquivalences {
         }
     }
 
+    /// Returns whether two stream's livetimes are equivalent
     pub fn is_equivalent(&self, sr1: StreamReference, sr2: StreamReference) -> bool {
         match (sr1, sr2) {
             (StreamReference::In(_), StreamReference::In(_)) => true,
@@ -83,6 +85,7 @@ impl LivetimeEquivalences {
         }
     }
 
+    /// Returns whether two output's livetimes are equivalent
     pub fn is_equivalent_outputs(&self, sr1: OutputReference, sr2: OutputReference) -> bool {
         let i1 = self.idx[&sr1];
         let i2 = self.idx[&sr2];

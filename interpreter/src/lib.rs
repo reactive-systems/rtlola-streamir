@@ -6,7 +6,7 @@ use memory::Memory;
 use schedule::{DeadlineEvent, Schedule};
 use streamir_lib::{
     formatter::statements::StmtFormatter, ir::StreamIr, optimize, optimize_all,
-    rewrite_rules::partial_evaluation::EvaluateGuards,
+    rewrite_rules::EvaluateGuards,
 };
 use value::Value;
 use verdict::{TotalIncremental, Verdict, VerdictFacotory};

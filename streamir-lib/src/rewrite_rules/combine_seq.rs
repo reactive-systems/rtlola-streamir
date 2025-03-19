@@ -20,11 +20,10 @@ impl RewriteRule for CombineSeq {
                 let len = inner.len();
                 let inner: Vec<_> = inner
                     .into_iter()
-                    .map(|stmt| match stmt {
+                    .flat_map(|stmt| match stmt {
                         Stmt::Seq(inner) => inner,
                         stmt => vec![stmt],
                     })
-                    .flatten()
                     .collect();
                 let cs = if len == inner.len() {
                     ChangeSet::default()
@@ -41,11 +40,10 @@ impl RewriteRule for CombineSeq {
                 let len = inner.len();
                 let inner: Vec<_> = inner
                     .into_iter()
-                    .map(|stmt| match stmt {
+                    .flat_map(|stmt| match stmt {
                         Stmt::Parallel(inner) => inner,
                         stmt => vec![stmt],
                     })
-                    .flatten()
                     .collect();
                 let cs = if len == inner.len() {
                     ChangeSet::default()

@@ -1,33 +1,53 @@
+//! Contains the internal representation of the memory in the StreamIR.
+
 use std::ops::Add;
 
 use super::Type;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// All memory information of a stream
 pub struct Memory {
+    /// The buffer of the stream
     pub buffer: StreamMemory,
+    /// The value type of the stream
     pub ty: Type,
+    /// The name of the stream
     pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// The kind of a stream's memory
 pub enum StreamMemory {
+    /// No memory is needed for this stream
     NoMemory,
+    /// Memory is needed, but only for a single instance living for the whole runtime
     Static(StreamBuffer),
+    /// Memory is needed for a single instance that dynamically spawns and closes
     Dynamic {
+        /// The buffer of the memory
         buffer: StreamBuffer,
+        /// Whether this stream is dynamically spawned
         has_spawn: bool,
+        /// Whether this stream is dynamically closed
         has_close: bool,
     },
+    /// Memory is required for a stream spawning multiple instances
     Instances {
+        /// The buffer of each stream's instance
         buffer: StreamBuffer,
+        /// The parameter of the stream
         parameter: Vec<Parameter>,
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Copy)]
+/// The kind of buffer for a stream's instance
 pub enum StreamBuffer {
+    /// Only the newest value needs to be stored
     SingleValue,
+    /// Only a bounded number of values needs to be stored
     Bounded(usize),
+    /// All values need to be stored
     UnBounded,
 }
 
@@ -43,8 +63,11 @@ impl StreamBuffer {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// A single parameter of a parameterized stream
 pub struct Parameter {
+    /// The name of the parameter
     pub name: String,
+    /// The type of the parameter
     pub ty: Type,
 }
 
@@ -54,7 +77,7 @@ impl Memory {
             StreamMemory::Instances {
                 buffer: _,
                 parameter,
-            } => Some(&parameter),
+            } => Some(parameter),
             _ => None,
         }
     }

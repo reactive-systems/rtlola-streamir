@@ -49,7 +49,7 @@ impl StreamIrFormatter for DebugFormatter {
                     *sr,
                     mem.parameters()
                         .map(|p| p.iter().map(|p| p.name.clone()).collect())
-                        .unwrap_or_else(|| Vec::new()),
+                        .unwrap_or_else(Vec::new),
                 )
             })
             .collect();
@@ -118,14 +118,13 @@ impl<'a> StreamIrPrinter<'a> {
 
     fn whitespace(&self, s: &str) -> String {
         let ws = (0..self.whitespace_counter * 4)
-            .into_iter()
             .map(|_| " ")
             .collect::<String>();
         format!("{ws}{}", s)
     }
 
     fn parameter(&self, sr: StreamReference) -> String {
-        (&self.sr2parameter[&sr]).iter().join(" ,")
+        self.sr2parameter[&sr].iter().join(" ,")
     }
 
     fn stream_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
@@ -137,7 +136,7 @@ impl<'a> StreamIrPrinter<'a> {
     }
 }
 
-impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
+impl DefaultStmtFormatter for StreamIrPrinter<'_> {
     fn skip(&self) -> String {
         self.whitespace("skip")
     }
@@ -159,7 +158,7 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
     ) -> String {
         let with = with
             .map(|with| format!("with {}", self.expr(with)))
-            .unwrap_or_else(|| String::new());
+            .unwrap_or_default();
         self.whitespace(&format!(
             "spawn {} {with}",
             self.name(StreamReference::Out(sr))
@@ -302,7 +301,7 @@ impl<'a> DefaultStmtFormatter for StreamIrPrinter<'a> {
     }
 }
 
-impl<'a> DefaultGuardFormatter for StreamIrPrinter<'a> {
+impl DefaultGuardFormatter for StreamIrPrinter<'_> {
     fn stream(&self, sr: StreamReference) -> String {
         format!("@{}", self.name(sr))
     }
@@ -330,9 +329,9 @@ impl<'a> DefaultGuardFormatter for StreamIrPrinter<'a> {
 
     fn constant(&self, b: bool) -> String {
         if b {
-            format!("⊤")
+            "⊤".into()
         } else {
-            format!("⊥")
+            "⊥".into()
         }
     }
 
@@ -347,7 +346,7 @@ impl<'a> DefaultGuardFormatter for StreamIrPrinter<'a> {
     }
 }
 
-impl<'a> DefaultExprFormatter for StreamIrPrinter<'a> {
+impl DefaultExprFormatter for StreamIrPrinter<'_> {
     fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
         self.stream_access(sr, parameters)
     }
@@ -415,8 +414,8 @@ impl<'a> DefaultExprFormatter for StreamIrPrinter<'a> {
         self.sr2parameter[&sr][p].clone()
     }
 
-    fn lambda_parameter_access(&self, wref: WindowReference, idx: usize) -> String {
-        todo!()
+    fn lambda_parameter_access(&self, _wref: WindowReference, _idx: usize) -> String {
+        unreachable!("is never printed as we only print window references")
     }
 
     fn cast(&self, ty: Type, expr: Expr) -> String {
@@ -429,13 +428,13 @@ impl<'a> DefaultExprFormatter for StreamIrPrinter<'a> {
     }
 }
 
-impl<'a> DefaultFunctionFormatter for StreamIrPrinter<'a> {}
+impl DefaultFunctionFormatter for StreamIrPrinter<'_> {}
 
-impl<'a> DefaultOperatorFormatter for StreamIrPrinter<'a> {}
+impl DefaultOperatorFormatter for StreamIrPrinter<'_> {}
 
-impl<'a> DefaultConstantFormatter for StreamIrPrinter<'a> {}
+impl DefaultConstantFormatter for StreamIrPrinter<'_> {}
 
-impl<'a> TypeFormatter for StreamIrPrinter<'a> {
+impl TypeFormatter for StreamIrPrinter<'_> {
     type Return = String;
 
     fn type_int(&self, bits: u16) -> Self::Return {
@@ -447,19 +446,19 @@ impl<'a> TypeFormatter for StreamIrPrinter<'a> {
     }
 
     fn type_bool(&self) -> Self::Return {
-        format!("Bool")
+        "Bool".into()
     }
 
     fn type_string(&self) -> Self::Return {
-        format!("String")
+        "String".into()
     }
 
     fn type_float32(&self) -> Self::Return {
-        format!("Float32")
+        "Float32".into()
     }
 
     fn type_float64(&self) -> Self::Return {
-        format!("Float64")
+        "Float64".into()
     }
 
     fn type_option(&self, inner: Type) -> Self::Return {
@@ -474,7 +473,7 @@ impl<'a> TypeFormatter for StreamIrPrinter<'a> {
 
 impl StreamIr {
     /// Display the StreamIR using a debugging formatter
-    pub fn display<'a>(self) -> String {
+    pub fn display(self) -> String {
         DebugFormatter::new(&self).format(self)
     }
 }

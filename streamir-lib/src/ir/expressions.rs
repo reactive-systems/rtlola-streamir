@@ -1,8 +1,13 @@
+//! Contains the internal representation of stream expressions inside the StreamIR
+
 use super::{StreamReference, Type, WindowReference};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Represents a stream expression
 pub struct Expr {
+    /// The type of the expression
     pub ty: Type,
+    /// The kind of the expression
     pub kind: ExprKind,
 }
 

@@ -141,7 +141,7 @@ where
 {
     /// Formats a constant
     fn constant(&self, c: Constant) -> String {
-        <Self as ConstantFormatter>::constant(&self, c)
+        <Self as ConstantFormatter>::constant(self, c)
     }
 
     /// Returns the code for the application of an unary operator

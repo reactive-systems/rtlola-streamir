@@ -12,7 +12,7 @@ use uom::si::{
 
 use expressions::convert_stream_expression;
 use itertools::Itertools;
-use rtlola_frontend::mir::{self, Close, Expression, OutputStream, PacingType, Spawn, Stream};
+use rtlola_frontend::mir::{self, Expression, PacingType, Stream};
 
 use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
 use super::OutputReference;
@@ -35,7 +35,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             discrete_windows,
             sliding_windows,
             instance_aggregations,
-            triggers,
+            triggers: _,
             global_tags: _,
         } = value;
 
@@ -142,8 +142,8 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
     }
 }
 
-impl From<rtlola_frontend::mir::MemorizationBound> for StreamBuffer {
-    fn from(value: rtlola_frontend::mir::MemorizationBound) -> Self {
+impl From<mir::MemorizationBound> for StreamBuffer {
+    fn from(value: mir::MemorizationBound) -> Self {
         match value {
             mir::MemorizationBound::Unbounded => StreamBuffer::UnBounded,
             mir::MemorizationBound::Bounded(b) => StreamBuffer::Bounded(b as usize),
@@ -153,19 +153,19 @@ impl From<rtlola_frontend::mir::MemorizationBound> for StreamBuffer {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MyLayer {
-    Layer(rtlola_frontend::mir::Layer),
+    Layer(mir::Layer),
     Close,
 }
 
-impl From<rtlola_frontend::mir::Layer> for MyLayer {
-    fn from(value: rtlola_frontend::mir::Layer) -> Self {
+impl From<mir::Layer> for MyLayer {
+    fn from(value: mir::Layer) -> Self {
         MyLayer::Layer(value)
     }
 }
 
-impl From<rtlola_frontend::mir::Parameter> for Parameter {
-    fn from(value: rtlola_frontend::mir::Parameter) -> Self {
-        let rtlola_frontend::mir::Parameter { name, ty, idx: _ } = value;
+impl From<mir::Parameter> for Parameter {
+    fn from(value: mir::Parameter) -> Self {
+        let mir::Parameter { name, ty, idx: _ } = value;
         Parameter {
             name,
             ty: ty.into(),
@@ -175,7 +175,7 @@ impl From<rtlola_frontend::mir::Parameter> for Parameter {
 
 impl StreamIr {
     fn lower_input(
-        input: rtlola_frontend::mir::InputStream,
+        input: mir::InputStream,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
     ) -> (Memory, Stmt) {
         let sr = sr2sr[&input.reference];
@@ -188,17 +188,16 @@ impl StreamIr {
             ty: input.ty.into(),
             name: input.name,
         };
-        let stmt =
-            Stmt::seq([Stmt::Shift(sr), Stmt::Input(sr.in_idx())]).filter(super::Guard::Stream(sr));
+        let stmt = Stmt::seq([Stmt::Shift(sr), Stmt::Input(sr.in_idx())]).filter(Guard::Stream(sr));
         (memory, stmt)
     }
 
     fn lower_output(
-        output: rtlola_frontend::mir::OutputStream,
+        output: mir::OutputStream,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<(Memory, [(MyLayer, Stmt); 4]), LoweringError> {
-        let rtlola_frontend::mir::OutputStream {
+        let mir::OutputStream {
             name,
             kind: _,
             ty,
@@ -216,7 +215,7 @@ impl StreamIr {
             tags: _,
         } = output;
         let sr = sr2sr[&reference];
-        let parameter = params.into_iter().map(|p| p.into()).collect();
+        let parameter = params.into_iter().map(|p| p.into()).collect::<Vec<_>>();
         let has_spawn = spawn.condition.is_some(); //???
         let has_close = close.condition.is_some(); //???
         let spawned_and_closed_windows = aggregates
@@ -277,13 +276,13 @@ impl StreamIr {
 
     fn lower_spawn(
         sr: StreamReference,
-        spawn: rtlola_frontend::mir::Spawn,
+        spawn: mir::Spawn,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
         local_freqs: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
     ) -> Result<Stmt, LoweringError> {
-        let rtlola_frontend::mir::Spawn {
+        let mir::Spawn {
             expression,
             pacing,
             condition,
@@ -306,44 +305,28 @@ impl StreamIr {
 
     fn lower_eval(
         sr: StreamReference,
-        eval: rtlola_frontend::mir::Eval,
+        eval: mir::Eval,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<(Stmt, Stmt, Vec<LocalFreqRef>), LoweringError> {
-        let rtlola_frontend::mir::Eval {
+        let mir::Eval {
             clauses,
             eval_pacing: _,
         } = eval;
-        let shift = |_expr: rtlola_frontend::mir::Expression| Ok(Stmt::Shift(sr));
-        let eval = |expr: rtlola_frontend::mir::Expression| {
+        let shift = |_expr: Expression| Ok(Stmt::Shift(sr));
+        let eval = |expr: Expression| {
             Ok::<Stmt, LoweringError>(Stmt::Eval {
                 sr: sr.out_idx(),
                 with: convert_stream_expression(expr, None, sr2sr)?,
             })
         };
         let mut local_freqs = Vec::new();
-        let mut construct =
-            |f: Box<dyn Fn(rtlola_frontend::mir::Expression) -> Result<Stmt, LoweringError>>| {
-                let mut clauses = clauses.clone();
-                let last = clauses
-                    .pop()
-                    .map(
-                        |rtlola_frontend::mir::EvalClause {
-                             condition,
-                             expression,
-                             pacing,
-                         }| {
-                            let (guard, lref) =
-                                Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
-                            local_freqs.extend(lref);
-                            Ok(f(expression)?.filter(guard))
-                        },
-                    )
-                    .unwrap();
-                clauses.into_iter().rfold(
-                    last,
-                    |alt,
-                     rtlola_frontend::mir::EvalClause {
+        let mut construct = |f: Box<dyn Fn(Expression) -> Result<Stmt, LoweringError>>| {
+            let mut clauses = clauses.clone();
+            let last = clauses
+                .pop()
+                .map(
+                    |mir::EvalClause {
                          condition,
                          expression,
                          pacing,
@@ -351,10 +334,25 @@ impl StreamIr {
                         let (guard, lref) =
                             Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
                         local_freqs.extend(lref);
-                        Ok(f(expression)?.filter_else(guard, alt?))
+                        Ok(f(expression)?.filter(guard))
                     },
                 )
-            };
+                .unwrap();
+            clauses.into_iter().rfold(
+                last,
+                |alt,
+                 mir::EvalClause {
+                     condition,
+                     expression,
+                     pacing,
+                 }| {
+                    let (guard, lref) =
+                        Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
+                    local_freqs.extend(lref);
+                    Ok(f(expression)?.filter_else(guard, alt?))
+                },
+            )
+        };
         Ok((
             construct(Box::new(shift))?,
             construct(Box::new(eval))?,
@@ -364,13 +362,13 @@ impl StreamIr {
 
     fn lower_close(
         sr: StreamReference,
-        close: rtlola_frontend::mir::Close,
+        close: mir::Close,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
         mut eval_local_freqs: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
     ) -> Result<(Stmt, Option<LocalFreqRef>), LoweringError> {
-        let rtlola_frontend::mir::Close {
+        let mir::Close {
             condition, pacing, ..
         } = close;
         let (condition, lfreq) = condition
@@ -406,24 +404,12 @@ impl StreamIr {
         }
     }
 
-    fn lower_frequency(frequency: UOM_Frequency) -> Duration {
-        let period =
-            Time::new::<uom::si::time::second>(frequency.get::<uom::si::frequency::hertz>().inv());
-        Duration::from_nanos(
-            period
-                .get::<nanosecond>()
-                .to_integer()
-                .try_into()
-                .expect("Period [ns] too large for u64!"),
-        )
-    }
-
     fn lower_sliding_window(
-        sliding_window: rtlola_frontend::mir::SlidingWindow,
+        sliding_window: mir::SlidingWindow,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Window, LoweringError> {
-        let rtlola_frontend::mir::SlidingWindow {
+        let mir::SlidingWindow {
             target,
             caller,
             duration,
@@ -454,11 +440,11 @@ impl StreamIr {
     }
 
     fn lower_discrete_window(
-        discrete_window: rtlola_frontend::mir::DiscreteWindow,
+        discrete_window: mir::DiscreteWindow,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Window, LoweringError> {
-        let rtlola_frontend::mir::DiscreteWindow {
+        let mir::DiscreteWindow {
             target,
             caller,
             duration,
@@ -477,7 +463,7 @@ impl StreamIr {
             ty: ty.into(),
             kind: WindowKind::Discrete {
                 num_values: duration,
-                wait: wait,
+                wait,
             },
             origin_pacing: Guard::from_pt(pacing, sr2sr[&caller], sr2sr, lref2lfreq).0,
             origin: origin.into(),
@@ -485,11 +471,11 @@ impl StreamIr {
     }
 
     fn lower_instance_aggregation(
-        instance_aggregation: rtlola_frontend::mir::InstanceAggregation,
+        instance_aggregation: mir::InstanceAggregation,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Window, LoweringError> {
-        let rtlola_frontend::mir::InstanceAggregation {
+        let mir::InstanceAggregation {
             target,
             caller,
             selection,
@@ -549,7 +535,7 @@ impl Stmt {
         }
     }
 
-    fn iterate(self, sr: StreamReference, parameter: &Vec<Parameter>) -> Self {
+    fn iterate(self, sr: StreamReference, parameter: &[Parameter]) -> Self {
         if parameter.is_empty() {
             self.filter(Guard::Alive(sr))
         } else {
@@ -578,16 +564,16 @@ impl From<Expr> for Guard {
 
 impl Guard {
     fn from_pt(
-        pt: rtlola_frontend::mir::PacingType,
+        pt: PacingType,
         sr: StreamReference,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> (Self, Option<LocalFreqRef>) {
         match pt {
-            mir::PacingType::GlobalPeriodic(freq) => {
+            PacingType::GlobalPeriodic(freq) => {
                 (Guard::GlobalFreq(frequency_to_duration(freq)), None)
             }
-            mir::PacingType::LocalPeriodic(freq) => {
+            PacingType::LocalPeriodic(freq) => {
                 let new_ref = lref2lfreq.len();
                 let freq = LocalFreq {
                     dur: frequency_to_duration(freq),
@@ -604,10 +590,10 @@ impl Guard {
                     (Guard::LocalFreq(new_ref), Some(new_ref))
                 }
             }
-            mir::PacingType::Event(activation_condition) => {
+            PacingType::Event(activation_condition) => {
                 (Guard::from_ac(activation_condition, sr2sr), None)
             }
-            mir::PacingType::Constant => (Guard::Constant(true), None),
+            PacingType::Constant => (Guard::Constant(true), None),
         }
     }
 }
@@ -626,7 +612,7 @@ fn frequency_to_duration(frequency: UOM_Frequency) -> Duration {
 
 impl Guard {
     fn from_ac(
-        value: rtlola_frontend::mir::ActivationCondition,
+        value: mir::ActivationCondition,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
     ) -> Self {
         match value {
@@ -654,8 +640,8 @@ impl Guard {
     }
 }
 
-impl From<rtlola_frontend::mir::WindowReference> for WindowReference {
-    fn from(value: rtlola_frontend::mir::WindowReference) -> Self {
+impl From<mir::WindowReference> for WindowReference {
+    fn from(value: mir::WindowReference) -> Self {
         match value {
             mir::WindowReference::Sliding(i) => WindowReference::Sliding(i),
             mir::WindowReference::Discrete(i) => WindowReference::Discrete(i),
@@ -664,76 +650,60 @@ impl From<rtlola_frontend::mir::WindowReference> for WindowReference {
     }
 }
 
-impl From<rtlola_frontend::mir::Type> for Type {
-    fn from(value: rtlola_frontend::mir::Type) -> Self {
+impl From<mir::Type> for Type {
+    fn from(value: mir::Type) -> Self {
         match value {
-            rtlola_frontend::mir::Type::Bool => Type::Bool,
-            rtlola_frontend::mir::Type::Int(rtlola_frontend::mir::IntTy::Int8) => Type::Int(8),
-            rtlola_frontend::mir::Type::Int(rtlola_frontend::mir::IntTy::Int16) => Type::Int(16),
-            rtlola_frontend::mir::Type::Int(rtlola_frontend::mir::IntTy::Int32) => Type::Int(32),
-            rtlola_frontend::mir::Type::Int(rtlola_frontend::mir::IntTy::Int64) => Type::Int(64),
-            rtlola_frontend::mir::Type::UInt(rtlola_frontend::mir::UIntTy::UInt8) => Type::UInt(8),
-            rtlola_frontend::mir::Type::UInt(rtlola_frontend::mir::UIntTy::UInt16) => {
-                Type::UInt(16)
+            mir::Type::Bool => Type::Bool,
+            mir::Type::Int(mir::IntTy::Int8) => Type::Int(8),
+            mir::Type::Int(mir::IntTy::Int16) => Type::Int(16),
+            mir::Type::Int(mir::IntTy::Int32) => Type::Int(32),
+            mir::Type::Int(mir::IntTy::Int64) => Type::Int(64),
+            mir::Type::UInt(mir::UIntTy::UInt8) => Type::UInt(8),
+            mir::Type::UInt(mir::UIntTy::UInt16) => Type::UInt(16),
+            mir::Type::UInt(mir::UIntTy::UInt32) => Type::UInt(32),
+            mir::Type::UInt(mir::UIntTy::UInt64) => Type::UInt(64),
+            mir::Type::Float(mir::FloatTy::Float32) => Type::Float32,
+            mir::Type::Float(mir::FloatTy::Float64) => Type::Float64,
+            mir::Type::String => Type::String,
+            mir::Type::Option(inner_ty) => Type::Option(Box::new(Type::from(*inner_ty))),
+            mir::Type::Tuple(inner_tys) => {
+                Type::Tuple(inner_tys.into_iter().map(Type::from).collect())
             }
-            rtlola_frontend::mir::Type::UInt(rtlola_frontend::mir::UIntTy::UInt32) => {
-                Type::UInt(32)
-            }
-            rtlola_frontend::mir::Type::UInt(rtlola_frontend::mir::UIntTy::UInt64) => {
-                Type::UInt(64)
-            }
-            rtlola_frontend::mir::Type::Float(rtlola_frontend::mir::FloatTy::Float32) => {
-                Type::Float32
-            }
-            rtlola_frontend::mir::Type::Float(rtlola_frontend::mir::FloatTy::Float64) => {
-                Type::Float64
-            }
-            rtlola_frontend::mir::Type::String => Type::String,
-            rtlola_frontend::mir::Type::Option(inner_ty) => {
-                Type::Option(Box::new(Type::from(*inner_ty)))
-            }
-            rtlola_frontend::mir::Type::Tuple(inner_tys) => {
-                Type::Tuple(inner_tys.into_iter().map(|ty| Type::from(ty)).collect())
-            }
-            mir::Type::Fixed(rtlola_frontend::mir::FixedTy::Fixed16_8) => todo!(),
-            mir::Type::Fixed(rtlola_frontend::mir::FixedTy::Fixed32_16) => todo!(),
-            mir::Type::Fixed(rtlola_frontend::mir::FixedTy::Fixed64_32) => todo!(),
-            mir::Type::UFixed(rtlola_frontend::mir::FixedTy::Fixed16_8) => todo!(),
-            mir::Type::UFixed(rtlola_frontend::mir::FixedTy::Fixed32_16) => todo!(),
-            mir::Type::UFixed(rtlola_frontend::mir::FixedTy::Fixed64_32) => todo!(),
+            mir::Type::Fixed(mir::FixedTy::Fixed16_8) => todo!(),
+            mir::Type::Fixed(mir::FixedTy::Fixed32_16) => todo!(),
+            mir::Type::Fixed(mir::FixedTy::Fixed64_32) => todo!(),
+            mir::Type::UFixed(mir::FixedTy::Fixed16_8) => todo!(),
+            mir::Type::UFixed(mir::FixedTy::Fixed32_16) => todo!(),
+            mir::Type::UFixed(mir::FixedTy::Fixed64_32) => todo!(),
             mir::Type::Bytes => unimplemented!(),
             mir::Type::Function { .. } => unimplemented!(),
         }
     }
 }
 
-impl From<rtlola_frontend::mir::WindowOperation> for WindowOperation {
-    fn from(value: rtlola_frontend::mir::WindowOperation) -> Self {
+impl From<mir::WindowOperation> for WindowOperation {
+    fn from(value: mir::WindowOperation) -> Self {
         match value {
-            rtlola_frontend::mir::WindowOperation::Count => WindowOperation::Count,
-            rtlola_frontend::mir::WindowOperation::Min => WindowOperation::Min,
-            rtlola_frontend::mir::WindowOperation::Max => WindowOperation::Max,
-            rtlola_frontend::mir::WindowOperation::Sum => WindowOperation::Sum,
-            rtlola_frontend::mir::WindowOperation::Product => WindowOperation::Product,
-            rtlola_frontend::mir::WindowOperation::Average => WindowOperation::Average,
-            rtlola_frontend::mir::WindowOperation::Integral => WindowOperation::Integral,
-            rtlola_frontend::mir::WindowOperation::Conjunction => WindowOperation::Conjunction,
-            rtlola_frontend::mir::WindowOperation::Disjunction => WindowOperation::Disjunction,
-            rtlola_frontend::mir::WindowOperation::Last => WindowOperation::Last,
-            rtlola_frontend::mir::WindowOperation::Variance => WindowOperation::Variance,
-            rtlola_frontend::mir::WindowOperation::Covariance => WindowOperation::Covariance,
-            rtlola_frontend::mir::WindowOperation::StandardDeviation => {
-                WindowOperation::StandardDeviation
-            }
-            rtlola_frontend::mir::WindowOperation::NthPercentile(n) => {
-                WindowOperation::NthPercentile(n)
-            }
+            mir::WindowOperation::Count => WindowOperation::Count,
+            mir::WindowOperation::Min => WindowOperation::Min,
+            mir::WindowOperation::Max => WindowOperation::Max,
+            mir::WindowOperation::Sum => WindowOperation::Sum,
+            mir::WindowOperation::Product => WindowOperation::Product,
+            mir::WindowOperation::Average => WindowOperation::Average,
+            mir::WindowOperation::Integral => WindowOperation::Integral,
+            mir::WindowOperation::Conjunction => WindowOperation::Conjunction,
+            mir::WindowOperation::Disjunction => WindowOperation::Disjunction,
+            mir::WindowOperation::Last => WindowOperation::Last,
+            mir::WindowOperation::Variance => WindowOperation::Variance,
+            mir::WindowOperation::Covariance => WindowOperation::Covariance,
+            mir::WindowOperation::StandardDeviation => WindowOperation::StandardDeviation,
+            mir::WindowOperation::NthPercentile(n) => WindowOperation::NthPercentile(n),
         }
     }
 }
 
-impl From<rtlola_frontend::mir::InstanceOperation> for WindowOperation {
-    fn from(value: rtlola_frontend::mir::InstanceOperation) -> Self {
+impl From<mir::InstanceOperation> for WindowOperation {
+    fn from(value: mir::InstanceOperation) -> Self {
         match value {
             mir::InstanceOperation::Count => WindowOperation::Count,
             mir::InstanceOperation::Min => WindowOperation::Min,
@@ -753,19 +723,19 @@ impl From<rtlola_frontend::mir::InstanceOperation> for WindowOperation {
 
 impl InstanceSelection {
     fn from_mir_selection(
-        value: rtlola_frontend::mir::InstanceSelection,
+        value: mir::InstanceSelection,
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
     ) -> Result<Self, LoweringError> {
         match value {
-            rtlola_frontend::mir::InstanceSelection::Fresh => Ok(InstanceSelection::Fresh),
-            rtlola_frontend::mir::InstanceSelection::All => Ok(InstanceSelection::All),
-            rtlola_frontend::mir::InstanceSelection::FilteredFresh { parameters, cond } => {
+            mir::InstanceSelection::Fresh => Ok(InstanceSelection::Fresh),
+            mir::InstanceSelection::All => Ok(InstanceSelection::All),
+            mir::InstanceSelection::FilteredFresh { parameters, cond } => {
                 Ok(InstanceSelection::FilteredFresh {
                     parameters: parameters.into_iter().map(|p| p.into()).collect(),
                     cond: convert_stream_expression(*cond, None, sr2sr)?,
                 })
             }
-            rtlola_frontend::mir::InstanceSelection::FilteredAll { parameters, cond } => {
+            mir::InstanceSelection::FilteredAll { parameters, cond } => {
                 Ok(InstanceSelection::FilteredAll {
                     parameters: parameters.into_iter().map(|p| p.into()).collect(),
                     cond: convert_stream_expression(*cond, None, sr2sr)?,
@@ -776,13 +746,18 @@ impl InstanceSelection {
 }
 
 #[derive(Debug, Clone, Error)]
+/// An error that can happen during the lowering of the RtLolaMIR into the StreamIR
 pub enum LoweringError {
     #[error("specification contains optional expression that is not immediately followed by a default value")]
+    /// The specification contains an optional expression that is not immediately followed by a default value
     DefaultRequired,
     #[error("specification contains a future access")]
+    /// The specification contains a future access
     FutureAccess,
     #[error("specification contains the unsupported function {0}")]
+    /// The specification contains an unsupported function
     UnsupportedFunction(String),
     #[error("Local frequency in an invalid position")]
+    /// The specification contains a local frequency in an invalid position
     LocalFreq,
 }

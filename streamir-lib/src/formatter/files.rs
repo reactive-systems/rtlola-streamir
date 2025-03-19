@@ -61,9 +61,7 @@ where
             store.insert(file.as_ref().to_owned(), FileConstructs::default());
         }
         let file = store.get_mut(file.as_ref()).unwrap();
-        if !file.0.contains_key(&key) {
-            file.0.insert(key, requirement);
-        }
+        file.0.entry(key).or_insert(requirement);
     }
 
     /// Adds a requirement to the construct store (inside the given `file`)

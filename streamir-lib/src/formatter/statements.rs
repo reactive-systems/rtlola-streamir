@@ -141,7 +141,7 @@ where
 
     /// The representation of [Stmt::Parallel] in the target language
     fn parallel(&self, inner: Vec<Stmt>) -> String {
-        <Self as DefaultStmtFormatter>::seq(&self, inner)
+        <Self as DefaultStmtFormatter>::seq(self, inner)
     }
 }
 
@@ -149,23 +149,23 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
     type Return = String;
 
     fn skip(&self) -> Self::Return {
-        <Self as DefaultStmtFormatter>::skip(&self)
+        <Self as DefaultStmtFormatter>::skip(self)
     }
 
     fn seq(&self, inner: Vec<Stmt>) -> Self::Return {
-        <Self as DefaultStmtFormatter>::seq(&self, inner)
+        <Self as DefaultStmtFormatter>::seq(self, inner)
     }
 
     fn parallel(&self, inner: Vec<Stmt>) -> Self::Return {
-        <Self as DefaultStmtFormatter>::parallel(&self, inner)
+        <Self as DefaultStmtFormatter>::parallel(self, inner)
     }
 
     fn shift(&self, sr: StreamReference) -> Self::Return {
-        <Self as DefaultStmtFormatter>::shift(&self, sr)
+        <Self as DefaultStmtFormatter>::shift(self, sr)
     }
 
     fn input(&self, sr: InputReference) -> Self::Return {
-        <Self as DefaultStmtFormatter>::input(&self, sr)
+        <Self as DefaultStmtFormatter>::input(self, sr)
     }
 
     fn spawn(
@@ -175,11 +175,11 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
         local_frequencies: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
     ) -> Self::Return {
-        <Self as DefaultStmtFormatter>::spawn(&self, sr, with, local_frequencies, windows)
+        <Self as DefaultStmtFormatter>::spawn(self, sr, with, local_frequencies, windows)
     }
 
     fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return {
-        <Self as DefaultStmtFormatter>::eval(&self, sr, with)
+        <Self as DefaultStmtFormatter>::eval(self, sr, with)
     }
 
     fn close(
@@ -188,18 +188,18 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
         local_frequencies: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
     ) -> Self::Return {
-        <Self as DefaultStmtFormatter>::close(&self, sr, local_frequencies, windows)
+        <Self as DefaultStmtFormatter>::close(self, sr, local_frequencies, windows)
     }
 
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> Self::Return {
-        <Self as DefaultStmtFormatter>::r#if(&self, guard, cons, alt)
+        <Self as DefaultStmtFormatter>::r#if(self, guard, cons, alt)
     }
 
     fn iterate(&self, sr: OutputReference, inner: Stmt) -> Self::Return {
-        <Self as DefaultStmtFormatter>::iterate(&self, sr, inner)
+        <Self as DefaultStmtFormatter>::iterate(self, sr, inner)
     }
 
     fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> Self::Return {
-        <Self as DefaultStmtFormatter>::assign(&self, sr, parameter_expr, inner)
+        <Self as DefaultStmtFormatter>::assign(self, sr, parameter_expr, inner)
     }
 }

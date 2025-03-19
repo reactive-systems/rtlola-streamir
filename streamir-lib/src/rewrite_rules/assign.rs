@@ -69,8 +69,7 @@ impl Guard {
             Ok((assignment, remaining)) => {
                 let parameter_exprs = assignment
                     .into_iter()
-                    .fold(Ok(vec![None; num_parameters]), |exprs, (idx, expr)| {
-                        let mut exprs = exprs?;
+                    .try_fold(vec![None; num_parameters], |mut exprs, (idx, expr)| {
                         if exprs[idx].is_none() {
                             exprs[idx] = Some(expr);
                             Ok(exprs)

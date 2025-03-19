@@ -34,9 +34,7 @@ impl RewriteRule for MemoryOptimizations {
         buffer: StreamBuffer,
     ) -> Result<(StreamBuffer, ChangeSet), RewriteError> {
         match buffer {
-            StreamBuffer::Bounded(b) if b == 1 => {
-                Ok((StreamBuffer::SingleValue, ChangeSet::local_change()))
-            }
+            StreamBuffer::Bounded(1) => Ok((StreamBuffer::SingleValue, ChangeSet::local_change())),
             other => Ok((other, ChangeSet::default())),
         }
     }

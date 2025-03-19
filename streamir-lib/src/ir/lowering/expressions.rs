@@ -10,36 +10,34 @@ use crate::ir::{
 use super::LoweringError;
 
 pub(super) fn convert_stream_expression(
-    expr: rtlola_frontend::mir::Expression,
+    expr: mir::Expression,
     default: Option<Expr>,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<Expr, LoweringError> {
-    let rtlola_frontend::mir::Expression { ty, kind } = expr;
+    let mir::Expression { ty, kind } = expr;
 
     let lir_ty = ty.into();
 
     let lir_kind = match kind {
-        rtlola_frontend::mir::ExpressionKind::LoadConstant(c) => {
+        mir::ExpressionKind::LoadConstant(c) => {
             Ok(ExprKind::Constant(translate_constant(c, &lir_ty)))
         }
 
-        rtlola_frontend::mir::ExpressionKind::ArithLog(op, exprs) => {
-            translate_operator(op, exprs, sr2sr)
-        }
+        mir::ExpressionKind::ArithLog(op, exprs) => translate_operator(op, exprs, sr2sr),
 
-        rtlola_frontend::mir::ExpressionKind::Ite {
+        mir::ExpressionKind::Ite {
             condition,
             consequence,
             alternative,
         } => translate_ite(*condition, *consequence, *alternative, sr2sr),
 
-        rtlola_frontend::mir::ExpressionKind::StreamAccess {
+        mir::ExpressionKind::StreamAccess {
             target,
             parameters,
             access_kind: StreamAccessKind::Sync,
         } => translate_sync_access(target, parameters, sr2sr),
 
-        rtlola_frontend::mir::ExpressionKind::StreamAccess {
+        mir::ExpressionKind::StreamAccess {
             target,
             parameters,
             access_kind: StreamAccessKind::Offset(offset),
@@ -50,7 +48,7 @@ pub(super) fn convert_stream_expression(
             default.ok_or(LoweringError::DefaultRequired)?,
             sr2sr,
         ),
-        rtlola_frontend::mir::ExpressionKind::StreamAccess {
+        mir::ExpressionKind::StreamAccess {
             target,
             parameters,
             access_kind: StreamAccessKind::Hold,
@@ -61,11 +59,11 @@ pub(super) fn convert_stream_expression(
             sr2sr,
         ),
 
-        rtlola_frontend::mir::ExpressionKind::Default { expr, default } => {
+        mir::ExpressionKind::Default { expr, default } => {
             let default_expr = convert_stream_expression(*default, None, sr2sr)?;
             return convert_stream_expression(*expr, Some(default_expr), sr2sr);
         }
-        rtlola_frontend::mir::ExpressionKind::StreamAccess {
+        mir::ExpressionKind::StreamAccess {
             target,
             parameters,
             access_kind:
@@ -74,13 +72,13 @@ pub(super) fn convert_stream_expression(
                 | StreamAccessKind::InstanceAggregation(window),
         } => translate_window(target, parameters, window, default, sr2sr),
 
-        rtlola_frontend::mir::ExpressionKind::StreamAccess {
+        mir::ExpressionKind::StreamAccess {
             target,
             parameters,
             access_kind: StreamAccessKind::Fresh,
         } => translate_is_fresh(target, parameters, sr2sr),
 
-        rtlola_frontend::mir::ExpressionKind::StreamAccess {
+        mir::ExpressionKind::StreamAccess {
             target,
             parameters,
             access_kind: StreamAccessKind::Get,
@@ -91,20 +89,20 @@ pub(super) fn convert_stream_expression(
             sr2sr,
         ),
 
-        rtlola_frontend::mir::ExpressionKind::Convert { expr: inner_exp } => {
+        mir::ExpressionKind::Convert { expr: inner_exp } => {
             translate_convert(*inner_exp, &lir_ty, sr2sr)
         }
 
-        rtlola_frontend::mir::ExpressionKind::Function(func, inner_exp) if func == "cast" => {
+        mir::ExpressionKind::Function(func, inner_exp) if func == "cast" => {
             let inner_exp = inner_exp.into_iter().next().unwrap();
             translate_convert(inner_exp, &lir_ty, sr2sr)
         }
 
-        rtlola_frontend::mir::ExpressionKind::ParameterAccess(target, parameter) => {
+        mir::ExpressionKind::ParameterAccess(target, parameter) => {
             translate_parameter_access(target, parameter, sr2sr)
         }
 
-        rtlola_frontend::mir::ExpressionKind::Function(func, inner_exps) => {
+        mir::ExpressionKind::Function(func, inner_exps) => {
             let f = match func.as_str() {
                 "sqrt" => Function::Sqrt,
                 "sin" => Function::Sin,
@@ -125,18 +123,18 @@ pub(super) fn convert_stream_expression(
             Ok(ExprKind::FunctionCall(f, args))
         }
 
-        rtlola_frontend::mir::ExpressionKind::Tuple(inner_exps) => {
+        mir::ExpressionKind::Tuple(inner_exps) => {
             let inner_exps = inner_exps
                 .into_iter()
                 .map(|expr| convert_stream_expression(expr, None, sr2sr))
                 .collect::<Result<Vec<_>, LoweringError>>()?;
             Ok(ExprKind::Tuple(inner_exps))
         }
-        rtlola_frontend::mir::ExpressionKind::TupleAccess(tuple_expr, i) => {
+        mir::ExpressionKind::TupleAccess(tuple_expr, i) => {
             let tuple_expr = convert_stream_expression(*tuple_expr, None, sr2sr)?;
             Ok(ExprKind::TupleAccess(Box::new(tuple_expr), i))
         }
-        rtlola_frontend::mir::ExpressionKind::LambdaParameterAccess { wref, pref } => {
+        mir::ExpressionKind::LambdaParameterAccess { wref, pref } => {
             Ok(ExprKind::LambdaParameterAccess(wref.into(), pref))
         }
     }?;
@@ -147,15 +145,15 @@ pub(super) fn convert_stream_expression(
     })
 }
 
-fn translate_constant(c: rtlola_frontend::mir::Constant, ty: &Type) -> Constant {
+fn translate_constant(c: mir::Constant, ty: &Type) -> Constant {
     match (c, ty) {
-        (rtlola_frontend::mir::Constant::Str(s), _) => Constant::Str(s),
-        (rtlola_frontend::mir::Constant::Bool(b), _) => Constant::Bool(b),
-        (rtlola_frontend::mir::Constant::UInt(u), Type::UInt(b)) => Constant::UInt(u, *b),
-        (rtlola_frontend::mir::Constant::Int(i), Type::Int(b)) => Constant::Int(i, *b),
-        (rtlola_frontend::mir::Constant::Float(i), Type::Float32) => Constant::Float32(i),
-        (rtlola_frontend::mir::Constant::Float(i), Type::Float64) => Constant::Float64(i),
-        (rtlola_frontend::mir::Constant::Tuple(inner), Type::Tuple(tys)) => {
+        (mir::Constant::Str(s), _) => Constant::Str(s),
+        (mir::Constant::Bool(b), _) => Constant::Bool(b),
+        (mir::Constant::UInt(u), Type::UInt(b)) => Constant::UInt(u, *b),
+        (mir::Constant::Int(i), Type::Int(b)) => Constant::Int(i, *b),
+        (mir::Constant::Float(i), Type::Float32) => Constant::Float32(i),
+        (mir::Constant::Float(i), Type::Float64) => Constant::Float64(i),
+        (mir::Constant::Tuple(inner), Type::Tuple(tys)) => {
             let translated_inner = inner
                 .into_iter()
                 .zip(tys)
@@ -168,33 +166,33 @@ fn translate_constant(c: rtlola_frontend::mir::Constant, ty: &Type) -> Constant 
 }
 
 fn translate_operator(
-    op: rtlola_frontend::mir::ArithLogOp,
-    operands: Vec<rtlola_frontend::mir::Expression>,
+    op: mir::ArithLogOp,
+    operands: Vec<mir::Expression>,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
     let operator = match op {
-        rtlola_frontend::mir::ArithLogOp::Not => Operator::Not,
-        rtlola_frontend::mir::ArithLogOp::Neg => Operator::Neg,
-        rtlola_frontend::mir::ArithLogOp::Add => Operator::Add,
-        rtlola_frontend::mir::ArithLogOp::Sub => Operator::Sub,
-        rtlola_frontend::mir::ArithLogOp::Mul => Operator::Mul,
-        rtlola_frontend::mir::ArithLogOp::Div => Operator::Div,
-        rtlola_frontend::mir::ArithLogOp::Rem => Operator::Rem,
-        rtlola_frontend::mir::ArithLogOp::Pow => Operator::Pow,
-        rtlola_frontend::mir::ArithLogOp::And => Operator::And,
-        rtlola_frontend::mir::ArithLogOp::Or => Operator::Or,
-        rtlola_frontend::mir::ArithLogOp::BitXor => Operator::BitXor,
-        rtlola_frontend::mir::ArithLogOp::BitAnd => Operator::BitAnd,
-        rtlola_frontend::mir::ArithLogOp::BitOr => Operator::BitOr,
-        rtlola_frontend::mir::ArithLogOp::BitNot => Operator::BitNot,
-        rtlola_frontend::mir::ArithLogOp::Shl => Operator::Shl,
-        rtlola_frontend::mir::ArithLogOp::Shr => Operator::Shr,
-        rtlola_frontend::mir::ArithLogOp::Eq => Operator::Eq,
-        rtlola_frontend::mir::ArithLogOp::Lt => Operator::Lt,
-        rtlola_frontend::mir::ArithLogOp::Le => Operator::Le,
-        rtlola_frontend::mir::ArithLogOp::Ne => Operator::Ne,
-        rtlola_frontend::mir::ArithLogOp::Ge => Operator::Ge,
-        rtlola_frontend::mir::ArithLogOp::Gt => Operator::Gt,
+        mir::ArithLogOp::Not => Operator::Not,
+        mir::ArithLogOp::Neg => Operator::Neg,
+        mir::ArithLogOp::Add => Operator::Add,
+        mir::ArithLogOp::Sub => Operator::Sub,
+        mir::ArithLogOp::Mul => Operator::Mul,
+        mir::ArithLogOp::Div => Operator::Div,
+        mir::ArithLogOp::Rem => Operator::Rem,
+        mir::ArithLogOp::Pow => Operator::Pow,
+        mir::ArithLogOp::And => Operator::And,
+        mir::ArithLogOp::Or => Operator::Or,
+        mir::ArithLogOp::BitXor => Operator::BitXor,
+        mir::ArithLogOp::BitAnd => Operator::BitAnd,
+        mir::ArithLogOp::BitOr => Operator::BitOr,
+        mir::ArithLogOp::BitNot => Operator::BitNot,
+        mir::ArithLogOp::Shl => Operator::Shl,
+        mir::ArithLogOp::Shr => Operator::Shr,
+        mir::ArithLogOp::Eq => Operator::Eq,
+        mir::ArithLogOp::Lt => Operator::Lt,
+        mir::ArithLogOp::Le => Operator::Le,
+        mir::ArithLogOp::Ne => Operator::Ne,
+        mir::ArithLogOp::Ge => Operator::Ge,
+        mir::ArithLogOp::Gt => Operator::Gt,
     };
 
     Ok(match operands.len() {
@@ -221,9 +219,9 @@ fn translate_operator(
 }
 
 fn translate_ite(
-    condition: rtlola_frontend::mir::Expression,
-    consequence: rtlola_frontend::mir::Expression,
-    alternative: rtlola_frontend::mir::Expression,
+    condition: mir::Expression,
+    consequence: mir::Expression,
+    alternative: mir::Expression,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
     Ok(ExprKind::Ite(
@@ -234,8 +232,8 @@ fn translate_ite(
 }
 
 fn translate_sync_access(
-    target: rtlola_frontend::mir::StreamReference,
-    parameters: Vec<rtlola_frontend::mir::Expression>,
+    target: mir::StreamReference,
+    parameters: Vec<mir::Expression>,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
     Ok(ExprKind::SyncStreamAccess {
@@ -248,15 +246,15 @@ fn translate_sync_access(
 }
 
 fn translate_offset_access(
-    target: rtlola_frontend::mir::StreamReference,
-    parameters: Vec<rtlola_frontend::mir::Expression>,
-    offset: rtlola_frontend::mir::Offset,
+    target: mir::StreamReference,
+    parameters: Vec<mir::Expression>,
+    offset: mir::Offset,
     default: Expr,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
     let offset = match offset {
-        rtlola_frontend::mir::Offset::Future(_) => return Err(LoweringError::FutureAccess),
-        rtlola_frontend::mir::Offset::Past(i) => i,
+        mir::Offset::Future(_) => return Err(LoweringError::FutureAccess),
+        mir::Offset::Past(i) => i,
     };
 
     Ok(ExprKind::OffsetStreamAccess {
@@ -271,8 +269,8 @@ fn translate_offset_access(
 }
 
 fn translate_hold_access(
-    target: rtlola_frontend::mir::StreamReference,
-    parameters: Vec<rtlola_frontend::mir::Expression>,
+    target: mir::StreamReference,
+    parameters: Vec<mir::Expression>,
     default: Expr,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
@@ -287,9 +285,9 @@ fn translate_hold_access(
 }
 
 fn translate_window(
-    target: rtlola_frontend::mir::StreamReference,
-    parameters: Vec<rtlola_frontend::mir::Expression>,
-    window: rtlola_frontend::mir::WindowReference,
+    target: mir::StreamReference,
+    parameters: Vec<mir::Expression>,
+    window: mir::WindowReference,
     default: Option<Expr>,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
@@ -307,7 +305,7 @@ fn translate_window(
 }
 
 fn translate_convert(
-    expr: rtlola_frontend::mir::Expression,
+    expr: mir::Expression,
     convert_to: &Type,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
@@ -318,7 +316,7 @@ fn translate_convert(
 }
 
 fn translate_parameter_access(
-    target: rtlola_frontend::mir::StreamReference,
+    target: mir::StreamReference,
     parameter: usize,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
@@ -326,8 +324,8 @@ fn translate_parameter_access(
 }
 
 fn translate_is_fresh(
-    target: rtlola_frontend::mir::StreamReference,
-    parameters: Vec<rtlola_frontend::mir::Expression>,
+    target: mir::StreamReference,
+    parameters: Vec<mir::Expression>,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
     Ok(ExprKind::IsFresh {
@@ -340,8 +338,8 @@ fn translate_is_fresh(
 }
 
 fn translate_get(
-    target: rtlola_frontend::mir::StreamReference,
-    parameters: Vec<rtlola_frontend::mir::Expression>,
+    target: mir::StreamReference,
+    parameters: Vec<mir::Expression>,
     default: Expr,
     sr2sr: &HashMap<mir::StreamReference, StreamReference>,
 ) -> Result<ExprKind, LoweringError> {
