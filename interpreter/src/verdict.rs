@@ -56,66 +56,68 @@ pub struct TotalIncremental {
 
 impl TotalIncremental {
     pub(crate) fn create(data: &EvaluationContext<'_>, factory: &VerdictFacotory) -> Self {
-        // let inputs = data
-        //     .fresh_inputs
-        //     .iter()
-        //     .map(|i| (i, data.memory.get_input_value(i, 0)))
-        //     .collect();
+        let inputs = data
+            .fresh_inputs
+            .iter()
+            .map(|i| (i, data.memory.get_input_value(i, 0)))
+            .collect();
 
-        // let mut outputs = Vec::with_capacity(factory.num_outputs);
+        let mut outputs = Vec::with_capacity(factory.num_outputs);
 
-        // for &output in &factory.static_outputs {
-        //     if data.fresh_outputs.contains(output) {
-        //         outputs.push((
-        //             output,
-        //             vec![Change::Value(None, data.memory.get_output_value(output, 0))],
-        //         ));
-        //     }
-        // }
+        for &output_ref in &factory.static_outputs {
+            let output = output_ref.unparameterized_idx();
+            if data.fresh_outputs.contains(output) {
+                outputs.push((
+                    output_ref,
+                    vec![Change::Value(None, data.memory.get_output_value(output, 0))],
+                ));
+            }
+        }
 
-        // for &output in &factory.dynamic_outputs {
-        //     let mut res = Vec::with_capacity(data.fresh_outputs.len());
-        //     if data.fresh_outputs.contains(output) {
-        //         res.push(Change::Value(None, data.memory.get_output_value(output, 0)));
-        //     }
-        //     if data.spawned_streams.contains(output) {
-        //         res.push(Change::Spawn(None));
-        //     }
-        //     if data.closing_streams.contains(output) {
-        //         res.push(Change::Close(None));
-        //     }
-        //     if !res.is_empty() {
-        //         outputs.push((output, res))
-        //     }
-        // }
-        // for &output in &factory.parameterized_outputs {
-        //     let InstanceCollection {
-        //         spawned,
-        //         eval,
-        //         closed,
-        //     } = &data.instances[output];
+        for &output_ref in &factory.dynamic_outputs {
+            let output = output_ref.unparameterized_idx();
+            let mut res = Vec::with_capacity(data.fresh_outputs.len());
+            if data.fresh_outputs.contains(output) {
+                res.push(Change::Value(None, data.memory.get_output_value(output, 0)));
+            }
+            if data.spawned_streams.contains(output) {
+                res.push(Change::Spawn(None));
+            }
+            if data.closing_streams.contains(output) {
+                res.push(Change::Close(None));
+            }
+            if !res.is_empty() {
+                outputs.push((output_ref, res))
+            }
+        }
+        for &output_ref in &factory.parameterized_outputs {
+            let output = output_ref.parameterized_idx();
+            let InstanceCollection {
+                spawned,
+                eval,
+                closed,
+            } = &data.instances[output];
 
-        //     let mut res = Vec::with_capacity(eval.len() + 2);
+            let mut res = Vec::with_capacity(eval.len() + 2);
 
-        //     if let Some(spawned) = spawned {
-        //         let spawned = (**spawned).clone();
-        //         res.push(Change::Spawn(Some(spawned)))
-        //     }
-        //     for eval in eval {
-        //         let v = data.memory.get_output_instance_value(output, &eval, 0);
-        //         let instance = (**eval).clone();
-        //         res.push(Change::Value(Some(instance), v));
-        //     }
-        //     for close in closed {
-        //         let close = (**close).clone();
-        //         res.push(Change::Close(Some(close)));
-        //     }
-        //     if !res.is_empty() {
-        //         outputs.push((output, res))
-        //     }
-        // }
-        // TotalIncremental { inputs, outputs }
-        todo!()
+            if let Some(spawned) = spawned {
+                let spawned = (**spawned).clone();
+                res.push(Change::Spawn(Some(spawned)))
+            }
+            for eval in eval {
+                let v = data.memory.get_output_instance_value(output, &eval, 0);
+                let instance = (**eval).clone();
+                res.push(Change::Value(Some(instance), v));
+            }
+            for close in closed {
+                let close = (**close).clone();
+                res.push(Change::Close(Some(close)));
+            }
+            if !res.is_empty() {
+                outputs.push((output_ref, res))
+            }
+        }
+        TotalIncremental { inputs, outputs }
     }
 }
 

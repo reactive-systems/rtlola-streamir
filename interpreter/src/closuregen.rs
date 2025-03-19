@@ -3,14 +3,13 @@ use std::{cell::RefCell, collections::HashMap, marker::PhantomData, rc::Rc};
 use bit_set::BitSet;
 use streamir_lib::ir::{
     memory::Memory as IrMemory, windows::Window, InputReference, LocalFreq, LocalFreqRef,
-    OutputReference, StreamIr, StreamReference, WindowReference,
+    OutputReference, StreamReference, WindowReference,
 };
 
 use crate::{
     memory::{Instance, Memory},
-    schedule::{DeadlineEvent, Schedule},
+    schedule::{DeadlineEvent, Schedule, StaticSchedule},
     value::Value,
-    verdict::VerdictFacotory,
     Inputs, Time,
 };
 
@@ -21,22 +20,42 @@ pub(crate) mod windows;
 
 pub(crate) struct Closuregen<E: Event> {
     pub(crate) sr2memory: HashMap<StreamReference, IrMemory>,
-    pub(crate) wref2windows: HashMap<WindowReference, Window>,
+    pub(crate) wref2window: HashMap<WindowReference, Window>,
     pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
+    pub(crate) static_schedule: StaticSchedule,
     phantom: PhantomData<E>,
 }
 
 impl<E: Event> Closuregen<E> {
-    pub fn new(ir: &StreamIr) -> Self {
-        todo!()
+    pub fn new(
+        sr2memory: HashMap<StreamReference, IrMemory>,
+        wref2window: HashMap<WindowReference, Window>,
+        lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
+        static_schedule: StaticSchedule,
+    ) -> Self {
+        Self {
+            sr2memory,
+            wref2window,
+            lr2local_freq,
+            static_schedule,
+            phantom: PhantomData,
+        }
     }
 
     pub(crate) fn is_parameterized(&self, sr: StreamReference) -> bool {
-        todo!()
+        match sr {
+            StreamReference::In(_) => false,
+            StreamReference::Out(OutputReference::Unparameterized(_)) => false,
+            StreamReference::Out(OutputReference::Parameterized(_)) => true,
+        }
     }
 
-    pub(crate) fn windows(&self, sr: StreamReference) -> Vec<Window> {
-        todo!()
+    pub(crate) fn windows(&self, sr: StreamReference) -> Vec<&Window> {
+        self.wref2window
+            .iter()
+            .map(|(_, v)| v)
+            .filter(|w| w.caller == sr)
+            .collect()
     }
 }
 
@@ -117,8 +136,8 @@ impl<'a> EvaluationContext<'a> {
     }
 
     pub(crate) fn clear(&mut self) {
-        // self.fresh_inputs.clear();
-        // self.fresh_outputs.clear();
+        self.fresh_inputs.clear();
+        self.fresh_outputs.clear();
         // self.closing_streams.iter().for_each(|o| {
         //     if let PacingType::LocalPeriodic(_) =
         //         mir.output(StreamReference::Out(o)).eval.eval_pacing
@@ -142,7 +161,7 @@ impl<'a> EvaluationContext<'a> {
         //         });
         //         collection.clear();
         //     });
-        // self.schedule.clear();
+        self.schedule.clear();
         todo!()
     }
 }

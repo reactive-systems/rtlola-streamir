@@ -416,7 +416,7 @@ impl<E: Event + 'static> Closuregen<E> {
         let mut instanced_sliding_windows = Vec::new();
         let mut instance_windows = Vec::new();
 
-        self.wref2windows
+        self.wref2window
             .iter()
             .sorted_by_key(|(w, _)| *w)
             .for_each(|(wref, w)| match wref {

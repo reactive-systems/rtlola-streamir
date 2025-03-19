@@ -177,7 +177,7 @@ impl CompiledAcceptValues {
 
 impl<E: Event> Closuregen<E> {
     pub(crate) fn accept_values(&self, sr: StreamReference) -> CompiledAcceptValues {
-        self.wref2windows
+        self.wref2window
             .iter()
             .filter(|(_, w)| w.caller == sr) // bug in alter implementierung?
             .filter(|(_, w)| matches!(w.wref, WindowReference::Sliding(_)))
@@ -240,7 +240,7 @@ impl<E: Event> Closuregen<E> {
                     origin_pacing,
                     kind: _,
                     ty: _,
-                } = &self.wref2windows[&wref];
+                } = &self.wref2window[&wref];
                 let spawn_window_instance = move |ctx: &mut EvaluationContext, ts| {
                     let mut base = ctx.memory.sliding_windows[idx].clone();
                     base.activate(ts);

@@ -47,8 +47,16 @@ impl Monitor {
         } else {
             event_based
         };
-        let event_clouregen = Closuregen::<Inputs>::new(&event_based);
-        let event_prog = event_clouregen.stmt(event_based.stmt);
+        let StreamIr {
+            stmt,
+            sr2memory,
+            wref2window,
+            lref2lfreq,
+            livetime_equivalences,
+        } = event_based;
+        let event_clouregen =
+            Closuregen::<Inputs>::new(sr2memory, wref2window, lref2lfreq, todo!());
+        let event_prog = event_clouregen.stmt(stmt);
 
         let time_based = optimize(ir, vec![Box::new(EvaluateGuards::only_time_based())]).unwrap();
         let time_based = if optimized {
@@ -56,8 +64,16 @@ impl Monitor {
         } else {
             time_based
         };
-        let timed_closuregen = Closuregen::<DeadlineEvent>::new(&time_based);
-        let timed_prog = timed_closuregen.stmt(time_based.stmt);
+        let StreamIr {
+            stmt,
+            sr2memory,
+            wref2window,
+            lref2lfreq,
+            livetime_equivalences,
+        } = time_based;
+        let timed_closuregen =
+            Closuregen::<DeadlineEvent>::new(sr2memory, wref2window, lref2lfreq, todo!());
+        let timed_prog = timed_closuregen.stmt(stmt);
 
         Self {
             memory: todo!(),

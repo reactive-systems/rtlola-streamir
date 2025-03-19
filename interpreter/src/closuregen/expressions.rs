@@ -272,7 +272,20 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     CompiledExpr::new(move |ctx| {
                         let parameters: Vec<_> =
                             parameters.iter().map(|param| param.execute(ctx)).collect();
-                        todo!()
+                        if let Some(instance) = ctx.instances.get(sr) {
+                            if instance
+                                .eval
+                                .iter()
+                                .find(|instance| (***instance) == parameters)
+                                .is_some()
+                            {
+                                ctx.memory.get_output_instance_value(sr, &parameters, 0)
+                            } else {
+                                default.execute(ctx)
+                            }
+                        } else {
+                            default.execute(ctx)
+                        }
                     })
                 }
             },
@@ -296,7 +309,17 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     CompiledExpr::new(move |ctx| {
                         let parameters: Vec<_> =
                             parameters.iter().map(|param| param.execute(ctx)).collect();
-                        todo!()
+                        if let Some(instance) = ctx.instances.get(sr) {
+                            Value::Bool(
+                                instance
+                                    .eval
+                                    .iter()
+                                    .find(|instance| (***instance) == parameters)
+                                    .is_some(),
+                            )
+                        } else {
+                            Value::Bool(false)
+                        }
                     })
                 }
             },
@@ -306,7 +329,7 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
     fn sliding_window_access(&self, idx: usize, default: Option<Expr>) -> Self::Return {
         let default = default.map(|d| self.expr(d));
         let instanced = matches!(
-            self.wref2windows[&WindowReference::Sliding(idx)].caller,
+            self.wref2window[&WindowReference::Sliding(idx)].caller,
             StreamReference::Out(OutputReference::Parameterized(_))
         );
         match (default, instanced) {
