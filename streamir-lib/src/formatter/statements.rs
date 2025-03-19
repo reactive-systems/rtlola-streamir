@@ -1,3 +1,5 @@
+//! A framework for formatting StreamIR statements in the target language
+
 use itertools::Itertools;
 
 use crate::ir::{
@@ -5,19 +7,28 @@ use crate::ir::{
     WindowReference,
 };
 
+/// A trait for formatting StreamIR statements in the target language (see [DefaultStmtFormatter] for a
+/// convenience trait for formatter returning Strings).
 pub trait StmtFormatter {
+    /// The return type of the formatter
     type Return;
 
+    /// The representation of [Stmt::Skip] in the target language
     fn skip(&self) -> Self::Return;
 
+    /// The representation of [Stmt::Seq] in the target language
     fn seq(&self, inner: Vec<Stmt>) -> Self::Return;
 
+    /// The representation of [Stmt::Parallel] in the target language
     fn parallel(&self, inner: Vec<Stmt>) -> Self::Return;
 
+    /// The representation of [Stmt::Shift] in the target language
     fn shift(&self, sr: StreamReference) -> Self::Return;
 
+    /// The representation of [Stmt::Input] in the target language
     fn input(&self, sr: InputReference) -> Self::Return;
 
+    /// The representation of [Stmt::Spawn] in the target language
     fn spawn(
         &self,
         sr: OutputReference,
@@ -26,8 +37,10 @@ pub trait StmtFormatter {
         windows: Vec<WindowReference>,
     ) -> Self::Return;
 
+    /// The representation of [Stmt::Eval] in the target language
     fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return;
 
+    /// The representation of [Stmt::Close] in the target language
     fn close(
         &self,
         sr: OutputReference,
@@ -35,12 +48,16 @@ pub trait StmtFormatter {
         windows: Vec<WindowReference>,
     ) -> Self::Return;
 
+    /// The representation of [Stmt::If] in the target language
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> Self::Return;
 
+    /// The representation of [Stmt::Iterate] in the target language
     fn iterate(&self, sr: OutputReference, inner: Stmt) -> Self::Return;
 
+    /// The representation of [Stmt::Assign] in the target language
     fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> Self::Return;
 
+    /// The representation of a statement in the target language
     fn stmt(&self, stmt: Stmt) -> Self::Return {
         match stmt {
             Stmt::Skip => self.skip(),
@@ -74,16 +91,21 @@ pub trait StmtFormatter {
     }
 }
 
+/// A convenience trait for [StmtFormatter]'s returning a string.
 pub trait DefaultStmtFormatter
 where
     Self: StmtFormatter<Return = String>,
 {
+    /// The representation of [Stmt::Skip] in the target language
     fn skip(&self) -> String;
 
+    /// The representation of [Stmt::Shift] in the target language
     fn shift(&self, sr: StreamReference) -> String;
 
+    /// The representation of [Stmt::Input] in the target language
     fn input(&self, sr: InputReference) -> String;
 
+    /// The representation of [Stmt::Spawn] in the target language
     fn spawn(
         &self,
         sr: OutputReference,
@@ -92,8 +114,10 @@ where
         windows: Vec<WindowReference>,
     ) -> String;
 
+    /// The representation of [Stmt::Eval] in the target language
     fn eval(&self, sr: OutputReference, with: Expr) -> String;
 
+    /// The representation of [Stmt::Close] in the target language
     fn close(
         &self,
         sr: OutputReference,
@@ -101,16 +125,21 @@ where
         windows: Vec<WindowReference>,
     ) -> String;
 
+    /// The representation of [Stmt::If] in the target language
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> String;
 
+    /// The representation of [Stmt::Iterate] in the target language
     fn iterate(&self, sr: OutputReference, inner: Stmt) -> String;
 
+    /// The representation of [Stmt::Assign] in the target language
     fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> String;
 
+    /// The representation of [Stmt::Seq] in the target language
     fn seq(&self, inner: Vec<Stmt>) -> String {
         inner.into_iter().map(|stmt| self.stmt(stmt)).join("\n")
     }
 
+    /// The representation of [Stmt::Parallel] in the target language
     fn parallel(&self, inner: Vec<Stmt>) -> String {
         <Self as DefaultStmtFormatter>::seq(&self, inner)
     }

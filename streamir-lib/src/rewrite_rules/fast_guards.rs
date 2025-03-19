@@ -2,8 +2,10 @@ use crate::ir::Guard;
 
 use super::{ChangeSet, RewriteRule};
 
-#[derive(Debug)]
-struct FastGuards {}
+#[derive(Debug, Clone, Copy)]
+/// A rewriting rule that allows for optimized implementations of guards by replacing
+/// conjunctions (or disjunctions) of streams with the Guard::FastAnd (or Guard::FastOr) variant.
+pub struct FastGuards;
 
 impl RewriteRule for FastGuards {
     fn rewrite_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), super::RewriteError> {
@@ -60,7 +62,7 @@ impl RewriteRule for FastGuards {
 mod tests {
     use crate::{
         ir::parse::parse_guard,
-        rewrite_rules::{bitset_guards::FastGuards, RewriteRule, Rewriter},
+        rewrite_rules::{fast_guards::FastGuards, RewriteRule},
         SimplifyGuard,
     };
 

@@ -1,6 +1,10 @@
+//! A framework for representing types in the target language
+
 use crate::ir::Type;
 
+/// A trait defining how types are represented in the target language
 pub trait TypeFormatter {
+    /// The return type of the formatter
     type Return;
 
     /// Defines how an integer type is represented in the target language
@@ -27,6 +31,7 @@ pub trait TypeFormatter {
     /// Defines how a tuple type is represented in the target language
     fn type_tuple(&self, inner: Vec<Type>) -> Self::Return;
 
+    /// Defines how a type is represented in the target language.
     fn ty(&self, ty: Type) -> Self::Return {
         match ty {
             Type::Int(b) => self.type_int(b),

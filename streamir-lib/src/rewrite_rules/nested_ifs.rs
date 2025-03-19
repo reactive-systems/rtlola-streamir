@@ -1,17 +1,18 @@
 use crate::ir::{Guard, IfStmt, LivetimeEquivalences, Stmt};
 
-use super::{ChangeSet, RewriteRule};
+use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub struct CombineNestedIf {}
+#[derive(Debug, Clone, Copy)]
+/// Combines the guards of nested if statments to a single if statment with a conjunction of the guards.
+pub struct CombineNestedIf;
 
 impl RewriteRule for CombineNestedIf {
     fn rewrite_stmt(
         &self,
-        stmt: crate::ir::Stmt,
+        stmt: Stmt,
         _memory: &std::collections::HashMap<crate::ir::StreamReference, crate::ir::memory::Memory>,
         _liveness_equivalences: &LivetimeEquivalences,
-    ) -> Result<(crate::ir::Stmt, super::ChangeSet), super::RewriteError> {
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::If(IfStmt {
                 guard: outer_guard,

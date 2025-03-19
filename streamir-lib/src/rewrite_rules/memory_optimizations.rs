@@ -5,15 +5,16 @@ use crate::ir::{
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub struct MemoryOptimizations {}
+#[derive(Debug, Clone, Copy)]
+/// Simplifies the memory by using special variants for stream with specific memory bounds.
+pub struct MemoryOptimizations;
 
 impl RewriteRule for MemoryOptimizations {
     fn rewrite_memory(
         &self,
-        _sr: crate::ir::StreamReference,
-        memory: crate::ir::memory::StreamMemory,
-    ) -> Result<(crate::ir::memory::StreamMemory, super::ChangeSet), super::RewriteError> {
+        _sr: StreamReference,
+        memory: StreamMemory,
+    ) -> Result<(StreamMemory, ChangeSet), RewriteError> {
         match memory {
             StreamMemory::Dynamic {
                 buffer,

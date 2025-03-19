@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use itertools::Itertools;
 
@@ -6,8 +6,9 @@ use crate::ir::{memory::Memory, Guard, IfStmt, LivetimeEquivalences, Stmt, Strea
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub struct CombineIf {}
+#[derive(Debug, Clone, Copy)]
+/// A rewriting rule combining if conditions in sequences/parallel that have the same guard condition
+pub struct CombineIf;
 
 impl CombineIf {
     fn apply(lhs: Stmt, rhs: Stmt) -> Result<Stmt, (Stmt, Stmt)> {

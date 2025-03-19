@@ -2,8 +2,8 @@ use std::{collections::HashMap, time::Duration};
 
 use disjoint::DisjointSet;
 use winnow::{
-    ascii::{dec_int, dec_uint, multispace0, multispace1, space0, space1},
-    combinator::{alt, cut_err, delimited, eof, opt, preceded, separated, seq},
+    ascii::{dec_int, dec_uint, multispace0, multispace1},
+    combinator::{alt, cut_err, delimited, opt, preceded, separated, seq},
     error::{ParserError, StrContext},
     stream::{AsChar, Stream, StreamIsPartial},
     Parser,

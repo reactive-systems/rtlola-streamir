@@ -1,17 +1,20 @@
-use crate::ir::{Guard, IfStmt, LivetimeEquivalences, Stmt};
+use std::collections::HashMap;
 
-use super::{ChangeSet, RewriteRule};
+use crate::ir::{memory::Memory, Guard, IfStmt, LivetimeEquivalences, Stmt, StreamReference};
 
-#[derive(Debug)]
-pub(crate) struct RemoveIfs {}
+use super::{ChangeSet, RewriteError, RewriteRule};
+
+#[derive(Debug, Clone, Copy)]
+/// A rewriting rule that removes if statements with a constant guard condition.
+pub struct RemoveIfs;
 
 impl RewriteRule for RemoveIfs {
     fn rewrite_stmt(
         &self,
-        stmt: crate::ir::Stmt,
-        _memory: &std::collections::HashMap<crate::ir::StreamReference, crate::ir::memory::Memory>,
+        stmt: Stmt,
+        _memory: &HashMap<StreamReference, Memory>,
         _liveness_equivalences: &LivetimeEquivalences,
-    ) -> Result<(crate::ir::Stmt, super::ChangeSet), super::RewriteError> {
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::If(IfStmt {
                 guard,

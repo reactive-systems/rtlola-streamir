@@ -4,8 +4,9 @@ use crate::ir::{memory::Memory, LivetimeEquivalences, Stmt, StreamReference};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub struct CombineSeq {}
+#[derive(Debug, Clone, Copy)]
+/// A rewriting rule that simplifies sequences/parallel nested inside each other.
+pub struct CombineSeq;
 
 impl RewriteRule for CombineSeq {
     fn rewrite_stmt(

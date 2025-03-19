@@ -1,7 +1,8 @@
-use crate::ir::{Guard, Stmt, StreamReference};
+use crate::ir::{Guard, StreamReference};
 
 use super::{ChangeSet, RewriteRule};
 
+/// Allows for partially evaluating the guard conditions.
 pub struct EvaluateGuards(Box<dyn Fn(&Guard) -> Option<bool>>);
 
 impl std::fmt::Debug for EvaluateGuards {
@@ -11,10 +12,7 @@ impl std::fmt::Debug for EvaluateGuards {
 }
 
 impl RewriteRule for EvaluateGuards {
-    fn rewrite_guard(
-        &self,
-        guard: Guard,
-    ) -> Result<(Guard, super::ChangeSet), super::RewriteError> {
+    fn rewrite_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), super::RewriteError> {
         if matches!(guard, Guard::Constant(_)) {
             return Ok((guard, ChangeSet::default()));
         }
@@ -26,6 +24,7 @@ impl RewriteRule for EvaluateGuards {
 }
 
 impl EvaluateGuards {
+    /// Remove all guards that will be never satisfied for an event-based event.
     pub fn only_event_based() -> Self {
         Self(Box::new(|g| match g {
             Guard::LocalFreq(_) | Guard::GlobalFreq(_) => Some(false),
@@ -33,6 +32,7 @@ impl EvaluateGuards {
         }))
     }
 
+    /// Remove all guards that will be never satisfied for an time-based event.
     pub fn only_time_based() -> Self {
         Self(Box::new(|g| match g {
             Guard::Stream(_) => Some(false),
@@ -40,6 +40,7 @@ impl EvaluateGuards {
         }))
     }
 
+    /// Partially evaluate the activation conditions for the case where only but all `streams` receive a new value.
     pub fn only_streams(streams: Vec<StreamReference>) -> Self {
         Self(Box::new(move |g| match g {
             Guard::Stream(s) => {
@@ -58,7 +59,7 @@ impl EvaluateGuards {
 mod tests {
     use crate::{
         ir::parse::parse_ir,
-        rewrite_rules::{simplify_guard::SimplifyGuard, RewriteRule, Rewriter},
+        rewrite_rules::{simplify_guard::SimplifyGuard, Rewriter},
     };
 
     use super::EvaluateGuards;

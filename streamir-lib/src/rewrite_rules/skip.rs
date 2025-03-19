@@ -4,8 +4,9 @@ use crate::ir::{memory::Memory, IfStmt, LivetimeEquivalences, Stmt, StreamRefere
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub struct RemoveSkip {}
+#[derive(Debug, Clone, Copy)]
+/// A rewriting rule that removes Skip instructions.
+pub struct RemoveSkip;
 
 impl RewriteRule for RemoveSkip {
     fn rewrite_stmt(

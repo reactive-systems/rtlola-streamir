@@ -2,19 +2,17 @@ use itertools::Itertools;
 
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Operator},
-    Guard, Stmt,
+    Guard,
 };
 
-use super::{ChangeSet, RewriteRule};
+use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub(crate) struct SimplifyGuard {}
+#[derive(Debug, Clone, Copy)]
+/// A rewriting rule simplifying guard conditions by moving conjunctions/disjunctions and constants from expression level to guard level.
+pub struct SimplifyGuard;
 
 impl RewriteRule for SimplifyGuard {
-    fn rewrite_guard(
-        &self,
-        guard: crate::ir::Guard,
-    ) -> Result<(crate::ir::Guard, super::ChangeSet), super::RewriteError> {
+    fn rewrite_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), RewriteError> {
         match guard {
             Guard::LocalFreq(_)
             | Guard::Constant(_)

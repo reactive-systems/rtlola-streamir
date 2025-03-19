@@ -8,8 +8,10 @@ use crate::ir::{
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub struct IterateAssign {}
+#[derive(Debug, Clone, Copy)]
+/// A rewriting rule that transforms an iterate statement into an assign if the parameter is uniquely defined by an
+/// conditional directly inside the iterate.
+pub struct IterateAssign;
 
 impl RewriteRule for IterateAssign {
     fn rewrite_stmt(
@@ -160,7 +162,9 @@ impl Guard {
 mod tests {
     use crate::{
         ir::parse::parse_ir,
-        rewrite_rules::{assign::IterateAssign, skip::RemoveSkip, Rewriter},
+        rewrite_rules::{
+            assign::IterateAssign, skip::RemoveSkip, RemoveIfs, Rewriter, SimplifyGuard,
+        },
     };
 
     #[test]
@@ -197,10 +201,14 @@ mod tests {
                 input 0
         ",
         );
-        let rewriter = Rewriter::new(vec![Box::new(IterateAssign {}), Box::new(RemoveSkip {})]);
+        let rewriter = Rewriter::new(vec![
+            Box::new(IterateAssign {}),
+            Box::new(SimplifyGuard {}),
+            Box::new(RemoveIfs {}),
+            Box::new(RemoveSkip {}),
+        ]);
         let (res, changed) = rewriter.apply(ir).unwrap();
         assert!(changed);
-        println!("{}", res.display());
-        // assert!(res.stmt.eq(&reference.stmt));
+        assert!(res.stmt.eq(&reference.stmt));
     }
 }

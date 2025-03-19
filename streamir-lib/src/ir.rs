@@ -1,3 +1,5 @@
+//! The internal representation of the StreamIR.
+
 use std::{collections::HashMap, time::Duration};
 
 use expressions::Expr;
@@ -9,6 +11,7 @@ mod display;
 pub mod expressions;
 mod lowering;
 pub mod memory;
+#[cfg(test)]
 pub(crate) mod parse;
 mod print;
 pub mod windows;
@@ -16,78 +19,121 @@ pub use lowering::LoweringError;
 pub use print::DebugFormatter;
 
 #[derive(Debug, Clone)]
+/// The internal representation of the StreamIR.
 pub struct StreamIr {
+    /// The outermost statement of the StreamIR program.
     pub stmt: Stmt,
+    /// The memory representation of each stream.
     pub sr2memory: HashMap<StreamReference, Memory>,
+    /// Information on windows in the specification.
     pub wref2window: HashMap<WindowReference, Window>,
+    /// A mapping from references to information of local frequencies.
     pub lref2lfreq: HashMap<LocalFreqRef, LocalFreq>,
+    /// Equivalence classes for the livetime information of streams.
     pub livetime_equivalences: LivetimeEquivalences,
 }
 
 impl StreamIr {
-    fn stream_memory(&self, sr: StreamReference) -> &Memory {
+    /// Returns the memory representation for the given stream.
+    pub fn stream_memory(&self, sr: StreamReference) -> &Memory {
         &self.sr2memory[&sr]
     }
 
-    fn name(&self, sr: StreamReference) -> &str {
+    /// Returns the name of the given stream.
+    pub fn name(&self, sr: StreamReference) -> &str {
         &self.stream_memory(sr).name
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A statement of the StreamIR.
 pub enum Stmt {
+    /// A no-op operation
     Skip,
+    /// A sequence of statements
     Seq(Vec<Stmt>),
+    /// A set of statements that can be executed in parallel
     Parallel(Vec<Stmt>),
+    /// A statement shifting a stream
     Shift(StreamReference),
+    /// A statement updating the memory of an input stream with a new value
     Input(InputReference),
+    /// A statement spawning a new instance of an output stream
     Spawn {
+        /// The reference of the output stream
         sr: OutputReference,
+        /// The condition to calculate the new value (if None, the stream is not parameterized)
         with: Option<Expr>,
+        /// A list of (local) clocks that need to start with the spawn of the instance
         local_frequencies: Vec<LocalFreqRef>,
+        /// A list of windows that need to start with the spawn of the instance
         windows: Vec<WindowReference>,
     },
+    /// A statement computing the new value of an output stream and writing the value to memory
     Eval {
+        /// The reference of the output stream
         sr: OutputReference,
+        /// The stream expression of the eval-with clause
         with: Expr,
     },
+    /// A statement closing an instance of an output stream
+    /// To close a specific instance, the statement has to be inside an iterate/assign statement
     Close {
+        /// The reference of the output stream
         sr: OutputReference,
+        /// A list of (local) clocks that need to stop with the close of the instance
         local_frequencies: Vec<LocalFreqRef>,
+        /// A list of windows that need to be closed
         windows: Vec<WindowReference>,
     },
+    /// A conditional statement
     If(IfStmt),
+    /// A statement iterating over all currently alive instances of an output stream
     Iterate {
+        /// The reference of the output stream
         sr: OutputReference,
+        /// A statement that is executed for every instance
         stmt: Box<Stmt>,
     },
+    /// A statement assigning the value for the current instance by a stream expression
     Assign {
+        /// A list of expressions calculating the parameters
         parameter_expr: Vec<Expr>,
+        /// The stream this assign statement originated from
         sr: OutputReference,
+        /// The inner statement that is executed once with the calculated instance
         stmt: Box<Stmt>,
     },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// An conditional statement in the StreamIR.
 pub struct IfStmt {
+    /// The condition
     pub(crate) guard: Guard,
+    /// The consequence statement
     pub(crate) cons: Box<Stmt>,
+    /// The alternative statement (is often Stmt::Skip)
     pub(crate) alt: Box<Stmt>,
 }
 
 impl IfStmt {
-    pub(crate) fn guard(&self) -> &Guard {
+    /// Return the guard of the conditional
+    pub fn guard(&self) -> &Guard {
         &self.guard
     }
 
-    pub(crate) fn cons(&self) -> &Stmt {
+    /// Return the consequence of the conditional
+    pub fn cons(&self) -> &Stmt {
         &self.cons
     }
 
-    pub(crate) fn alt(&self) -> Option<&Stmt> {
+    /// Return the alternative of the conditional (or None if the alternative is Stmt::Skip)
+    pub fn alt(&self) -> Option<&Stmt> {
         (!matches!(*self.alt, Stmt::Skip)).then_some(self.alt.as_ref())
     }
 
+    /// Destructure the conditional into the guard, the consequence and (if not Skip) the alternative.
     pub fn destruct(self) -> (Guard, Stmt, Option<Stmt>) {
         let IfStmt { guard, cons, alt } = self;
         (guard, *cons, (!matches!(*alt, Stmt::Skip)).then_some(*alt))
@@ -95,21 +141,46 @@ impl IfStmt {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The condition of an conditional statement
 pub enum Guard {
+    /// Is true when the given stream received a new value in the current evaluation cycle
     Stream(StreamReference),
+    /// Is true when the given stream is currently alive
     Alive(StreamReference),
+    /// Is true when the given stream expression evaluates to true under the current monitoring state
     Dynamic(Expr),
+    /// Is true if the given global frequency is currently due
     GlobalFreq(Duration),
+    /// Is true if the given local frequency is currently due
     LocalFreq(LocalFreqRef),
-    And { lhs: Box<Guard>, rhs: Box<Guard> },
-    Or { lhs: Box<Guard>, rhs: Box<Guard> },
+    /// The conjunction of guards
+    And {
+        /// the left hand side of the conjunction
+        lhs: Box<Guard>,
+        /// the right hand side of the conjunction
+        rhs: Box<Guard>,
+    },
+    /// The disjunction of guards
+    Or {
+        /// the left hand side of the disjunction
+        lhs: Box<Guard>,
+        /// the right hand side of the disjunction
+        rhs: Box<Guard>,
+    },
+    /// A guard constantly evaluating to true/false
     Constant(bool),
+    /// Shortcuts for conjunction of Guard::Stream's
     FastAnd(Vec<StreamReference>),
+    /// Shortcuts for disjunction of Guard::Stream's
     FastOr(Vec<StreamReference>),
 }
 
 impl Guard {
-    pub fn eq_liveness(&self, other: &Self, livetime_equivalences: &LivetimeEquivalences) -> bool {
+    pub(crate) fn eq_liveness(
+        &self,
+        other: &Self,
+        livetime_equivalences: &LivetimeEquivalences,
+    ) -> bool {
         match (self, other) {
             (Self::Stream(l0), Self::Stream(r0)) => l0 == r0,
             (Self::Alive(l0), Self::Alive(r0)) => livetime_equivalences.is_equivalent(*l0, *r0),
@@ -148,12 +219,17 @@ impl Guard {
     }
 }
 
+/// A reference to a local frequency
 pub type LocalFreqRef = usize;
 
 #[derive(Debug, Clone, Copy)]
+/// The information of a local frequency
 pub struct LocalFreq {
+    /// The frequency
     pub dur: Duration,
+    /// The stream this frequency belongs to
     pub sr: StreamReference,
+    /// The reference of the frequency
     pub reference: LocalFreqRef,
 }
 
@@ -167,14 +243,18 @@ impl Eq for LocalFreq {}
 
 /// Allows for referencing an input stream within the specification.
 pub type InputReference = usize;
+
 /// Allows for referencing an output stream within the specification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub enum OutputReference {
+    /// Un unparameterized stream
     Unparameterized(usize),
+    /// A parameterized stream
     Parameterized(usize),
 }
 
 impl OutputReference {
+    /// The index of an unparameterized stream (panics if is is parameterized)
     pub fn unparameterized_idx(self) -> usize {
         match self {
             OutputReference::Parameterized(_) => unreachable!(),
@@ -182,6 +262,7 @@ impl OutputReference {
         }
     }
 
+    /// The index of an parameterized stream (panics if is is unparameterized)
     pub fn parameterized_idx(self) -> usize {
         match self {
             OutputReference::Unparameterized(_) => unreachable!(),
@@ -191,8 +272,11 @@ impl OutputReference {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd)]
+/// A reference of an input or output stream
 pub enum StreamReference {
+    /// The reference is for an input stream
     In(InputReference),
+    /// The reference is for an output stream
     Out(OutputReference),
 }
 
@@ -215,10 +299,15 @@ impl StreamReference {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// The origin of a stream expression (the clauses of an output stream)
 pub enum Origin {
+    /// The expression was in the spawn clause
     Spawn,
+    /// The expression was in the eval when clause
     EvalWhen(usize),
+    /// The expression was in the eval with clause
     EvalWith(usize),
+    /// The expression was in the close condition
     Close,
 }
 
@@ -234,13 +323,18 @@ impl From<mir::Origin> for Origin {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// A reference of a window in the specification
 pub enum WindowReference {
+    /// The window is a sliding window
     Sliding(usize),
+    /// The window is a discrete window
     Discrete(usize),
+    /// The window is a instance aggregation
     Instance(usize),
 }
 
 impl WindowReference {
+    /// The index of the window reference
     pub fn idx(self) -> usize {
         match self {
             WindowReference::Sliding(i)

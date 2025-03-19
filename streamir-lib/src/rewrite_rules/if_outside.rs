@@ -6,10 +6,11 @@ use crate::ir::{
     Guard, IfStmt, LivetimeEquivalences, Stmt, StreamReference,
 };
 
-use super::{ChangeSet, RewriteRule};
+use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub struct MoveIfOutside {}
+#[derive(Debug, Clone, Copy)]
+/// A rewriting rule that moves if statements outside of iterate statements if the guard does not make any statements of the parameter values.
+pub struct MoveIfOutside;
 
 impl RewriteRule for MoveIfOutside {
     fn rewrite_stmt(
@@ -17,7 +18,7 @@ impl RewriteRule for MoveIfOutside {
         stmt: Stmt,
         _memory: &HashMap<StreamReference, Memory>,
         _liveness_equivalences: &LivetimeEquivalences,
-    ) -> Result<(crate::ir::Stmt, super::ChangeSet), super::RewriteError> {
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::Iterate { sr, stmt } => match *stmt {
                 Stmt::If(IfStmt { guard, cons, alt }) => match guard.split_without_param_access() {

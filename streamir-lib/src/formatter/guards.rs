@@ -1,20 +1,70 @@
+//! A framework for formatting guards in the target language.
+
 use std::time::Duration;
 
 use crate::ir::{expressions::Expr, Guard, LocalFreqRef, StreamReference};
 
+/// A trait defining how guards are represented in the target language.
 pub trait GuardFormatter {
+    /// The return type of the formatter.
     type Return;
+    /// The representation of a [Guard::Stream] in the target language.
     fn stream(&self, sr: StreamReference) -> Self::Return;
-    fn alive(&self, sr: StreamReference) -> Self::Return;
-    fn dynamic(&self, expr: Expr) -> Self::Return;
-    fn global_freq(&self, duration: Duration) -> Self::Return;
-    fn local_freq(&self, freq_ref: LocalFreqRef) -> Self::Return;
-    fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return;
-    fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return;
-    fn constant(&self, b: bool) -> Self::Return;
-    fn fast_and(&self, inner: Vec<StreamReference>) -> Self::Return;
-    fn fast_or(&self, inner: Vec<StreamReference>) -> Self::Return;
 
+    /// The representation of a [Guard::Alive] in the target language.
+    fn alive(&self, sr: StreamReference) -> Self::Return;
+
+    /// The representation of a [Guard::Dynamic] in the target language.
+    fn dynamic(&self, expr: Expr) -> Self::Return;
+
+    /// The representation of a [Guard::GlobalFreq] in the target language.
+    fn global_freq(&self, duration: Duration) -> Self::Return;
+
+    /// The representation of a [Guard::LocalFreq] in the target language.
+    fn local_freq(&self, freq_ref: LocalFreqRef) -> Self::Return;
+
+    /// The representation of a [Guard::And] in the target language.
+    fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return;
+
+    /// The representation of a [Guard::Or] in the target language.
+    fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return;
+
+    /// The representation of a [Guard::Constant] in the target language.
+    fn constant(&self, b: bool) -> Self::Return;
+
+    /// The representation of a [Guard::FastAnd] in the target language.
+    fn fast_and(&self, inner: Vec<StreamReference>) -> Self::Return {
+        let g = inner
+            .into_iter()
+            .map(|sr| Guard::Stream(sr))
+            .reduce(|a, b| Guard::And {
+                lhs: Box::new(a),
+                rhs: Box::new(b),
+            })
+            .unwrap();
+        let Guard::And { lhs, rhs } = g else {
+            unreachable!()
+        };
+        self.and(*lhs, *rhs)
+    }
+
+    /// The representation of a [Guard::FastOr] in the target language.
+    fn fast_or(&self, inner: Vec<StreamReference>) -> Self::Return {
+        let g = inner
+            .into_iter()
+            .map(|sr| Guard::Stream(sr))
+            .reduce(|a, b| Guard::Or {
+                lhs: Box::new(a),
+                rhs: Box::new(b),
+            })
+            .unwrap();
+        let Guard::Or { lhs, rhs } = g else {
+            unreachable!()
+        };
+        self.or(*lhs, *rhs)
+    }
+
+    /// The representation of the guard in the target language.
     fn guard(&self, g: Guard) -> Self::Return {
         match g {
             Guard::Stream(sr) => self.stream(sr),
@@ -31,14 +81,43 @@ pub trait GuardFormatter {
     }
 }
 
-pub trait DefaultGuardFormatter {
+/// A convenience trait for [GuardFormatter]'s that return strings.
+pub trait DefaultGuardFormatter
+where
+    Self: GuardFormatter<Return = String>,
+{
+    /// The representation of a [Guard::Stream] in the target language.
     fn stream(&self, sr: StreamReference) -> String;
+
+    /// The representation of a [Guard::Alive] in the target language.
     fn alive(&self, sr: StreamReference) -> String;
+
+    /// The representation of a [Guard::Dynamic] in the target language.
     fn dynamic(&self, expr: Expr) -> String;
+
+    /// The representation of a [Guard::GlobalFreq] in the target language.
     fn global_freq(&self, duration: Duration) -> String;
+
+    /// The representation of a [Guard::LocalFreq] in the target language.
     fn local_freq(&self, freq_ref: LocalFreqRef) -> String;
+
+    /// The representation of a [Guard::Constant] in the target language.
     fn constant(&self, b: bool) -> String;
+
+    /// The representation of a [Guard::And] in the target language.
+    fn and(&self, lhs: Guard, rhs: Guard) -> String {
+        format!("({} && {})", self.guard(lhs), self.guard(rhs))
+    }
+
+    /// The representation of a [Guard::Or] in the target language.
+    fn or(&self, lhs: Guard, rhs: Guard) -> String {
+        format!("({} || {})", self.guard(lhs), self.guard(rhs))
+    }
+
+    /// The representation of a [Guard::FastAnd] in the target language.
     fn fast_and(&self, inner: Vec<StreamReference>) -> String;
+
+    /// The representation of a [Guard::FastOr] in the target language.
     fn fast_or(&self, inner: Vec<StreamReference>) -> String;
 }
 
@@ -66,15 +145,11 @@ impl<F: DefaultGuardFormatter> GuardFormatter for F {
     }
 
     fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return {
-        let lhs = self.guard(lhs);
-        let rhs = self.guard(rhs);
-        format!("{lhs} ∧ {rhs}")
+        <Self as DefaultGuardFormatter>::and(&self, lhs, rhs)
     }
 
     fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return {
-        let lhs = self.guard(lhs);
-        let rhs = self.guard(rhs);
-        format!("{lhs} ∨ {rhs}")
+        <Self as DefaultGuardFormatter>::or(&self, lhs, rhs)
     }
 
     fn constant(&self, b: bool) -> Self::Return {

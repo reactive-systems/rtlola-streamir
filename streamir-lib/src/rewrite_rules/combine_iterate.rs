@@ -1,16 +1,16 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use itertools::Itertools;
 
 use crate::ir::{
-    expressions::Expr, memory::Memory, Guard, IfStmt, LivetimeEquivalences, OutputReference, Stmt,
-    StreamReference,
+    expressions::Expr, memory::Memory, LivetimeEquivalences, OutputReference, Stmt, StreamReference,
 };
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub struct CombineIterate {}
+#[derive(Debug, Clone, Copy)]
+/// A rewring rule combining iterates in sequences/parallel that have the same spawn/close behavior.
+pub struct CombineIterate;
 
 impl CombineIterate {
     fn apply(lhs: Stmt, rhs: Stmt, eq: &LivetimeEquivalences) -> Result<Stmt, (Stmt, Stmt)> {
@@ -153,8 +153,7 @@ mod tests {
     use crate::{
         ir::parse::parse_ir,
         rewrite_rules::{
-            combine_if::CombineIf, combine_iterate::CombineIterate, combine_seq::CombineSeq,
-            skip::RemoveSkip, Rewriter,
+            combine_iterate::CombineIterate, combine_seq::CombineSeq, skip::RemoveSkip, Rewriter,
         },
     };
 

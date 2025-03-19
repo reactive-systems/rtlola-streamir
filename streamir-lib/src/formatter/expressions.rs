@@ -1,3 +1,5 @@
+//! Contains traits for formatting stream expressions in the target language
+
 use itertools::Itertools;
 
 use crate::ir::{
@@ -5,7 +7,11 @@ use crate::ir::{
     StreamReference, Type, WindowReference,
 };
 
+/// A trait definining how the parts of the stream expression are represented in the target language.
+///
+/// The convenience trait [DefaultExprFormatter] can be used if the return type is a string.
 pub trait ExprFormatter {
+    /// The return type of the formatter.
     type Return;
 
     /// Formats a constant
@@ -74,6 +80,7 @@ pub trait ExprFormatter {
     /// Returns the code, that is used to call a function.
     fn function_call(&self, function: Function, args: Vec<Expr>) -> Self::Return;
 
+    /// Formats any expression in the target language.
     fn expr(&self, expr: Expr) -> Self::Return {
         match expr.kind {
             ExprKind::Constant(c) => self.constant(c),
@@ -124,6 +131,7 @@ pub trait ExprFormatter {
     }
 }
 
+/// A convenience trait for [ExprFormatter]'s that return strings containing default implementations for common operations.
 pub trait DefaultExprFormatter
 where
     Self: ExprFormatter<Return = String>
@@ -307,7 +315,10 @@ where
     }
 }
 
+/// A formatter defining how operators are represented in the target language.
+/// (See also [DefaultOperatorFormatter]).
 pub trait OperatorFormatter {
+    /// The type returned by the formatter.
     type Return;
 
     /// Returns the Self::Return for the boolean negation operator
@@ -376,6 +387,7 @@ pub trait OperatorFormatter {
     /// Returns the greater than operator
     fn op_gt(&self) -> Self::Return;
 
+    /// Represents an operator in the target language.
     fn op(&self, op: Operator) -> Self::Return {
         match op {
             Operator::Not => self.op_not(),
@@ -404,6 +416,7 @@ pub trait OperatorFormatter {
     }
 }
 
+/// A convenience trait for [OperatorFormatter]'s that return a string with default implementations.
 pub trait DefaultOperatorFormatter {
     /// Returns the string for the boolean negation operator
     fn op_not(&self) -> String {
@@ -611,7 +624,9 @@ where
     }
 }
 
+/// A trait defining how functions are represented in the target language. (See also [DefaultFunctionFormatter]).
 pub trait FunctionFormatter {
+    /// The return type of the formatter
     type Return;
 
     /// Returns the name of the squareroot function in the target language.
@@ -644,6 +659,7 @@ pub trait FunctionFormatter {
     /// Returns the name of the max function in the target language.
     fn function_max(&self) -> Self::Return;
 
+    /// Formats a function in the target language.
     fn function(&self, f: Function) -> Self::Return {
         match f {
             Function::Sqrt => self.function_sqrt(),
@@ -660,6 +676,7 @@ pub trait FunctionFormatter {
     }
 }
 
+/// A convenience trait for [FunctionFormatter] that returns strings with default implementations.
 pub trait DefaultFunctionFormatter {
     /// Returns the name of the squareroot function in the target language.
     fn function_sqrt(&self) -> String {
@@ -759,11 +776,15 @@ where
     }
 }
 
+/// A trait defining how constants are represented in the target language. (See also [DefaultConstantFormatter])
 pub trait ConstantFormatter {
+    /// The return type of the formatter.
     type Return;
+
+    /// Returns the Self::Return that the given language uses to format a string.
     fn constant_bool(&self, b: bool) -> Self::Return;
 
-    /// Returns the Self::Return that the given language uses to format the Self::Return
+    /// Returns the Self::Return that the given language uses to format the string.
     fn constant_string(&self, s: String) -> Self::Return;
 
     /// Returns the Self::Return that the given language uses to format the uint
@@ -772,15 +793,16 @@ pub trait ConstantFormatter {
     /// Returns the Self::Return that the given language uses to format the int
     fn constant_int(&self, i: i64, _bits: u16) -> Self::Return;
 
-    /// Returns the Self::Return that the fiven language uses to format the float
+    /// Returns the Self::Return that the given language uses to format the float
     fn constant_float32(&self, f: f64) -> Self::Return;
 
-    /// Returns the Self::Return that the fiven language uses to format the float
+    /// Returns the Self::Return that the given language uses to format the float
     fn constant_float64(&self, f: f64) -> Self::Return;
 
-    /// Returns the Self::Return that the fiven language uses to format the tuple
+    /// Returns the Self::Return that the given language uses to format the tuple
     fn constant_tuple(&self, f: Vec<Constant>) -> Self::Return;
 
+    /// Formats a constant in the target language.
     fn constant(&self, c: Constant) -> Self::Return {
         match c {
             Constant::Str(s) => self.constant_string(s),
@@ -794,6 +816,7 @@ pub trait ConstantFormatter {
     }
 }
 
+/// A convenience trait for [ConstantFormatter] that return strings with default implementations.
 pub trait DefaultConstantFormatter
 where
     Self: ConstantFormatter<Return = String>,

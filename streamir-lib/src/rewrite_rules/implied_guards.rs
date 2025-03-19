@@ -4,8 +4,9 @@ use crate::ir::{Guard, IfStmt, LivetimeEquivalences, Stmt};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
-#[derive(Debug)]
-pub struct ImpliedGuards {}
+#[derive(Debug, Clone, Copy)]
+/// Remove guard conditions that are already implied because the guard is nested inside an outer guard block.
+pub struct ImpliedGuards;
 
 impl RewriteRule for ImpliedGuards {
     fn apply_stmt(
@@ -13,7 +14,7 @@ impl RewriteRule for ImpliedGuards {
         stmt: Stmt,
         _memory: &std::collections::HashMap<crate::ir::StreamReference, crate::ir::memory::Memory>,
         _le: &LivetimeEquivalences,
-    ) -> Result<(crate::ir::Stmt, super::ChangeSet), RewriteError> {
+    ) -> Result<(Stmt, ChangeSet), RewriteError> {
         Self::remove_implied_guards(stmt, Vec::new())
     }
 }
@@ -163,7 +164,7 @@ impl Guard {
 #[cfg(test)]
 mod tests {
     use crate::{
-        ir::parse::{parse_guard, parse_ir},
+        ir::parse::parse_ir,
         rewrite_rules::{
             implied_guards::ImpliedGuards, remove_ifs::RemoveIfs, simplify_guard::SimplifyGuard,
             Rewriter,

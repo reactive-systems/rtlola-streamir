@@ -19,6 +19,8 @@ use super::{
     WindowReference,
 };
 
+/// A [StreamIrFormatter] trait implementation to display the StreamIR in a nicely formatted string
+#[derive(Debug, Clone)]
 pub struct DebugFormatter {
     sr2name: HashMap<StreamReference, String>,
     sr2parameter: HashMap<StreamReference, Vec<String>>,
@@ -413,7 +415,7 @@ impl<'a> DefaultExprFormatter for StreamIrPrinter<'a> {
         self.sr2parameter[&sr][p].clone()
     }
 
-    fn lambda_parameter_access(&self, wref: super::WindowReference, idx: usize) -> String {
+    fn lambda_parameter_access(&self, wref: WindowReference, idx: usize) -> String {
         todo!()
     }
 
@@ -471,6 +473,7 @@ impl<'a> TypeFormatter for StreamIrPrinter<'a> {
 }
 
 impl StreamIr {
+    /// Display the StreamIR using a debugging formatter
     pub fn display<'a>(self) -> String {
         DebugFormatter::new(&self).format(self)
     }

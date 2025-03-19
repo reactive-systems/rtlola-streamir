@@ -1,3 +1,6 @@
+//! A framework for optimizing the StreamIR through rewriting rules
+//! Applies the rewriting rules alternating until no rule does any changes anymore.
+
 use std::{
     collections::{HashMap, HashSet},
     ops::{Add, AddAssign},
@@ -9,36 +12,40 @@ use crate::ir::{
     memory::{Memory, StreamBuffer, StreamMemory},
     Guard, IfStmt, LivetimeEquivalences, Stmt, StreamIr, StreamReference,
 };
-pub mod assign;
-pub mod bitset_guards;
-pub mod combine_if;
-pub mod combine_iterate;
-pub mod combine_seq;
-pub mod if_outside;
-pub mod implied_guards;
-pub mod memory_optimizations;
-pub mod nested_ifs;
-pub mod partial_evaluation;
-pub mod remove_ifs;
-pub mod remove_shift;
-pub mod simplify_guard;
-pub mod skip;
-
-#[derive(Debug, Clone)]
-enum LocalChangeInstruction {
-    ReplaceStmt(Stmt),
-}
-
-impl LocalChangeInstruction {
-    fn apply(self) -> Stmt {
-        match self {
-            LocalChangeInstruction::ReplaceStmt(stmt) => stmt,
-        }
-    }
-}
+mod assign;
+pub use assign::IterateAssign;
+mod combine_if;
+pub use combine_if::CombineIf;
+mod combine_iterate;
+pub use combine_iterate::CombineIterate;
+mod combine_seq;
+pub use combine_seq::CombineSeq;
+mod fast_guards;
+pub use fast_guards::FastGuards;
+mod if_outside;
+pub use if_outside::MoveIfOutside;
+mod implied_guards;
+pub use implied_guards::ImpliedGuards;
+mod memory_optimizations;
+pub use memory_optimizations::MemoryOptimizations;
+mod nested_ifs;
+pub use nested_ifs::CombineNestedIf;
+mod partial_evaluation;
+pub use partial_evaluation::EvaluateGuards;
+mod remove_ifs;
+pub use remove_ifs::RemoveIfs;
+mod remove_shift;
+pub use remove_shift::RemoveShift;
+mod simplify_guard;
+pub use simplify_guard::SimplifyGuard;
+mod skip;
+pub use skip::RemoveSkip;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// A global change that can be a side effect from a rewriting rule
 enum GlobalChangeInstruction {
+    /// A change to memory
+    #[allow(dead_code)]
     ReplaceMemory(StreamReference, Memory),
 }
 
@@ -55,6 +62,9 @@ impl GlobalChangeInstruction {
 type GlobalChangeSet = HashSet<GlobalChangeInstruction>;
 
 #[derive(Debug, Clone, Default)]
+/// The result from applying a rewriting rule.
+///
+/// Does indicate whether the rewriting rule changed something and holds the global changes
 pub struct ChangeSet {
     local_change: bool,
     global_instructions: GlobalChangeSet,
@@ -97,9 +107,18 @@ impl AddAssign for ChangeSet {
 }
 
 #[derive(Error, Debug)]
-pub enum RewriteError {}
+/// An error that can occour during rewriting
+pub enum RewriteError {
+    #[error("other error: {0}")]
+    /// An error that does not fit any of the other categories
+    Other(String),
+}
 
+/// A trait representing a rewriting rule
+/// Desribes rewriting to different parts of the StreamIR.
 pub trait RewriteRule: std::fmt::Debug {
+    /// Rewrite a statement.
+    /// Is called recursively for all children automatically.
     fn rewrite_stmt(
         &self,
         stmt: Stmt,
@@ -109,10 +128,13 @@ pub trait RewriteRule: std::fmt::Debug {
         Ok((stmt, ChangeSet::default()))
     }
 
+    /// Rewrite a guard.
+    /// Is called recursively for all children automatically.
     fn rewrite_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), RewriteError> {
         Ok((guard, ChangeSet::default()))
     }
 
+    /// Rewrites the memory of a stream.
     fn rewrite_memory(
         &self,
         _sr: StreamReference,
@@ -121,6 +143,7 @@ pub trait RewriteRule: std::fmt::Debug {
         Ok((memory, ChangeSet::default()))
     }
 
+    /// Rewrites the buffer of the memory of a stream.
     fn rewrite_buffer(
         &self,
         _sr: StreamReference,
@@ -129,6 +152,8 @@ pub trait RewriteRule: std::fmt::Debug {
         Ok((memory, ChangeSet::default()))
     }
 
+    /// Rewrites the top level statement.
+    /// Is NOT called automatically for all children.
     fn apply_stmt(
         &self,
         mut stmt: Stmt,
@@ -204,6 +229,8 @@ pub trait RewriteRule: std::fmt::Debug {
         Ok((stmt, cs))
     }
 
+    /// Rewrites the top level guard.
+    /// Is NOT called automatically for all children.
     fn apply_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), RewriteError> {
         let mut cs = ChangeSet::default();
         let mut guard = match guard {
@@ -235,6 +262,7 @@ pub trait RewriteRule: std::fmt::Debug {
         Ok((guard, cs))
     }
 
+    /// Rewrites the whole memory.
     fn apply_memory(
         &self,
         memory: HashMap<StreamReference, Memory>,
@@ -288,15 +316,19 @@ pub trait RewriteRule: std::fmt::Debug {
     }
 }
 
+#[derive(Debug)]
+/// A rewriter that holds a set of rewriting rules and can apply them to StreamIR's.
 pub struct Rewriter {
     rules: Vec<Box<dyn RewriteRule>>,
 }
 
 impl Rewriter {
+    /// Construct a new Rewriter with the given rules.
     pub fn new(rules: Vec<Box<dyn RewriteRule>>) -> Self {
         Self { rules }
     }
 
+    /// Run the rewriting on the given StreamIR until a fixedpoint is reached.
     pub fn run(&self, mut ir: StreamIr) -> Result<StreamIr, RewriteError> {
         let mut changed = true;
         while changed {
@@ -305,19 +337,11 @@ impl Rewriter {
         Ok(ir)
     }
 
+    /// Apply all rewriting rules once. Returns the resulting StreamIR and a boolean indicating
+    /// whether something changed for any of the rules.
     fn apply(&self, mut ir: StreamIr) -> Result<(StreamIr, bool), RewriteError> {
         let mut changed = false;
         for rule in &self.rules {
-            // println!("");
-            // println!("");
-            // println!("");
-            // println!(">>>>> ---- {rule:?}-------------------- <<<<<");
-            // println!("{}", ir.clone().display());
-            // println!("{:#?}", ir.stmt);
-            // let mut buffer = String::new();
-            // std::io::stdin()
-            //     .read_line(&mut buffer)
-            //     .expect("Failed to read line");
             let StreamIr {
                 stmt,
                 sr2memory,

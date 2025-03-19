@@ -1,11 +1,25 @@
-use formatter::{statements::StmtFormatter, StreamIrFormatter};
+//! A common library for bringing the RTLolaMir, the output of the Frontend, into the StreamIR representation.
+//! It offers functionality for optimizing the StreamIR through rewriting rules and a framework for formatting the StreamIR in a target language.
+
+#![forbid(unused_must_use)]
+#![warn(
+    missing_docs,
+    missing_debug_implementations,
+    missing_copy_implementations,
+    trivial_casts,
+    trivial_numeric_casts,
+    unsafe_code,
+    unstable_features,
+    unused_import_braces,
+    unused_qualifications
+)]
+
+use formatter::StreamIrFormatter;
 use ir::{LoweringError, StreamIr};
 use rewrite_rules::{
-    assign::IterateAssign, combine_if::CombineIf, combine_iterate::CombineIterate,
-    combine_seq::CombineSeq, if_outside::MoveIfOutside, implied_guards::ImpliedGuards,
-    memory_optimizations::MemoryOptimizations, nested_ifs::CombineNestedIf, remove_ifs::RemoveIfs,
-    remove_shift::RemoveShift, simplify_guard::SimplifyGuard, skip::RemoveSkip, RewriteError,
-    RewriteRule, Rewriter,
+    CombineIf, CombineIterate, CombineNestedIf, CombineSeq, FastGuards, ImpliedGuards,
+    IterateAssign, MemoryOptimizations, MoveIfOutside, RemoveIfs, RemoveShift, RemoveSkip,
+    RewriteError, RewriteRule, Rewriter, SimplifyGuard,
 };
 use rtlola_frontend::{FrontendConfig, RtLolaError};
 use thiserror::Error;
@@ -15,19 +29,27 @@ pub mod ir;
 pub mod rewrite_rules;
 
 #[derive(Clone, Debug, Error)]
+/// An error that can happen when parsing a specification into the StreamIR
 pub enum ParseError {
     #[error("Parser error: {0}")]
+    /// The error happened when parsing the specification into the MIR
     FrontendError(#[from] RtLolaError),
     #[error("Lowering error: {0}")]
+    /// The error happened when lowering the MIR into the StreamIR
     LoweringError(#[from] LoweringError),
 }
 
+/// Parse a specification directly into the StreamIR representation.
+///
+/// See the RTLola Frontend on more details about the `config` argument.
+/// The resulting StreamIR does not have any optimizations applied.
 pub fn parse<'a>(config: impl Into<FrontendConfig<'a>>) -> Result<StreamIr, ParseError> {
     let mir = rtlola_frontend::parse(config)?;
     let streamir: StreamIr = mir.try_into()?;
     Ok(streamir)
 }
 
+/// Applies all general optimizations to the given StreamIR.
 pub fn optimize_all(ir: StreamIr) -> Result<StreamIr, RewriteError> {
     optimize(
         ir,
@@ -35,6 +57,7 @@ pub fn optimize_all(ir: StreamIr) -> Result<StreamIr, RewriteError> {
             Box::new(CombineIf {}),
             Box::new(RemoveSkip {}),
             Box::new(CombineSeq {}),
+            Box::new(FastGuards {}),
             Box::new(SimplifyGuard {}),
             Box::new(RemoveSkip {}),
             Box::new(CombineSeq {}),
@@ -60,11 +83,13 @@ pub fn optimize_all(ir: StreamIr) -> Result<StreamIr, RewriteError> {
     )
 }
 
+/// Applies a given list of rewriting rules to the StreamIR.
 pub fn optimize(ir: StreamIr, rules: Vec<Box<dyn RewriteRule>>) -> Result<StreamIr, RewriteError> {
     let rewriter = Rewriter::new(rules);
     rewriter.run(ir)
 }
 
+/// Uses the given formatter for translating the StreamIR to the target language.
 pub fn translate<F: StreamIrFormatter>(ir: StreamIr) -> F::Return {
     let formatter = F::new(&ir);
     formatter.format(ir)
