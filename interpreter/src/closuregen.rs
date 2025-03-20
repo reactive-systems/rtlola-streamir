@@ -58,22 +58,6 @@ impl<E: Event> Closuregen<E> {
             phantom: Default::default(),
         }
     }
-
-    pub(crate) fn is_parameterized(&self, sr: StreamReference) -> bool {
-        match sr {
-            StreamReference::In(_) => false,
-            StreamReference::Out(OutputReference::Unparameterized(_)) => false,
-            StreamReference::Out(OutputReference::Parameterized(_)) => true,
-        }
-    }
-
-    pub(crate) fn windows(&self, sr: StreamReference) -> Vec<&Window> {
-        self.wref2window
-            .iter()
-            .map(|(_, v)| v)
-            .filter(|w| w.caller == sr)
-            .collect()
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -121,6 +105,8 @@ pub(crate) struct EvaluationContext<'e> {
     pub(crate) fresh_outputs: &'e mut BitSet,
     pub(crate) spawned_streams: &'e mut BitSet,
     pub(crate) closing_streams: &'e mut BitSet,
+    pub(crate) closing_param_local: &'e mut BitSet,
+    pub(crate) closing_unparam_local: &'e mut BitSet,
     pub(crate) instances: &'e mut Vec<InstanceCollection>,
     pub(crate) schedule: &'e mut Schedule,
     parameter: Option<Rc<Instance>>,
@@ -135,6 +121,8 @@ impl<'a> EvaluationContext<'a> {
         fresh_outputs: &'a mut BitSet,
         spawned_streams: &'a mut BitSet,
         closing_streams: &'a mut BitSet,
+        closing_param_local: &'a mut BitSet,
+        closing_unparam_local: &'a mut BitSet,
         instances: &'a mut Vec<InstanceCollection>,
         schedule: &'a mut Schedule,
     ) -> EvaluationContext<'a> {
@@ -145,6 +133,8 @@ impl<'a> EvaluationContext<'a> {
             fresh_outputs,
             spawned_streams,
             closing_streams,
+            closing_param_local,
+            closing_unparam_local,
             instances,
             parameter: None,
             lambda_parameter: RefCell::new(None),
@@ -156,28 +146,30 @@ impl<'a> EvaluationContext<'a> {
         self.fresh_inputs.clear();
         self.fresh_outputs.clear();
         self.closing_streams.iter().for_each(|o| {
-            // if let PacingType::LocalPeriodic(_) =
-            //     mir.output(StreamReference::Out(o)).eval.eval_pacing
-            // {
-            //     self.schedule.dynamic_schedule.remove_stream(o);
-            // }
+            if self.closing_unparam_local.contains(o) {
+                self.schedule
+                    .dynamic_schedule
+                    .remove_stream(OutputReference::Unparameterized(o));
+            }
             self.memory.close_stream(o);
         });
         self.closing_streams.clear();
+        self.closing_unparam_local.clear();
         self.instances
             .iter_mut()
             .enumerate()
             .for_each(|(o, collection)| {
                 collection.closed.iter().for_each(|inst| {
-                    // if let PacingType::LocalPeriodic(_) =
-                    //     mir.output(StreamReference::Out(o)).eval.eval_pacing
-                    // {
-                    //     self.schedule.dynamic_schedule.remove_instance(o, inst);
-                    // }
+                    if self.closing_param_local.contains(o) {
+                        self.schedule
+                            .dynamic_schedule
+                            .remove_instance(OutputReference::Parameterized(o), inst);
+                    }
                     self.memory.close_instance(o, inst);
                 });
                 collection.clear();
             });
+        self.closing_param_local.clear();
         self.schedule.clear();
     }
 }

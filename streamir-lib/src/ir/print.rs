@@ -327,7 +327,11 @@ impl DefaultGuardFormatter for StreamIrPrinter<'_> {
             sr,
             reference: _,
         } = self.lref2lfreq[&lref];
-        format!("@Local({}s, {})", dur.as_secs_f64(), self.name(sr))
+        format!(
+            "@Local({}s, {})",
+            dur.as_secs_f64(),
+            self.name(StreamReference::Out(sr))
+        )
     }
 
     fn constant(&self, b: bool) -> String {

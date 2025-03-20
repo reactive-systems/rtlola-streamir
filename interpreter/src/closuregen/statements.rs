@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use bit_set::BitSet;
 use itertools::Itertools;
 use streamir_lib::{
     formatter::{expressions::ExprFormatter, guards::GuardFormatter, statements::StmtFormatter},
@@ -95,7 +96,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                              sr: lsr,
                              reference: _,
                          }| {
-                            assert_eq!(lsr.out_idx(), sr);
+                            debug_assert_eq!(*lsr, sr);
                             *dur
                         },
                     )
@@ -139,7 +140,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                              sr: lsr,
                              reference: _,
                          }| {
-                            assert_eq!(lsr.out_idx(), sr);
+                            debug_assert_eq!(*lsr, sr);
                             *dur
                         },
                     )
@@ -206,15 +207,25 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
     fn close(
         &self,
         sr: OutputReference,
-        _local_frequencies: Vec<LocalFreqRef>,
+        local_frequencies: Vec<LocalFreqRef>,
         _windows: Vec<WindowReference>,
     ) -> Self::Return {
+        let local_frequencies: BitSet = local_frequencies.into_iter().collect();
+        let (closing_unparam_local, closing_param_local) = local_frequencies
+            .into_iter()
+            .map(|freq| self.lr2local_freq[&freq].sr)
+            .partition_map(|o| match o {
+                OutputReference::Unparameterized(i) => itertools::Either::Left(i),
+                OutputReference::Parameterized(i) => itertools::Either::Right(i),
+            });
         match sr {
             OutputReference::Unparameterized(i) => CompiledStmt::new(move |_, ctx| {
                 ctx.closing_streams.insert(i);
+                ctx.closing_unparam_local.union_with(&closing_unparam_local);
             }),
             OutputReference::Parameterized(i) => CompiledStmt::new(move |_, ctx| {
                 ctx.instances[i].close(ctx.parameter.as_ref().unwrap().clone());
+                ctx.closing_param_local.union_with(&closing_param_local);
             }),
         }
     }

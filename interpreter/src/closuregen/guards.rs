@@ -80,15 +80,12 @@ impl<E: Event + 'static> GuardFormatter for Closuregen<E> {
             reference: _,
         } = self.lr2local_freq[&id];
         match sr {
-            StreamReference::In(_) => unimplemented!(),
-            StreamReference::Out(idx) => match idx {
-                OutputReference::Unparameterized(_) => CompiledGuard::new(move |event, ctx| {
-                    Event::eval_dynamic_stream(ctx, idx, event)
-                }),
-                OutputReference::Parameterized(_) => CompiledGuard::new(move |event, ctx| {
-                    Event::eval_dynamic_instance(ctx, idx, event)
-                }),
-            },
+            OutputReference::Unparameterized(_) => {
+                CompiledGuard::new(move |event, ctx| Event::eval_dynamic_stream(ctx, sr, event))
+            }
+            OutputReference::Parameterized(_) => {
+                CompiledGuard::new(move |event, ctx| Event::eval_dynamic_instance(ctx, sr, event))
+            }
         }
     }
 

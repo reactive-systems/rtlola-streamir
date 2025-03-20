@@ -30,6 +30,8 @@ pub struct Monitor {
     fresh_outputs: BitSet,
     spawned_streams: BitSet,
     closing_streams: BitSet,
+    closing_unparam_local: BitSet,
+    closing_param_local: BitSet,
     instances: Vec<InstanceCollection>,
     schedule: Schedule,
     verdict_factory: VerdictFacotory,
@@ -90,6 +92,8 @@ impl Monitor {
         let fresh_outputs = BitSet::with_capacity(num_outputs);
         let spawned_streams = BitSet::with_capacity(num_outputs);
         let closing_streams = BitSet::with_capacity(num_outputs);
+        let closing_unparam_local = BitSet::with_capacity(num_outputs);
+        let closing_param_local = BitSet::with_capacity(num_outputs);
         let instances = (0..num_outputs)
             .map(|_| InstanceCollection::new())
             .collect();
@@ -102,6 +106,8 @@ impl Monitor {
             fresh_outputs,
             spawned_streams,
             closing_streams,
+            closing_unparam_local,
+            closing_param_local,
             instances,
             schedule,
             verdict_factory,
@@ -117,6 +123,8 @@ impl Monitor {
             &mut self.fresh_outputs,
             &mut self.spawned_streams,
             &mut self.closing_streams,
+            &mut self.closing_param_local,
+            &mut self.closing_unparam_local,
             &mut self.instances,
             &mut self.schedule,
         );
@@ -150,6 +158,8 @@ impl Monitor {
                 &mut self.fresh_outputs,
                 &mut self.spawned_streams,
                 &mut self.closing_streams,
+                &mut self.closing_param_local,
+                &mut self.closing_unparam_local,
                 &mut self.instances,
                 &mut self.schedule,
             );

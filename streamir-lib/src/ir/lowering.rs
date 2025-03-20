@@ -583,7 +583,7 @@ impl Guard {
                 let new_ref = lref2lfreq.len();
                 let freq = LocalFreq {
                     dur: frequency_to_duration(freq),
-                    sr,
+                    sr: sr.out_idx(),
                     reference: new_ref,
                 };
                 if let Some(r) = lref2lfreq

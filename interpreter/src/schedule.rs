@@ -63,7 +63,7 @@ impl DynamicSchedule {
         Self {
             queue: BinaryHeap::new(),
             sr2period: HashMap::new(),
-            current: DynamicDeadlines::new(ir.num_outputs()),
+            current: DynamicDeadlines::new(ir.num_inputs()),
         }
     }
 

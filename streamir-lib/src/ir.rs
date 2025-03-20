@@ -288,7 +288,7 @@ pub struct LocalFreq {
     /// The frequency
     pub dur: Duration,
     /// The stream this frequency belongs to
-    pub sr: StreamReference,
+    pub sr: OutputReference,
     /// The reference of the frequency
     pub reference: LocalFreqRef,
 }
