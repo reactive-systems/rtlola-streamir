@@ -1,7 +1,7 @@
 use std::fmt::{Display, Formatter};
 
 use itertools::Itertools;
-use streamir_lib::ir::{InputReference, OutputReference};
+use streamir_lib::ir::{InputReference, OutputReference, StreamIr};
 
 use crate::closuregen::{EvaluationContext, InstanceCollection};
 use crate::value::Value;
@@ -44,6 +44,17 @@ pub struct VerdictFacotory {
     static_outputs: Vec<OutputReference>,
     dynamic_outputs: Vec<OutputReference>,
     parameterized_outputs: Vec<OutputReference>,
+}
+
+impl VerdictFacotory {
+    pub(crate) fn new(ir: &StreamIr) -> Self {
+        Self {
+            num_outputs: ir.num_outputs(),
+            static_outputs: ir.static_outputs().collect(),
+            dynamic_outputs: ir.dynamic_outputs().collect(),
+            parameterized_outputs: ir.parameterized_outputs().collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

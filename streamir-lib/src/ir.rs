@@ -4,7 +4,7 @@ use std::{collections::HashMap, time::Duration};
 
 use expressions::Expr;
 pub use lowering::livetime_equivalences::LivetimeEquivalences;
-use memory::Memory;
+use memory::{Memory, StreamMemory};
 use rtlola_frontend::mir;
 use windows::Window;
 mod display;
@@ -46,6 +46,62 @@ impl StreamIr {
     /// Returns the name of the given stream.
     pub fn name(&self, sr: StreamReference) -> &str {
         &self.stream_memory(sr).name
+    }
+
+    /// Returns an iterator over all inputs in the specification
+    pub fn inputs(&self) -> impl Iterator<Item = InputReference> + '_ {
+        self.sr2memory
+            .keys()
+            .filter(|sr| matches!(sr, StreamReference::In(_)))
+            .map(|sr| sr.in_idx())
+    }
+
+    /// Returns the number of input streams in the specification
+    pub fn num_inputs(&self) -> usize {
+        self.inputs().count()
+    }
+
+    /// Returns an iterator over all output streams in the specification
+    pub fn outputs(&self) -> impl Iterator<Item = OutputReference> + '_ {
+        self.sr2memory
+            .keys()
+            .filter(|sr| matches!(sr, StreamReference::Out(_)))
+            .map(|sr| sr.out_idx())
+    }
+
+    /// Returns the total number of output streams in the specification
+    pub fn num_outputs(&self) -> usize {
+        self.outputs().count()
+    }
+
+    /// Returns an iterator over all static output streams in the specification
+    pub fn static_outputs(&self) -> impl Iterator<Item = OutputReference> + '_ {
+        self.outputs().filter(|sr| {
+            matches!(
+                self.stream_memory(StreamReference::Out(*sr)).buffer,
+                StreamMemory::Static(_) | StreamMemory::NoMemory
+            )
+        })
+    }
+
+    /// Returns an iterator over of dynamic output streams in the specification
+    pub fn dynamic_outputs(&self) -> impl Iterator<Item = OutputReference> + '_ {
+        self.outputs().filter(|sr| {
+            matches!(
+                self.stream_memory(StreamReference::Out(*sr)).buffer,
+                StreamMemory::Dynamic { .. }
+            )
+        })
+    }
+
+    /// Returns the number of parameterized output streams in the specification
+    pub fn parameterized_outputs(&self) -> impl Iterator<Item = OutputReference> + '_ {
+        self.outputs().filter(|sr| {
+            matches!(
+                self.stream_memory(StreamReference::Out(*sr)).buffer,
+                StreamMemory::Instances { .. }
+            )
+        })
     }
 }
 

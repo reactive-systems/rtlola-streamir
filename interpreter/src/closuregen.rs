@@ -42,6 +42,23 @@ impl<E: Event> Closuregen<E> {
         }
     }
 
+    pub fn with_event<O: Event>(self) -> Closuregen<O> {
+        let Self {
+            sr2memory,
+            wref2window,
+            lr2local_freq,
+            static_schedule,
+            ..
+        } = self;
+        Closuregen {
+            sr2memory,
+            wref2window,
+            lr2local_freq,
+            static_schedule,
+            phantom: Default::default(),
+        }
+    }
+
     pub(crate) fn is_parameterized(&self, sr: StreamReference) -> bool {
         match sr {
             StreamReference::In(_) => false,
@@ -138,31 +155,30 @@ impl<'a> EvaluationContext<'a> {
     pub(crate) fn clear(&mut self) {
         self.fresh_inputs.clear();
         self.fresh_outputs.clear();
-        // self.closing_streams.iter().for_each(|o| {
-        //     if let PacingType::LocalPeriodic(_) =
-        //         mir.output(StreamReference::Out(o)).eval.eval_pacing
-        //     {
-        //         self.schedule.dynamic_schedule.remove_stream(o);
-        //     }
-        //     self.memory.close_stream(o);
-        // });
-        // self.closing_streams.clear();
-        // self.instances
-        //     .iter_mut()
-        //     .enumerate()
-        //     .for_each(|(o, collection)| {
-        //         collection.closed.iter().for_each(|inst| {
-        //             if let PacingType::LocalPeriodic(_) =
-        //                 mir.output(StreamReference::Out(o)).eval.eval_pacing
-        //             {
-        //                 self.schedule.dynamic_schedule.remove_instance(o, inst);
-        //             }
-        //             self.memory.close_instance(o, inst);
-        //         });
-        //         collection.clear();
-        //     });
+        self.closing_streams.iter().for_each(|o| {
+            // if let PacingType::LocalPeriodic(_) =
+            //     mir.output(StreamReference::Out(o)).eval.eval_pacing
+            // {
+            //     self.schedule.dynamic_schedule.remove_stream(o);
+            // }
+            self.memory.close_stream(o);
+        });
+        self.closing_streams.clear();
+        self.instances
+            .iter_mut()
+            .enumerate()
+            .for_each(|(o, collection)| {
+                collection.closed.iter().for_each(|inst| {
+                    // if let PacingType::LocalPeriodic(_) =
+                    //     mir.output(StreamReference::Out(o)).eval.eval_pacing
+                    // {
+                    //     self.schedule.dynamic_schedule.remove_instance(o, inst);
+                    // }
+                    self.memory.close_instance(o, inst);
+                });
+                collection.clear();
+            });
         self.schedule.clear();
-        todo!()
     }
 }
 

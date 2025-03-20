@@ -3,7 +3,7 @@ use std::time::Duration;
 use bit_set::BitSet;
 use closuregen::{statements::CompiledStmt, Closuregen, EvaluationContext, InstanceCollection};
 use memory::Memory;
-use schedule::{DeadlineEvent, Schedule, StaticSchedule};
+use schedule::{DeadlineEvent, Schedule};
 use streamir_lib::{
     formatter::statements::StmtFormatter, ir::StreamIr, optimize, optimize_all,
     rewrite_rules::EvaluateGuards,
@@ -37,7 +37,10 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn build(ir: StreamIr, optimized: bool) -> Self {
-        let static_schedule = StaticSchedule::new(&ir);
+        let schedule = Schedule::new(&ir);
+        let verdict_factory = VerdictFacotory::new(&ir);
+        let num_inputs = ir.num_inputs();
+        let num_outputs = ir.num_outputs();
 
         let event_based = optimize(
             ir.clone(),
@@ -57,8 +60,12 @@ impl Monitor {
             ..
         } = event_based;
 
-        let event_clouregen =
-            Closuregen::<Inputs>::new(sr2memory, wref2window, lref2lfreq, static_schedule);
+        let event_clouregen = Closuregen::<Inputs>::new(
+            sr2memory,
+            wref2window,
+            lref2lfreq,
+            schedule.static_schedule.clone(),
+        );
         let event_prog = event_clouregen.stmt(stmt);
 
         let time_based = optimize(ir, vec![Box::new(EvaluateGuards::only_time_based())]).unwrap();
@@ -67,22 +74,37 @@ impl Monitor {
         } else {
             time_based
         };
-        let StreamIr { stmt, .. } = time_based;
-        let timed_closuregen =
-            Closuregen::<DeadlineEvent>::new(sr2memory, wref2window, lref2lfreq, todo!());
+        let StreamIr {
+            stmt,
+            sr2memory: timed_sr2memory,
+            ..
+        } = time_based;
+        // The optimizations should not change the memory differently for timed- and event-based parts
+        assert_eq!(event_clouregen.sr2memory, timed_sr2memory);
+        // So we just reuse the old StreamIR information
+        let timed_closuregen = event_clouregen.with_event::<DeadlineEvent>();
         let timed_prog = timed_closuregen.stmt(stmt);
+        let memory = timed_closuregen.memory();
+
+        let fresh_inputs = BitSet::with_capacity(num_inputs);
+        let fresh_outputs = BitSet::with_capacity(num_outputs);
+        let spawned_streams = BitSet::with_capacity(num_outputs);
+        let closing_streams = BitSet::with_capacity(num_outputs);
+        let instances = (0..num_outputs)
+            .map(|_| InstanceCollection::new())
+            .collect();
 
         Self {
-            memory: todo!(),
+            memory,
             event_prog,
             timed_prog,
-            fresh_inputs: todo!(),
-            fresh_outputs: todo!(),
-            spawned_streams: todo!(),
-            closing_streams: todo!(),
-            instances: todo!(),
-            schedule: todo!(),
-            verdict_factory: todo!(),
+            fresh_inputs,
+            fresh_outputs,
+            spawned_streams,
+            closing_streams,
+            instances,
+            schedule,
+            verdict_factory,
         }
     }
 

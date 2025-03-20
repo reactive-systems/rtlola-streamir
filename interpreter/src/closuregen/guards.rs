@@ -58,6 +58,7 @@ impl<E: Event + 'static> GuardFormatter for Closuregen<E> {
         let duration = duration.as_nanos();
         let (_, indices) = self
             .static_schedule
+            .as_ref()
             .unwrap()
             .deadlines
             .iter()

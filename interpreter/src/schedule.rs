@@ -60,12 +60,11 @@ pub(crate) struct DynamicSchedule {
 
 impl DynamicSchedule {
     pub(crate) fn new(ir: &StreamIr) -> Self {
-        // Self {
-        //     queue: BinaryHeap::new(),
-        //     sr2period: HashMap::new(),
-        //     current: DynamicDeadlines::new(mir.outputs.len()),
-        // }
-        todo!()
+        Self {
+            queue: BinaryHeap::new(),
+            sr2period: HashMap::new(),
+            current: DynamicDeadlines::new(ir.num_outputs()),
+        }
     }
 
     pub(crate) fn next<const INCLUSIVE: bool>(&mut self, until: Time) -> bool {
