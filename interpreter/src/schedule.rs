@@ -6,7 +6,7 @@ use std::{
 };
 
 use bit_set::BitSet;
-use streamir_lib::ir::{OutputReference, StreamIr};
+use streamir_lib::ir::{self, OutputReference, StreamIr};
 
 use crate::{memory::Instance, Time};
 
@@ -155,23 +155,20 @@ pub(crate) struct StaticSchedule {
 }
 
 impl StaticSchedule {
-    fn new(ir: &StreamIr) -> Option<Self> {
-        // let mir::Schedule {
-        //     hyper_period,
-        //     deadlines,
-        // } = mir.compute_schedule().unwrap();
+    pub fn new(ir: &StreamIr) -> Option<Self> {
+        let ir::StaticSchedule {
+            hyper_period: _,
+            deadlines,
+        } = ir.static_schedule.as_ref()?;
 
-        // hyper_period?;
+        let deadlines: Vec<_> = deadlines.iter().map(|deadline| deadline.pause).collect();
+        let timestamp = deadlines[0];
 
-        // let deadlines: Vec<_> = deadlines.iter().map(|deadline| deadline.pause).collect();
-        // let timestamp = deadlines[0];
-
-        // Some(Self {
-        //     deadlines,
-        //     timestamp,
-        //     current_static: 0,
-        // })
-        todo!()
+        Some(Self {
+            deadlines,
+            timestamp,
+            current_static: 0,
+        })
     }
 
     fn peek_time(&self) -> Time {

@@ -14,6 +14,7 @@ use expressions::convert_stream_expression;
 use itertools::Itertools;
 use rtlola_frontend::mir::{self, Expression, PacingType, Stream};
 
+use super::schedule::StaticSchedule;
 use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
 use super::OutputReference;
 use super::{
@@ -27,6 +28,9 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
     type Error = LoweringError;
 
     fn try_from(value: rtlola_frontend::RtLolaMir) -> Result<Self, Self::Error> {
+        let schedule = value
+            .compute_schedule()
+            .map_err(LoweringError::ComputeSchedule)?;
         let rtlola_frontend::RtLolaMir {
             inputs,
             outputs,
@@ -62,6 +66,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
         let mut lref2lfreq: HashMap<LocalFreqRef, LocalFreq> = HashMap::new();
 
         let livetime_equivalences = LivetimeEquivalences::new(&outputs, &sr2sr);
+        let static_schedule = StaticSchedule::new(schedule, &sr2sr);
 
         let (sr2memory_inputs, input_stmts): (HashMap<_, _>, Vec<_>) = inputs
             .into_iter()
@@ -138,6 +143,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             wref2window,
             lref2lfreq,
             livetime_equivalences,
+            static_schedule,
         })
     }
 }
@@ -760,4 +766,7 @@ pub enum LoweringError {
     #[error("Local frequency in an invalid position")]
     /// The specification contains a local frequency in an invalid position
     LocalFreq,
+    #[error("Error computing static schedule: {0}")]
+    /// An error happened when computing the static schedule from the RtLolaMir
+    ComputeSchedule(String),
 }

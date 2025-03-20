@@ -234,5 +234,6 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
             sets: DisjointSet::with_len(10),
             input_idx: 10,
         },
+        static_schedule: None,
     }
 }

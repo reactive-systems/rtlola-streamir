@@ -3,7 +3,7 @@ use std::time::Duration;
 use bit_set::BitSet;
 use closuregen::{statements::CompiledStmt, Closuregen, EvaluationContext, InstanceCollection};
 use memory::Memory;
-use schedule::{DeadlineEvent, Schedule};
+use schedule::{DeadlineEvent, Schedule, StaticSchedule};
 use streamir_lib::{
     formatter::statements::StmtFormatter, ir::StreamIr, optimize, optimize_all,
     rewrite_rules::EvaluateGuards,
@@ -37,6 +37,8 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn build(ir: StreamIr, optimized: bool) -> Self {
+        let static_schedule = StaticSchedule::new(&ir);
+
         let event_based = optimize(
             ir.clone(),
             vec![Box::new(EvaluateGuards::only_event_based())],
@@ -52,10 +54,11 @@ impl Monitor {
             sr2memory,
             wref2window,
             lref2lfreq,
-            livetime_equivalences,
+            ..
         } = event_based;
+
         let event_clouregen =
-            Closuregen::<Inputs>::new(sr2memory, wref2window, lref2lfreq, todo!());
+            Closuregen::<Inputs>::new(sr2memory, wref2window, lref2lfreq, static_schedule);
         let event_prog = event_clouregen.stmt(stmt);
 
         let time_based = optimize(ir, vec![Box::new(EvaluateGuards::only_time_based())]).unwrap();
@@ -64,13 +67,7 @@ impl Monitor {
         } else {
             time_based
         };
-        let StreamIr {
-            stmt,
-            sr2memory,
-            wref2window,
-            lref2lfreq,
-            livetime_equivalences,
-        } = time_based;
+        let StreamIr { stmt, .. } = time_based;
         let timed_closuregen =
             Closuregen::<DeadlineEvent>::new(sr2memory, wref2window, lref2lfreq, todo!());
         let timed_prog = timed_closuregen.stmt(stmt);

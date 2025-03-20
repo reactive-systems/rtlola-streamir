@@ -22,7 +22,7 @@ pub(crate) struct Closuregen<E: Event> {
     pub(crate) sr2memory: HashMap<StreamReference, IrMemory>,
     pub(crate) wref2window: HashMap<WindowReference, Window>,
     pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
-    pub(crate) static_schedule: StaticSchedule,
+    pub(crate) static_schedule: Option<StaticSchedule>,
     phantom: PhantomData<E>,
 }
 
@@ -31,7 +31,7 @@ impl<E: Event> Closuregen<E> {
         sr2memory: HashMap<StreamReference, IrMemory>,
         wref2window: HashMap<WindowReference, Window>,
         lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
-        static_schedule: StaticSchedule,
+        static_schedule: Option<StaticSchedule>,
     ) -> Self {
         Self {
             sr2memory,

@@ -14,9 +14,11 @@ pub mod memory;
 #[cfg(test)]
 pub(crate) mod parse;
 mod print;
+mod schedule;
 pub mod windows;
 pub use lowering::LoweringError;
 pub use print::DebugFormatter;
+pub use schedule::{Deadline, StaticSchedule, Task};
 
 #[derive(Debug, Clone)]
 /// The internal representation of the StreamIR.
@@ -31,6 +33,8 @@ pub struct StreamIr {
     pub lref2lfreq: HashMap<LocalFreqRef, LocalFreq>,
     /// Equivalence classes for the livetime information of streams.
     pub livetime_equivalences: LivetimeEquivalences,
+    /// The precomputed schedule for global periodic output streams
+    pub static_schedule: Option<StaticSchedule>,
 }
 
 impl StreamIr {

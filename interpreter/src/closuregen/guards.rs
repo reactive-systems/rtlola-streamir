@@ -56,16 +56,19 @@ impl<E: Event + 'static> GuardFormatter for Closuregen<E> {
 
     fn global_freq(&self, duration: Duration) -> Self::Return {
         let duration = duration.as_nanos();
-        let (_, indices) = self.static_schedule.deadlines.iter().enumerate().fold(
-            (0, BitSet::new()),
-            |(acc_time, mut bs), (idx, dl_time)| {
+        let (_, indices) = self
+            .static_schedule
+            .unwrap()
+            .deadlines
+            .iter()
+            .enumerate()
+            .fold((0, BitSet::new()), |(acc_time, mut bs), (idx, dl_time)| {
                 let acc_time = acc_time + dl_time.as_nanos();
                 if acc_time % duration == 0 {
                     bs.insert(idx);
                 }
                 (acc_time, bs)
-            },
-        );
+            });
         CompiledGuard::new(move |event, _| E::eval_static_stream(&indices, event))
     }
 
