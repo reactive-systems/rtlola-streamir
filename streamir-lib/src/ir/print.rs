@@ -198,19 +198,20 @@ impl DefaultStmtFormatter for StreamIrPrinter<'_> {
         }
     }
 
-    fn iterate(&self, sr: OutputReference, inner: Stmt) -> String {
-        let sr = StreamReference::Out(sr);
+    fn iterate(&self, srs: Vec<OutputReference>, inner: Stmt) -> String {
+        let sr = StreamReference::Out(srs[0]);
         let inner_formatter = self.indent();
         let inner = inner_formatter.stmt(inner);
         let parameter = self.parameter(sr);
-        self.whitespace(&format!(
-            "({parameter}) <- iterate {}\n{inner}",
-            self.name(sr)
-        ))
+        let names = srs
+            .into_iter()
+            .map(|s| self.name(StreamReference::Out(s)))
+            .join(", ");
+        self.whitespace(&format!("({parameter}) <- iterate {names}\n{inner}",))
     }
 
-    fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> String {
-        let sr = StreamReference::Out(sr);
+    fn assign(&self, sr: Vec<OutputReference>, parameter_expr: Vec<Expr>, inner: Stmt) -> String {
+        let sr = StreamReference::Out(sr[0]);
         let inner_formatter = self.indent();
         let inner = &inner_formatter.stmt(inner);
         let parameter = self.parameter(sr);

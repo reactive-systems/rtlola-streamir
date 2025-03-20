@@ -5,6 +5,7 @@ use crate::ir::StreamIr;
 pub mod expressions;
 pub mod files;
 pub mod guards;
+pub mod names;
 pub mod statements;
 pub mod types;
 

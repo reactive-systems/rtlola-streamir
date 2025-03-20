@@ -34,7 +34,7 @@ impl RewriteRule for MoveIfOutside {
                         Stmt::If(IfStmt {
                             guard: before,
                             cons: Box::new(Stmt::Iterate {
-                                sr,
+                                sr: sr.clone(),
                                 stmt: Box::new(Stmt::If(IfStmt {
                                     guard: behind,
                                     cons,
@@ -48,7 +48,10 @@ impl RewriteRule for MoveIfOutside {
                     (Some(before), None) => Ok((
                         Stmt::If(IfStmt {
                             guard: before,
-                            cons: Box::new(Stmt::Iterate { sr, stmt: cons }),
+                            cons: Box::new(Stmt::Iterate {
+                                sr: sr.clone(),
+                                stmt: cons,
+                            }),
                             alt: Box::new(Stmt::Iterate { sr, stmt: alt }),
                         }),
                         ChangeSet::local_change(),

@@ -546,7 +546,7 @@ impl Stmt {
             self.filter(Guard::Alive(sr))
         } else {
             Stmt::Iterate {
-                sr: sr.out_idx(),
+                sr: vec![sr.out_idx()],
                 stmt: Box::new(self),
             }
         }

@@ -25,7 +25,7 @@ impl RewriteRule for IterateAssign {
                 Stmt::If(IfStmt { guard, cons, alt }) if matches!(*alt, Stmt::Skip) => {
                     match guard.split_unique_parameter(
                         memory
-                            .get(&StreamReference::Out(sr))
+                            .get(&StreamReference::Out(sr[0]))
                             .unwrap()
                             .num_parameters(),
                     ) {

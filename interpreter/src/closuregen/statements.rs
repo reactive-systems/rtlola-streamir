@@ -251,9 +251,9 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
         }
     }
 
-    fn iterate(&self, sr: OutputReference, inner: Stmt) -> Self::Return {
+    fn iterate(&self, sr: Vec<OutputReference>, inner: Stmt) -> Self::Return {
         let compiled_stmt = self.stmt(inner);
-        let sr = sr.parameterized_idx();
+        let sr = sr[0].parameterized_idx();
         CompiledStmt::new(move |ev, ctx| {
             // we replace the buffer with a default value during iteration,
             // but need to ensure it is returned afterwards.
@@ -268,13 +268,18 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
         })
     }
 
-    fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> Self::Return {
+    fn assign(
+        &self,
+        sr: Vec<OutputReference>,
+        parameter_expr: Vec<Expr>,
+        inner: Stmt,
+    ) -> Self::Return {
         let inner = self.stmt(inner);
         let parameter_expr = parameter_expr
             .into_iter()
             .map(|p| self.expr(p))
             .collect::<Vec<_>>();
-        let sr = sr.parameterized_idx();
+        let sr = sr[0].parameterized_idx();
         CompiledStmt::new(move |ev, ctx| {
             let instance = parameter_expr
                 .iter()

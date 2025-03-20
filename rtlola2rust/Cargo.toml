@@ -1,0 +1,10 @@
+[package]
+name = "rtlola2rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1.0.97"
+clap = { version = "4.5.32", features = ["derive"] }
+itertools = "0.14.0"
+streamir-lib = { path = "../streamir-lib" }

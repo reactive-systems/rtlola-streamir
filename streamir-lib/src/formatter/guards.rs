@@ -115,10 +115,14 @@ where
     }
 
     /// The representation of a [Guard::FastAnd] in the target language.
-    fn fast_and(&self, inner: Vec<StreamReference>) -> String;
+    fn fast_and(&self, inner: Vec<StreamReference>) -> String {
+        <Self as GuardFormatter>::fast_and(self, inner)
+    }
 
     /// The representation of a [Guard::FastOr] in the target language.
-    fn fast_or(&self, inner: Vec<StreamReference>) -> String;
+    fn fast_or(&self, inner: Vec<StreamReference>) -> String {
+        <Self as GuardFormatter>::fast_or(self, inner)
+    }
 }
 
 impl<F: DefaultGuardFormatter> GuardFormatter for F {

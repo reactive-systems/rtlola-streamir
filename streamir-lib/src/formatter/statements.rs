@@ -52,10 +52,15 @@ pub trait StmtFormatter {
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> Self::Return;
 
     /// The representation of [Stmt::Iterate] in the target language
-    fn iterate(&self, sr: OutputReference, inner: Stmt) -> Self::Return;
+    fn iterate(&self, sr: Vec<OutputReference>, inner: Stmt) -> Self::Return;
 
     /// The representation of [Stmt::Assign] in the target language
-    fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> Self::Return;
+    fn assign(
+        &self,
+        sr: Vec<OutputReference>,
+        parameter_expr: Vec<Expr>,
+        inner: Stmt,
+    ) -> Self::Return;
 
     /// The representation of a statement in the target language
     fn stmt(&self, stmt: Stmt) -> Self::Return {
@@ -131,10 +136,10 @@ where
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> String;
 
     /// The representation of [Stmt::Iterate] in the target language
-    fn iterate(&self, sr: OutputReference, inner: Stmt) -> String;
+    fn iterate(&self, sr: Vec<OutputReference>, inner: Stmt) -> String;
 
     /// The representation of [Stmt::Assign] in the target language
-    fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> String;
+    fn assign(&self, sr: Vec<OutputReference>, parameter_expr: Vec<Expr>, inner: Stmt) -> String;
 
     /// The representation of [Stmt::Seq] in the target language
     fn seq(&self, inner: Vec<Stmt>) -> String {
@@ -197,11 +202,16 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
         <Self as DefaultStmtFormatter>::r#if(self, guard, cons, alt)
     }
 
-    fn iterate(&self, sr: OutputReference, inner: Stmt) -> Self::Return {
+    fn iterate(&self, sr: Vec<OutputReference>, inner: Stmt) -> Self::Return {
         <Self as DefaultStmtFormatter>::iterate(self, sr, inner)
     }
 
-    fn assign(&self, sr: OutputReference, parameter_expr: Vec<Expr>, inner: Stmt) -> Self::Return {
+    fn assign(
+        &self,
+        sr: Vec<OutputReference>,
+        parameter_expr: Vec<Expr>,
+        inner: Stmt,
+    ) -> Self::Return {
         <Self as DefaultStmtFormatter>::assign(self, sr, parameter_expr, inner)
     }
 }

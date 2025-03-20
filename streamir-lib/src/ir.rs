@@ -150,8 +150,8 @@ pub enum Stmt {
     If(IfStmt),
     /// A statement iterating over all currently alive instances of an output stream
     Iterate {
-        /// The reference of the output stream
-        sr: OutputReference,
+        /// The references of the output streams
+        sr: Vec<OutputReference>,
         /// A statement that is executed for every instance
         stmt: Box<Stmt>,
     },
@@ -159,8 +159,8 @@ pub enum Stmt {
     Assign {
         /// A list of expressions calculating the parameters
         parameter_expr: Vec<Expr>,
-        /// The stream this assign statement originated from
-        sr: OutputReference,
+        /// The streams this assign statement originated from
+        sr: Vec<OutputReference>,
         /// The inner statement that is executed once with the calculated instance
         stmt: Box<Stmt>,
     },

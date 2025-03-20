@@ -53,11 +53,11 @@ fn parse_stmt_prime(input: &mut &str) -> winnow::ModalResult<Stmt> {
             with: expr
         }),
         preceded("iterate", cut_err(seq!(_: multispace1, dec_int, _: multispace1, parse_stmt_prime))).context(StrContext::Label("iterate")).map(|(i,stmt): (i32,_)| Stmt::Iterate {
-            sr: OutputReference::Unparameterized(i as usize),
+            sr: vec![OutputReference::Unparameterized(i as usize)],
             stmt: Box::new(stmt)
         }),
         preceded("assign", cut_err(seq!(_: multispace1, dec_int, _: multispace1, delimited("(", separated(.., parse_expr, ","), ")"), _: multispace1, parse_stmt_prime))).context(StrContext::Label("assign")).map(|(i,expr, stmt): (i32,_, _)| Stmt::Assign {
-            sr: OutputReference::Unparameterized(i as usize),
+            sr: vec![OutputReference::Unparameterized(i as usize)],
             parameter_expr: expr,
             stmt: Box::new(stmt)
         }),

@@ -24,8 +24,8 @@ impl CombineIterate {
                     sr: sr2,
                     stmt: stmt2,
                 },
-            ) if eq.is_equivalent_outputs(sr1, sr2) => Ok(Stmt::Iterate {
-                sr: sr1,
+            ) if eq.is_equivalent_outputs(sr1[0], sr2[0]) => Ok(Stmt::Iterate {
+                sr: sr1.into_iter().chain(sr2).unique().collect(),
                 stmt: Box::new(Stmt::seq([*stmt1, *stmt2])),
             }),
             (
@@ -35,12 +35,12 @@ impl CombineIterate {
                     stmt: stmt1,
                 },
                 Stmt::Assign {
-                    sr: _,
+                    sr: sr2,
                     parameter_expr: exp2,
                     stmt: stmt2,
                 },
             ) if exp1.eq(&exp2) => Ok(Stmt::Assign {
-                sr: sr1,
+                sr: sr1.into_iter().chain(sr2).unique().collect(),
                 parameter_expr: exp1,
                 stmt: Box::new(Stmt::seq([*stmt1, *stmt2])),
             }),
@@ -94,12 +94,12 @@ impl RewriteRule for CombineIterate {
                 let num_assigned = assigned.len();
                 let iterated = iterated.into_iter().fold(
                     Vec::new(),
-                    |mut iterated: Vec<(OutputReference, Vec<Stmt>)>, (sr, stmt)| {
-                        if let Some((_, stmt2)) = iterated
-                            .iter_mut()
-                            .find(|(sr1, _)| liveness_equivalences.is_equivalent_outputs(*sr1, sr))
-                        {
+                    |mut iterated: Vec<(Vec<OutputReference>, Vec<Stmt>)>, (sr, stmt)| {
+                        if let Some((srs, stmt2)) = iterated.iter_mut().find(|(sr1, _)| {
+                            liveness_equivalences.is_equivalent_outputs(sr1[0], sr[0])
+                        }) {
                             stmt2.push(*stmt);
+                            srs.extend(sr);
                         } else {
                             iterated.push((sr, vec![*stmt]));
                         }
@@ -108,12 +108,13 @@ impl RewriteRule for CombineIterate {
                 );
                 let assigned = assigned.into_iter().fold(
                     Vec::new(),
-                    |mut assigned: Vec<(OutputReference, Vec<Expr>, Vec<Stmt>)>,
+                    |mut assigned: Vec<(Vec<OutputReference>, Vec<Expr>, Vec<Stmt>)>,
                      (sr, expr, stmt)| {
-                        if let Some((_, _, stmt2)) = assigned.iter_mut().find(|(_, expr1, _)| {
+                        if let Some((srs, _, stmt2)) = assigned.iter_mut().find(|(_, expr1, _)| {
                             expr.iter().zip(expr1.iter()).all(|(e1, e2)| e1.eq(e2))
                         }) {
                             stmt2.push(*stmt);
+                            srs.extend(sr);
                         } else {
                             assigned.push((sr, expr, vec![*stmt]));
                         }
@@ -123,14 +124,14 @@ impl RewriteRule for CombineIterate {
                 let iterated: Vec<Stmt> = iterated
                     .into_iter()
                     .map(|(sr, stmt)| Stmt::Iterate {
-                        sr,
+                        sr: sr.into_iter().unique().collect(),
                         stmt: Box::new(Stmt::parallel(stmt)),
                     })
                     .collect();
                 let assigned: Vec<Stmt> = assigned
                     .into_iter()
                     .map(|(sr, parameter_expr, stmt)| Stmt::Assign {
-                        sr,
+                        sr: sr.into_iter().unique().collect(),
                         parameter_expr,
                         stmt: Box::new(Stmt::parallel(stmt)),
                     })

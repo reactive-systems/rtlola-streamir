@@ -96,8 +96,13 @@ where
         mut w: W,
         constructs: impl Iterator<Item = String>,
     ) -> Result<(), ConstructWriteError> {
+        let mut is_first = true;
         for construct in constructs {
+            if !is_first {
+                write!(w, "\n")?;
+            }
             write!(w, "{construct}")?;
+            is_first = false;
         }
         Ok(())
     }
