@@ -14,8 +14,6 @@ pub trait StreamIrFormatter {
     type Return;
     /// An identifier string for the given formatter (to be used in file header information etc.)
     fn id(&self) -> String;
-    /// Construct a new formatter for the given StreamIR.
-    fn new(ir: &StreamIr) -> Self;
     /// Translates the StreamIR into the target type.
     fn format(self, ir: StreamIr) -> Self::Return;
 }

@@ -28,14 +28,9 @@ pub struct DebugFormatter {
     lref2lfreq: HashMap<LocalFreqRef, LocalFreq>,
 }
 
-impl StreamIrFormatter for DebugFormatter {
-    type Return = String;
-
-    fn id(&self) -> String {
-        "DebugPrinter".into()
-    }
-
-    fn new(ir: &StreamIr) -> Self {
+impl DebugFormatter {
+    /// Creates a new debug formatter
+    pub fn new(ir: &StreamIr) -> Self {
         let sr2name = ir
             .sr2memory
             .iter()
@@ -65,6 +60,14 @@ impl StreamIrFormatter for DebugFormatter {
             window_targets,
             lref2lfreq,
         }
+    }
+}
+
+impl StreamIrFormatter for DebugFormatter {
+    type Return = String;
+
+    fn id(&self) -> String {
+        "DebugPrinter".into()
     }
 
     fn format(self, ir: StreamIr) -> Self::Return {

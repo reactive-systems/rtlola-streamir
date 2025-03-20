@@ -41,7 +41,8 @@ fn print(
     };
     // println!("{:#?}", &streamir.livetime_equivalences);
     // exit(1);
-    Ok(translate::<DebugFormatter>(streamir))
+    let formatter = DebugFormatter::new(&streamir);
+    Ok(translate(streamir, formatter))
 }
 
 fn main() {

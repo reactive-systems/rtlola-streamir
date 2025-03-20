@@ -97,7 +97,9 @@ where
     Self: StmtFormatter<Return = String>,
 {
     /// The representation of [Stmt::Skip] in the target language
-    fn skip(&self) -> String;
+    fn skip(&self) -> String {
+        "".into()
+    }
 
     /// The representation of [Stmt::Shift] in the target language
     fn shift(&self, sr: StreamReference) -> String;

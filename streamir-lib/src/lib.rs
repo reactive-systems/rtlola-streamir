@@ -21,7 +21,9 @@ use rewrite_rules::{
     IterateAssign, MemoryOptimizations, MoveIfOutside, RemoveIfs, RemoveShift, RemoveSkip,
     RewriteError, RewriteRule, Rewriter, SimplifyGuard,
 };
-use rtlola_frontend::{FrontendConfig, RtLolaError};
+pub use rtlola_frontend::FrontendConfig;
+pub use rtlola_frontend::ParserConfig;
+use rtlola_frontend::RtLolaError;
 use thiserror::Error;
 
 pub mod formatter;
@@ -90,7 +92,6 @@ pub fn optimize(ir: StreamIr, rules: Vec<Box<dyn RewriteRule>>) -> Result<Stream
 }
 
 /// Uses the given formatter for translating the StreamIR to the target language.
-pub fn translate<F: StreamIrFormatter>(ir: StreamIr) -> F::Return {
-    let formatter = F::new(&ir);
-    formatter.format(ir)
+pub fn translate<F: StreamIrFormatter>(ir: StreamIr, f: F) -> F::Return {
+    f.format(ir)
 }
