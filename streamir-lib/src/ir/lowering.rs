@@ -675,13 +675,13 @@ impl From<mir::Type> for Type {
             mir::Type::Tuple(inner_tys) => {
                 Type::Tuple(inner_tys.into_iter().map(Type::from).collect())
             }
-            mir::Type::Fixed(mir::FixedTy::Fixed16_8) => todo!(),
-            mir::Type::Fixed(mir::FixedTy::Fixed32_16) => todo!(),
-            mir::Type::Fixed(mir::FixedTy::Fixed64_32) => todo!(),
-            mir::Type::UFixed(mir::FixedTy::Fixed16_8) => todo!(),
-            mir::Type::UFixed(mir::FixedTy::Fixed32_16) => todo!(),
-            mir::Type::UFixed(mir::FixedTy::Fixed64_32) => todo!(),
-            mir::Type::Bytes => unimplemented!(),
+            mir::Type::Fixed(mir::FixedTy::Fixed16_8) => Type::Fixed(16),
+            mir::Type::Fixed(mir::FixedTy::Fixed32_16) => Type::Fixed(32),
+            mir::Type::Fixed(mir::FixedTy::Fixed64_32) => Type::Fixed(64),
+            mir::Type::UFixed(mir::FixedTy::Fixed16_8) => Type::UFixed(16),
+            mir::Type::UFixed(mir::FixedTy::Fixed32_16) => Type::UFixed(32),
+            mir::Type::UFixed(mir::FixedTy::Fixed64_32) => Type::UFixed(64),
+            mir::Type::Bytes => Type::Bytes,
             mir::Type::Function { .. } => unimplemented!(),
         }
     }

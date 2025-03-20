@@ -469,6 +469,18 @@ impl TypeFormatter for StreamIrPrinter<'_> {
         let inners = inner.into_iter().map(|inner| self.ty(inner)).join(", ");
         format!("({inners})")
     }
+
+    fn type_fixed(&self, bits: u16) -> Self::Return {
+        format!("Fixed{bits}")
+    }
+
+    fn type_ufixed(&self, bits: u16) -> Self::Return {
+        format!("UFixed{bits}")
+    }
+
+    fn type_bytes(&self) -> Self::Return {
+        format!("Bytes")
+    }
 }
 
 impl StreamIr {

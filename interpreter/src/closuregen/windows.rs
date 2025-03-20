@@ -263,7 +263,18 @@ impl<E: Event> Closuregen<E> {
 
     pub(crate) fn compile_dynamic_spawn(&self, wref: WindowReference) -> CompiledStmt<E> {
         match wref {
-            WindowReference::Sliding(_) => todo!(),
+            WindowReference::Sliding(idx) => {
+                let Window { origin_pacing, .. } = &self.wref2window[&wref];
+                match origin_pacing {
+                    Guard::GlobalFreq(_) => CompiledStmt::new(move |_ev, ctx| {
+                        ctx.memory.sliding_windows[idx].activate(Duration::new(0, 0));
+                    }),
+                    Guard::LocalFreq(_) => CompiledStmt::new(move |_ev, ctx| {
+                        ctx.memory.sliding_windows[idx].activate(ctx.ts);
+                    }),
+                    _ => unreachable!(),
+                }
+            }
             _ => unreachable!(),
         }
     }

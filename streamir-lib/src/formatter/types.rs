@@ -31,6 +31,15 @@ pub trait TypeFormatter {
     /// Defines how a tuple type is represented in the target language
     fn type_tuple(&self, inner: Vec<Type>) -> Self::Return;
 
+    /// Defines how a signed fixed point number is represented in the target language
+    fn type_fixed(&self, bits: u16) -> Self::Return;
+
+    /// Defines how an unsigned fixed point number is represented in the target language
+    fn type_ufixed(&self, bits: u16) -> Self::Return;
+
+    /// Defines how the bytes type is represented in the target language
+    fn type_bytes(&self) -> Self::Return;
+
     /// Defines how a type is represented in the target language.
     fn ty(&self, ty: Type) -> Self::Return {
         match ty {
@@ -42,6 +51,9 @@ pub trait TypeFormatter {
             Type::Float64 => self.type_float64(),
             Type::Option(inner) => self.type_option(*inner),
             Type::Tuple(items) => self.type_tuple(items),
+            Type::Fixed(b) => self.type_fixed(b),
+            Type::UFixed(b) => self.type_ufixed(b),
+            Type::Bytes => self.type_bytes(),
         }
     }
 }

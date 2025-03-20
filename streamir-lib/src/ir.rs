@@ -377,7 +377,7 @@ impl From<mir::Origin> for Origin {
             mir::Origin::Spawn => Origin::Spawn,
             mir::Origin::Filter(clause) => Origin::EvalWhen(clause),
             mir::Origin::Eval(clause) => Origin::EvalWith(clause),
-            mir::Origin::Close => todo!(),
+            mir::Origin::Close => Origin::Close,
         }
     }
 }
@@ -419,10 +419,16 @@ pub enum Type {
     Float32,
     /// A 64 bit floating point number
     Float64,
+    /// A signed fixed point number
+    Fixed(u16),
+    /// An unsigned fixed point number
+    UFixed(u16),
     /// An optional type
     Option(Box<Type>),
     /// A tuple type
     Tuple(Vec<Type>),
+    /// A bytestring
+    Bytes,
 }
 
 impl Type {

@@ -13,6 +13,9 @@ impl std::fmt::Display for Type {
             Type::Float64 => write!(f, "Float(64)"),
             Type::Option(inner) => write!(f, "Option<{inner}>"),
             Type::Tuple(items) => write!(f, "({})", items.iter().map(|t| t.to_string()).join(",")),
+            Type::Fixed(i) => write!(f, "Fixed{i}"),
+            Type::UFixed(i) => write!(f, "UFixed{i}"),
+            Type::Bytes => write!(f, "Bytes"),
         }
     }
 }

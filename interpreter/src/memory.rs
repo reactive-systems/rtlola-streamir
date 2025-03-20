@@ -65,12 +65,12 @@ pub(crate) enum UnparameterizedStreamBuffer {
 impl From<&IrMemory> for UnparameterizedStreamBuffer {
     fn from(value: &IrMemory) -> Self {
         match &value.buffer {
-            StreamMemory::NoMemory => todo!(),
+            StreamMemory::NoMemory
+            | StreamMemory::Static(streamir_lib::ir::memory::StreamBuffer::SingleValue) => {
+                UnparameterizedStreamBuffer::SingleValue(Value::None)
+            }
             StreamMemory::Static(streamir_lib::ir::memory::StreamBuffer::Bounded(b)) => {
                 UnparameterizedStreamBuffer::Static(InstanceBuffer::new(*b))
-            }
-            StreamMemory::Static(streamir_lib::ir::memory::StreamBuffer::SingleValue) => {
-                UnparameterizedStreamBuffer::SingleValue(Value::None)
             }
             StreamMemory::Static(streamir_lib::ir::memory::StreamBuffer::UnBounded) => {
                 unimplemented!("No implementation for an unbounded streambuffer")

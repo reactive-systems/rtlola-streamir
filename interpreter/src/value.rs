@@ -559,8 +559,8 @@ impl Value {
                     unimplemented!()
                 }
             }
-
             Type::Option(_) => unreachable!(),
+            Type::Fixed(_) | Type::UFixed(_) | Type::Bytes => unimplemented!(),
         }
     }
 }
