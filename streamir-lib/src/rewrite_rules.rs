@@ -12,6 +12,8 @@ use crate::ir::{
     memory::{Memory, StreamBuffer, StreamMemory},
     Guard, IfStmt, LivetimeEquivalences, Stmt, StreamIr, StreamReference,
 };
+mod common_guards_outside;
+pub use common_guards_outside::MoveCommonGuardsOutside;
 mod assign;
 pub use assign::IterateAssign;
 mod combine_if;

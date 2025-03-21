@@ -1,6 +1,6 @@
 //! The internal representation of the StreamIR.
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, hash::Hash, time::Duration};
 
 use expressions::Expr;
 pub use lowering::livetime_equivalences::LivetimeEquivalences;
@@ -275,6 +275,54 @@ impl Guard {
             }
             (Self::Constant(l0), Self::Constant(r0)) => l0 == r0,
             _ => false,
+        }
+    }
+}
+
+impl Hash for Guard {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        match self {
+            Guard::Stream(sr) => {
+                state.write_u8(1);
+                sr.hash(state);
+            }
+            Guard::Alive(sr) => {
+                state.write_u8(2);
+                sr.hash(state);
+            }
+            Guard::Dynamic(_) => {
+                state.write_u8(3);
+            }
+            Guard::GlobalFreq(duration) => {
+                state.write_u8(4);
+                duration.hash(state);
+            }
+            Guard::LocalFreq(f) => {
+                state.write_u8(5);
+                f.hash(state);
+            }
+            Guard::And { lhs, rhs } => {
+                state.write_u8(6);
+                lhs.hash(state);
+                rhs.hash(state);
+            }
+            Guard::Or { lhs, rhs } => {
+                state.write_u8(7);
+                lhs.hash(state);
+                rhs.hash(state);
+            }
+            Guard::Constant(c) => {
+                state.write_u8(8);
+                c.hash(state);
+            }
+            Guard::FastAnd(sr) => {
+                state.write_u8(9);
+                sr.hash(state);
+            }
+            Guard::FastOr(sr) => {
+                state.write_u8(10);
+                sr.hash(state);
+            }
         }
     }
 }

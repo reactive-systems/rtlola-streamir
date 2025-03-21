@@ -109,7 +109,7 @@ impl ImpliedGuards {
 }
 
 impl Guard {
-    fn implied_subguards(&self) -> Box<dyn Iterator<Item = Guard>> {
+    pub(crate) fn implied_subguards(&self) -> Box<dyn Iterator<Item = Guard>> {
         match self {
             Guard::Stream(_)
             | Guard::Alive(_)
