@@ -109,7 +109,7 @@ impl ImpliedGuards {
 }
 
 impl Guard {
-    pub(crate) fn implied_subguards(&self) -> Box<dyn Iterator<Item = Guard>> {
+    pub(crate) fn implied_subguards(&self) -> Box<dyn Iterator<Item = Guard> + '_> {
         match self {
             Guard::Stream(_)
             | Guard::Alive(_)
@@ -118,11 +118,11 @@ impl Guard {
             | Guard::LocalFreq(_)
             | Guard::Or { .. }
             | Guard::Constant(_)
-            | Guard::FastAnd(_)
             | Guard::FastOr(_) => Box::new(iter::once(self.clone())),
             Guard::And { lhs, rhs } => {
                 Box::new(lhs.implied_subguards().chain(rhs.implied_subguards()))
             }
+            Guard::FastAnd(_) => panic!("FastAnd not supported for this rewrite rule"),
         }
     }
 

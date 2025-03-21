@@ -183,7 +183,7 @@ impl Expr {
 #[cfg(test)]
 mod tests {
     use crate::{
-        ir::parse::parse_ir,
+        ir::{expressions::Expr, parse::parse_ir, Guard, StreamReference},
         rewrite_rules::{skip::RemoveSkip, Rewriter},
     };
 
@@ -248,5 +248,25 @@ mod tests {
         let (res, changed) = rewriter.apply(ir).unwrap();
         assert!(changed);
         assert!(res.stmt.eq(&reference.stmt));
+    }
+
+    #[test]
+    fn test() {
+        let expr = Expr {
+            ty: crate::ir::Type::Bool,
+            kind: crate::ir::expressions::ExprKind::WindowAccess {
+                target: StreamReference::In(0),
+                window: crate::ir::WindowReference::Sliding(0),
+                parameters: vec![],
+                default: None,
+            },
+        };
+        let g1 = Guard::LocalFreq(0);
+        let g2 = Guard::Dynamic(expr);
+        let g = Guard::And {
+            lhs: Box::new(g1),
+            rhs: Box::new(g2),
+        };
+        dbg!(g.split_without_param_access());
     }
 }

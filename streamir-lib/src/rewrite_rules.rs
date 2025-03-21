@@ -132,7 +132,12 @@ pub trait RewriteRule: std::fmt::Debug {
 
     /// Rewrite a guard.
     /// Is called recursively for all children automatically.
-    fn rewrite_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), RewriteError> {
+    fn rewrite_guard(
+        &self,
+        guard: Guard,
+        _memory: &HashMap<StreamReference, Memory>,
+        _liveness_equivalences: &LivetimeEquivalences,
+    ) -> Result<(Guard, ChangeSet), RewriteError> {
         Ok((guard, ChangeSet::default()))
     }
 
@@ -193,7 +198,7 @@ pub trait RewriteRule: std::fmt::Debug {
                 Stmt::Parallel(inner)
             }
             Stmt::If(IfStmt { guard, cons, alt }) => {
-                let (guard, guard_cs) = self.apply_guard(guard)?;
+                let (guard, guard_cs) = self.apply_guard(guard, memory, livetime_equivalences)?;
                 let (cons, cons_cs) = self.apply_stmt(*cons, memory, livetime_equivalences)?;
                 let (alt, alt_cs) = self.apply_stmt(*alt, memory, livetime_equivalences)?;
                 cs += guard_cs + cons_cs + alt_cs;
@@ -233,12 +238,17 @@ pub trait RewriteRule: std::fmt::Debug {
 
     /// Rewrites the top level guard.
     /// Is NOT called automatically for all children.
-    fn apply_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), RewriteError> {
+    fn apply_guard(
+        &self,
+        guard: Guard,
+        memory: &HashMap<StreamReference, Memory>,
+        livetime_equivalences: &LivetimeEquivalences,
+    ) -> Result<(Guard, ChangeSet), RewriteError> {
         let mut cs = ChangeSet::default();
         let mut guard = match guard {
             Guard::And { lhs, rhs } => {
-                let (lhs, cs1) = self.apply_guard(*lhs)?;
-                let (rhs, cs2) = self.apply_guard(*rhs)?;
+                let (lhs, cs1) = self.apply_guard(*lhs, memory, livetime_equivalences)?;
+                let (rhs, cs2) = self.apply_guard(*rhs, memory, livetime_equivalences)?;
                 cs += cs1 + cs2;
                 Guard::And {
                     lhs: Box::new(lhs),
@@ -246,8 +256,8 @@ pub trait RewriteRule: std::fmt::Debug {
                 }
             }
             Guard::Or { lhs, rhs } => {
-                let (lhs, cs1) = self.apply_guard(*lhs)?;
-                let (rhs, cs2) = self.apply_guard(*rhs)?;
+                let (lhs, cs1) = self.apply_guard(*lhs, memory, livetime_equivalences)?;
+                let (rhs, cs2) = self.apply_guard(*rhs, memory, livetime_equivalences)?;
                 cs += cs1 + cs2;
                 Guard::Or {
                     lhs: Box::new(lhs),
@@ -257,7 +267,7 @@ pub trait RewriteRule: std::fmt::Debug {
             other => other,
         };
 
-        let (new_guard, cur_cs) = self.rewrite_guard(guard)?;
+        let (new_guard, cur_cs) = self.rewrite_guard(guard, memory, livetime_equivalences)?;
         guard = new_guard;
         cs += cur_cs;
 
@@ -268,6 +278,7 @@ pub trait RewriteRule: std::fmt::Debug {
     fn apply_memory(
         &self,
         memory: HashMap<StreamReference, Memory>,
+        _livetime_equivalences: &LivetimeEquivalences,
     ) -> Result<(HashMap<StreamReference, Memory>, ChangeSet), RewriteError> {
         let mut cs = ChangeSet::default();
         let new_memory = memory
@@ -353,7 +364,7 @@ impl Rewriter {
                 static_schedule,
             } = ir;
 
-            let (sr2memory, cs_memory) = rule.apply_memory(sr2memory)?;
+            let (sr2memory, cs_memory) = rule.apply_memory(sr2memory, &livetime_equivalences)?;
             let (stmt, cs_stmt) = rule.apply_stmt(stmt, &sr2memory, &livetime_equivalences)?;
 
             ir = StreamIr {

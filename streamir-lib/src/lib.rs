@@ -16,6 +16,7 @@
 
 use formatter::StreamIrFormatter;
 use ir::{LoweringError, StreamIr};
+use rewrite_rules::MoveCommonGuardsOutside;
 use rewrite_rules::{
     CombineIf, CombineIterate, CombineNestedIf, CombineSeq, FastGuards, ImpliedGuards,
     IterateAssign, MemoryOptimizations, MoveIfOutside, RemoveIfs, RemoveShift, RemoveSkip,
@@ -53,36 +54,39 @@ pub fn parse<'a>(config: impl Into<FrontendConfig<'a>>) -> Result<StreamIr, Pars
 
 /// Applies all general optimizations to the given StreamIR.
 pub fn optimize_all(ir: StreamIr) -> Result<StreamIr, RewriteError> {
-    optimize(
+    let ir = optimize(
         ir,
         vec![
-            Box::new(CombineIf {}),
-            Box::new(RemoveSkip {}),
-            Box::new(CombineSeq {}),
-            Box::new(FastGuards {}),
-            Box::new(SimplifyGuard {}),
-            Box::new(RemoveSkip {}),
-            Box::new(CombineSeq {}),
-            Box::new(ImpliedGuards {}),
-            Box::new(RemoveSkip {}),
-            Box::new(CombineSeq {}),
-            Box::new(MoveIfOutside {}),
-            Box::new(RemoveSkip {}),
-            Box::new(CombineSeq {}),
-            Box::new(IterateAssign {}),
-            Box::new(RemoveSkip {}),
-            Box::new(CombineSeq {}),
-            Box::new(CombineNestedIf {}),
-            Box::new(RemoveSkip {}),
-            Box::new(CombineSeq {}),
-            Box::new(CombineIterate {}),
-            Box::new(RemoveSkip {}),
-            Box::new(CombineSeq {}),
-            Box::new(RemoveIfs {}),
-            Box::new(RemoveShift {}),
-            Box::new(MemoryOptimizations {}),
+            Box::new(CombineIf),
+            Box::new(RemoveSkip),
+            Box::new(CombineSeq),
+            Box::new(SimplifyGuard),
+            Box::new(RemoveSkip),
+            Box::new(CombineSeq),
+            Box::new(MoveCommonGuardsOutside),
+            Box::new(ImpliedGuards),
+            Box::new(SimplifyGuard),
+            Box::new(RemoveIfs),
+            Box::new(CombineSeq),
+            Box::new(RemoveSkip),
+            Box::new(MoveIfOutside),
+            Box::new(RemoveSkip),
+            Box::new(CombineSeq),
+            Box::new(IterateAssign),
+            Box::new(RemoveSkip),
+            Box::new(CombineSeq),
+            Box::new(CombineNestedIf),
+            Box::new(RemoveSkip),
+            Box::new(CombineSeq),
+            Box::new(CombineIterate),
+            Box::new(RemoveSkip),
+            Box::new(CombineSeq),
+            Box::new(RemoveIfs),
+            Box::new(RemoveShift),
+            Box::new(MemoryOptimizations),
         ],
-    )
+    )?;
+    optimize(ir, vec![Box::new(FastGuards)])
 }
 
 /// Applies a given list of rewriting rules to the StreamIR.

@@ -39,8 +39,6 @@ fn print(
             todo!()
         }
     };
-    // println!("{:#?}", &streamir.livetime_equivalences);
-    // exit(1);
     let formatter = DebugFormatter::new(&streamir);
     Ok(translate(streamir, formatter))
 }

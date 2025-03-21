@@ -12,7 +12,7 @@ use winnow::{
 use super::{
     expressions::{Constant, Expr, ExprKind, Operator},
     memory::{Memory, Parameter, StreamBuffer, StreamMemory},
-    Guard, LivetimeEquivalences, OutputReference, Stmt, StreamIr, StreamReference, Type,
+    Guard, LivetimeEquivalences, LocalFreq, OutputReference, Stmt, StreamIr, StreamReference, Type,
 };
 
 fn iws<Input, Output, Error, ParseNext>(parser: ParseNext) -> impl Parser<Input, Output, Error>
@@ -225,7 +225,19 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
             })
             .collect(),
         wref2window: HashMap::new(),
-        lref2lfreq: HashMap::new(),
+        lref2lfreq: (0..10)
+            .into_iter()
+            .map(|i| {
+                (
+                    i as usize,
+                    LocalFreq {
+                        dur: Duration::from_secs(i),
+                        sr: OutputReference::Unparameterized(i as usize),
+                        reference: i as usize,
+                    },
+                )
+            })
+            .collect(),
         livetime_equivalences: LivetimeEquivalences {
             idx: (0..10)
                 .into_iter()

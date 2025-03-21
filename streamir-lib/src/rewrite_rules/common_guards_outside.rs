@@ -161,13 +161,13 @@ mod tests {
             "
 		seq {
 			input 0 ;
-			if @0 && ?1 && @2 then
+			if @0 && Expr(s0) && @2 then
 				input 1
 			fi ;
-			if ?1 && (@3 || @4) then
+			if Expr(s0) && (@3 || @4) then
 				input 2
 			fi ;
-			if ?1 && (@3 || @4) then
+			if Expr(s0) && (@3 || @4) then
 				input 3
 			fi ;
 			input 4
@@ -177,7 +177,7 @@ mod tests {
             "
 		seq {
 			input 0;
-			if ?1 then
+			if Expr(s0) then
 				seq {
 					if @0 && @2 then
 						input 1
@@ -208,7 +208,7 @@ mod tests {
             "
 		seq {
 			input 0;
-			if ?1 then
+			if Expr(s0) then
 				seq {
 					if @0 && @2 then
 						input 1
@@ -279,5 +279,28 @@ mod tests {
 			}",
         );
         assert!(res.stmt.eq(&reference.stmt));
+    }
+
+    #[test]
+    fn test3() {
+        let ir = parse_ir(
+            "par {
+				if @0 && Expr(s0) then
+					input 0
+				fi ; 	
+				if @1 && (@0 && @2) then
+					input 0
+				fi ; 	
+			}",
+        );
+        let rewriter = Rewriter::new(vec![
+            Box::new(MoveCommonGuardsOutside),
+            Box::new(ImpliedGuards),
+            Box::new(SimplifyGuard),
+            Box::new(RemoveIfs),
+            Box::new(CombineSeq),
+        ]);
+        let res = rewriter.run(ir).unwrap();
+        println!("{}", res.display());
     }
 }

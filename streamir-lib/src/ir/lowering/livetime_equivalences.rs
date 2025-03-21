@@ -13,6 +13,17 @@ pub struct LivetimeEquivalences {
     pub(crate) input_idx: usize,
 }
 
+#[cfg(test)]
+impl Default for LivetimeEquivalences {
+    fn default() -> Self {
+        Self {
+            idx: Default::default(),
+            sets: Default::default(),
+            input_idx: Default::default(),
+        }
+    }
+}
+
 impl LivetimeEquivalences {
     pub(super) fn new(
         outputs: &[OutputStream],
@@ -90,6 +101,14 @@ impl LivetimeEquivalences {
         let i1 = self.idx[&sr1];
         let i2 = self.idx[&sr2];
         self.sets.is_joined(i1, i2)
+    }
+
+    /// Returns whether the given stream is static, i.e. lives for the whole runtime of the program
+    pub fn is_static(&self, sr: StreamReference) -> bool {
+        match sr {
+            StreamReference::In(_) => true,
+            StreamReference::Out(sr) => self.sets.is_joined(self.idx[&sr], self.input_idx),
+        }
     }
 }
 

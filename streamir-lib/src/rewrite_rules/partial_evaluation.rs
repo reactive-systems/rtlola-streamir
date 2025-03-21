@@ -1,4 +1,6 @@
-use crate::ir::{Guard, StreamReference};
+use std::collections::HashMap;
+
+use crate::ir::{memory::Memory, Guard, LivetimeEquivalences, StreamReference};
 
 use super::{ChangeSet, RewriteRule};
 
@@ -12,7 +14,12 @@ impl std::fmt::Debug for EvaluateGuards {
 }
 
 impl RewriteRule for EvaluateGuards {
-    fn rewrite_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), super::RewriteError> {
+    fn rewrite_guard(
+        &self,
+        guard: Guard,
+        _memory: &HashMap<StreamReference, Memory>,
+        _livetime_equivalences: &LivetimeEquivalences,
+    ) -> Result<(Guard, ChangeSet), super::RewriteError> {
         if matches!(guard, Guard::Constant(_)) {
             return Ok((guard, ChangeSet::default()));
         }

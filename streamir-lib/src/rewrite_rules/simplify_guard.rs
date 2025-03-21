@@ -1,8 +1,11 @@
+use std::collections::HashMap;
+
 use itertools::Itertools;
 
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Operator},
-    Guard,
+    memory::Memory,
+    Guard, LivetimeEquivalences, StreamReference,
 };
 
 use super::{ChangeSet, RewriteError, RewriteRule};
@@ -12,13 +15,16 @@ use super::{ChangeSet, RewriteError, RewriteRule};
 pub struct SimplifyGuard;
 
 impl RewriteRule for SimplifyGuard {
-    fn rewrite_guard(&self, guard: Guard) -> Result<(Guard, ChangeSet), RewriteError> {
+    fn rewrite_guard(
+        &self,
+        guard: Guard,
+        _memory: &HashMap<StreamReference, Memory>,
+        livetime_equivalences: &LivetimeEquivalences,
+    ) -> Result<(Guard, ChangeSet), RewriteError> {
         match guard {
-            Guard::LocalFreq(_)
-            | Guard::Constant(_)
-            | Guard::GlobalFreq(_)
-            | Guard::Stream(_)
-            | Guard::Alive(_) => Ok((guard, ChangeSet::default())),
+            Guard::LocalFreq(_) | Guard::Constant(_) | Guard::GlobalFreq(_) | Guard::Stream(_) => {
+                Ok((guard, ChangeSet::default()))
+            }
             Guard::FastAnd(inner) => {
                 let inner_len = inner.len();
                 let new_inner: Vec<_> = inner.into_iter().sorted().unique().collect();
@@ -75,6 +81,13 @@ impl RewriteRule for SimplifyGuard {
                     ChangeSet::default(),
                 )),
             },
+            Guard::Alive(sr) => {
+                if livetime_equivalences.is_static(sr) {
+                    Ok((Guard::Constant(true), ChangeSet::local_change()))
+                } else {
+                    Ok((Guard::Alive(sr), ChangeSet::default()))
+                }
+            }
         }
     }
 }
