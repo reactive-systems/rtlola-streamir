@@ -117,7 +117,8 @@ impl Guard {
 }
 
 impl Expr {
-    fn contains_parameter_access(&self) -> bool {
+    /// Returns whether the expression contains an expression to the streams own parameter
+    pub fn contains_parameter_access(&self) -> bool {
         match &self.kind {
             ExprKind::ParameterAccess(_, _) => true,
             ExprKind::Constant(_) => false,

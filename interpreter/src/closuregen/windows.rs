@@ -179,7 +179,7 @@ impl<E: Event> Closuregen<E> {
     pub(crate) fn accept_values(&self, sr: StreamReference) -> CompiledAcceptValues {
         self.wref2window
             .iter()
-            .filter(|(_, w)| w.caller == sr) // bug in alter implementierung?
+            .filter(|(_, w)| w.target == sr)
             .filter(|(_, w)| matches!(w.wref, WindowReference::Sliding(_)))
             .map(|(_, w)| self.accept_value(w))
             .fold(CompiledAcceptValues::new(move |_, _| {}), |init, cur| {

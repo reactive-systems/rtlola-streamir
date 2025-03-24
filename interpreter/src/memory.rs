@@ -231,7 +231,7 @@ impl UnparameterizedStreamBuffer {
     fn spawn_stream(&mut self) -> bool {
         match self {
             UnparameterizedStreamBuffer::Static(_)
-            | UnparameterizedStreamBuffer::SingleValue(_) => unreachable!(),
+            | UnparameterizedStreamBuffer::SingleValue(_) => true,
             UnparameterizedStreamBuffer::Dynamic {
                 buffer: buffer @ None,
                 memory_bound,

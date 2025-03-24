@@ -3,6 +3,10 @@ name = "streamir-lib"
 version = "0.1.0"
 edition = "2021"
 
+[[bin]]
+name = "streamir-lib"
+path = "src/bin/main.rs"
+
 [dependencies]
 clap = { version = "4.5.32", features = ["derive"] }
 disjoint = "0.8.0"

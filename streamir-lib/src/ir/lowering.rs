@@ -39,7 +39,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             discrete_windows,
             sliding_windows,
             instance_aggregations,
-            triggers: _,
+            triggers,
             global_tags: _,
         } = value;
 
@@ -137,6 +137,11 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             )
             .collect::<Result<_, _>>()?;
 
+        let triggers = triggers
+            .into_iter()
+            .map(|t| sr2sr[&t.output_reference].out_idx())
+            .collect();
+
         Ok(StreamIr {
             stmt: layers,
             sr2memory,
@@ -144,6 +149,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             lref2lfreq,
             livetime_equivalences,
             static_schedule,
+            triggers,
         })
     }
 }
@@ -186,11 +192,7 @@ impl StreamIr {
     ) -> (Memory, Stmt) {
         let sr = sr2sr[&input.reference];
         let memory = Memory {
-            buffer: StreamMemory::Dynamic {
-                buffer: input.memory_bound.into(),
-                has_spawn: false,
-                has_close: false,
-            },
+            buffer: StreamMemory::Static(input.memory_bound.into()),
             ty: input.ty.into(),
             name: input.name,
         };

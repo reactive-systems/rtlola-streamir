@@ -225,6 +225,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
             }),
             OutputReference::Parameterized(i) => CompiledStmt::new(move |_, ctx| {
                 ctx.instances[i].close(ctx.parameter.as_ref().unwrap().clone());
+                // TODO parameter
                 ctx.closing_param_local.union_with(&closing_param_local);
             }),
         }

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use streamir_lib::{
-    formatter::{guards::DefaultGuardFormatter, names::GetStreamName},
+    formatter::{expressions::ExprFormatter, guards::DefaultGuardFormatter, names::GetStreamName},
     ir::{expressions::Expr, LocalFreqRef, StreamReference},
 };
 
@@ -21,7 +21,7 @@ impl DefaultGuardFormatter for RustFormatter {
     }
 
     fn dynamic(&self, expr: Expr) -> String {
-        todo!()
+        self.expr(expr)
     }
 
     fn global_freq(&self, duration: Duration) -> String {

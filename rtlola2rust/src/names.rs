@@ -24,7 +24,10 @@ function_names! {RustFormatter,
     cycle_function_name(): "cycle",
 
     /// The function name of the hold access function to a stream
-    hold_access_function(stream): "{stream}_hold",
+    hold_access_function_name(stream): "{stream}_hold",
+
+    /// The function name of the function evaluating an expression
+    expr_function_name(num): "expr_{num}",
 
     /// The type name of the event passed to the cycle function
     event_ty_name(): "Event"

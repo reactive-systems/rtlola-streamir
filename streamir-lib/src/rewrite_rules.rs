@@ -362,6 +362,7 @@ impl Rewriter {
                 lref2lfreq,
                 livetime_equivalences,
                 static_schedule,
+                triggers,
             } = ir;
 
             let (sr2memory, cs_memory) = rule.apply_memory(sr2memory, &livetime_equivalences)?;
@@ -374,6 +375,7 @@ impl Rewriter {
                 lref2lfreq,
                 livetime_equivalences,
                 static_schedule,
+                triggers,
             };
             let ChangeSet {
                 local_change,

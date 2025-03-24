@@ -1,11 +1,13 @@
+mod access_functions;
 mod constructs;
 mod event;
+mod expressions;
 mod guards;
 mod names;
 mod statements;
 mod types;
 
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 
 use statements::CycleFunction;
 use streamir_lib::{
@@ -13,14 +15,18 @@ use streamir_lib::{
         files::{ConstructStore, ConstructWriteError, FilesFormatter},
         StreamIrFormatter,
     },
-    ir::{StreamIr, StreamReference, Type},
+    ir::{memory::Parameter, StreamIr, StreamReference, Type},
 };
 
 pub struct RustFormatter {
     sr2name: HashMap<StreamReference, String>,
     sr2ty: HashMap<StreamReference, Type>,
+    sr2parameters: HashMap<StreamReference, Vec<Parameter>>,
     construct_store: ConstructStore<Self>,
     output_folder: PathBuf,
+    // for each expression we generate a separate function
+    // this counter is incremented for each expression that is generated
+    expr_counter: Mutex<usize>,
 }
 
 impl StreamIrFormatter for RustFormatter {
@@ -51,8 +57,14 @@ impl RustFormatter {
                 .iter()
                 .map(|(sr, m)| (*sr, m.ty.clone()))
                 .collect(),
+            sr2parameters: ir
+                .sr2memory
+                .iter()
+                .map(|(sr, m)| (*sr, m.parameters().unwrap_or(&[]).to_owned()))
+                .collect(),
             construct_store: ConstructStore::default(),
             output_folder,
+            expr_counter: Mutex::new(0),
         }
     }
 }

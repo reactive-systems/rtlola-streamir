@@ -227,7 +227,7 @@ impl Event for DeadlineEvent {
                 .schedule
                 .get_dynamic()
                 .streams
-                .contains(sr.parameterized_idx())
+                .contains(sr.unparameterized_idx())
     }
 
     fn eval_dynamic_instance(ctx: &EvaluationContext, sr: OutputReference, inputs: &Self) -> bool {

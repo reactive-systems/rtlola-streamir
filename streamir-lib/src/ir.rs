@@ -1,6 +1,10 @@
 //! The internal representation of the StreamIR.
 
-use std::{collections::HashMap, hash::Hash, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    hash::Hash,
+    time::Duration,
+};
 
 use expressions::Expr;
 pub use lowering::livetime_equivalences::LivetimeEquivalences;
@@ -35,6 +39,8 @@ pub struct StreamIr {
     pub livetime_equivalences: LivetimeEquivalences,
     /// The precomputed schedule for global periodic output streams
     pub static_schedule: Option<StaticSchedule>,
+    /// The set of all output references, that represent triggers
+    pub triggers: HashSet<OutputReference>,
 }
 
 impl StreamIr {
@@ -46,6 +52,11 @@ impl StreamIr {
     /// Returns the name of the given stream.
     pub fn name(&self, sr: StreamReference) -> &str {
         &self.stream_memory(sr).name
+    }
+
+    /// Returns an iterator over all streams in the specification
+    pub fn streams(&self) -> impl Iterator<Item = StreamReference> + '_ {
+        self.sr2memory.keys().copied()
     }
 
     /// Returns an iterator over all inputs in the specification
@@ -67,6 +78,11 @@ impl StreamIr {
             .keys()
             .filter(|sr| matches!(sr, StreamReference::Out(_)))
             .map(|sr| sr.out_idx())
+    }
+
+    /// Returns an iterator over all the output streams that represent triggers
+    pub fn triggers(&self) -> impl Iterator<Item = OutputReference> + '_ {
+        self.outputs().filter(|o| self.triggers.contains(o))
     }
 
     /// Returns the total number of output streams in the specification

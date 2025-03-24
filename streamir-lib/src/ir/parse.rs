@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use disjoint::DisjointSet;
 use winnow::{
@@ -247,5 +250,6 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
             input_idx: 10,
         },
         static_schedule: None,
+        triggers: HashSet::new(),
     }
 }

@@ -72,7 +72,8 @@ pub struct Parameter {
 }
 
 impl Memory {
-    pub(crate) fn parameters(&self) -> Option<&[Parameter]> {
+    /// Returns the parameters of a stream if it is parameterized (or None otherwise)
+    pub fn parameters(&self) -> Option<&[Parameter]> {
         match &self.buffer {
             StreamMemory::Instances {
                 buffer: _,
@@ -82,7 +83,8 @@ impl Memory {
         }
     }
 
-    pub(crate) fn num_parameters(&self) -> usize {
+    /// Returns the number of parameters of a parameterized streams or 0 for unparameterized streams
+    pub fn num_parameters(&self) -> usize {
         match &self.buffer {
             StreamMemory::Instances {
                 buffer: _,

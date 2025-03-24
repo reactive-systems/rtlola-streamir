@@ -6,7 +6,7 @@ use streamir_lib::{
         files::{FilesFormatter, Requirement},
         types::TypeFormatter,
     },
-    ir::Type,
+    ir::{StreamReference, Type},
 };
 
 use crate::RustFormatter;
@@ -19,6 +19,7 @@ pub enum RequirementKey {
     Import(String),
     EventStruct,
     VerdictStruct,
+    ExprFunction(usize),
     Cycle,
 }
 
@@ -250,5 +251,12 @@ impl RustFormatter {
     pub(crate) fn require_struct<E: StructDefinition, P: AsRef<Path>>(&self, file: P, s: E) {
         let ev = ST(s);
         self.add_requirement(file, ev);
+    }
+
+    pub(crate) fn parameter_arguments(&self, sr: StreamReference) -> Vec<(String, RustType)> {
+        self.sr2parameters[&sr]
+            .iter()
+            .map(|p| (p.name.to_owned(), RustType::from(p.ty.clone())))
+            .collect()
     }
 }

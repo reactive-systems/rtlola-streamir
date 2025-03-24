@@ -12,6 +12,7 @@ use value::Value;
 use verdict::{TotalIncremental, Verdict, VerdictFacotory};
 
 mod closuregen;
+pub mod csv;
 mod memory;
 mod schedule;
 mod value;
@@ -54,6 +55,7 @@ impl Monitor {
         } else {
             event_based
         };
+
         let StreamIr {
             stmt,
             sr2memory,
@@ -76,6 +78,7 @@ impl Monitor {
         } else {
             time_based
         };
+
         let StreamIr {
             stmt,
             sr2memory: timed_sr2memory,
