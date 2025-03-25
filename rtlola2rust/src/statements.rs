@@ -1,6 +1,7 @@
 use streamir_lib::{
     formatter::{
         guards::GuardFormatter,
+        names::GetStreamName,
         statements::{DefaultStmtFormatter, StmtFormatter},
     },
     ir::{
@@ -58,8 +59,20 @@ impl DefaultStmtFormatter for RustFormatter {
         }
     }
 
-    fn iterate(&self, _sr: Vec<OutputReference>, _inner: Stmt) -> String {
-        todo!()
+    fn iterate(&self, sr: Vec<OutputReference>, inner: Stmt) -> String {
+        let sr = StreamReference::Out(sr[0]);
+        let parameters = &self.sr2parameters[&sr];
+        let parameter_names = parameters
+            .iter()
+            .enumerate()
+            // we purposely don't use the actual name of the parameter because it is hard to keep track of the stream in inner statements
+            .map(|(p, _)| format!("{},", self.cycle_parameter_name(p))) // the trailing comma is for a single parameter to still be a tuple
+            .collect::<String>();
+        let stream_name = self.stream_name(sr);
+        format!(
+            "for ({parameter_names}) in {stream_name}.alive_instances() {{\n{}\n}}",
+            self.stmt(inner)
+        )
     }
 
     fn assign(

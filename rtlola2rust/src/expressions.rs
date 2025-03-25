@@ -4,19 +4,19 @@ use streamir_lib::{
             DefaultConstantFormatter, DefaultExprFormatter, DefaultFunctionFormatter,
             DefaultOperatorFormatter, ExprFormatter,
         },
+        names::GetStreamName,
         types::TypeFormatter,
     },
     ir::{expressions::Expr, StreamReference, Type},
 };
 
-use crate::{
-    constructs::{FunctionDefinition, RequirementKey},
-    RustFormatter,
-};
+use crate::RustFormatter;
 
 impl DefaultExprFormatter for RustFormatter {
     fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
-        todo!()
+        // TODO!
+        let name = self.stream_name(sr);
+        name
     }
 
     fn offset_access(

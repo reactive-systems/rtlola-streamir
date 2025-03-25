@@ -1,10 +1,6 @@
 use std::collections::HashMap;
 
-use crate::ir::{
-    expressions::{Expr, ExprKind},
-    memory::Memory,
-    Guard, IfStmt, LivetimeEquivalences, Stmt, StreamReference,
-};
+use crate::ir::{memory::Memory, Guard, IfStmt, LivetimeEquivalences, Stmt, StreamReference};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
@@ -77,7 +73,7 @@ impl Guard {
             Guard::FastAnd(inner) => (Some(Guard::FastAnd(inner)), None),
             Guard::FastOr(inner) => (Some(Guard::FastOr(inner)), None),
             Guard::Alive(sr) => (Some(Guard::Alive(sr)), None),
-            Guard::Dynamic(expr) if expr.contains_parameter_access() => {
+            Guard::Dynamic(expr) if expr.contains_parameter_access().is_some() => {
                 (None, Some(Guard::Dynamic(expr)))
             }
             Guard::Dynamic(expr) => (Some(Guard::Dynamic(expr)), None),
@@ -112,71 +108,6 @@ impl Guard {
             (None, None) => None,
             (None, Some(x)) | (Some(x), None) => Some(x),
             (Some(lhs), Some(rhs)) => Some(f(Box::new(lhs), Box::new(rhs))),
-        }
-    }
-}
-
-impl Expr {
-    /// Returns whether the expression contains an expression to the streams own parameter
-    pub fn contains_parameter_access(&self) -> bool {
-        match &self.kind {
-            ExprKind::ParameterAccess(_, _) => true,
-            ExprKind::Constant(_) => false,
-            ExprKind::BinaryOperation(_, lhs, rhs) => {
-                lhs.contains_parameter_access() || rhs.contains_parameter_access()
-            }
-            ExprKind::Cast(_, expr) | ExprKind::UnaryOperation(_, expr) => {
-                expr.contains_parameter_access()
-            }
-            ExprKind::Ite(cond, cons, alt) => {
-                cond.contains_parameter_access()
-                    || cons.contains_parameter_access()
-                    || alt.contains_parameter_access()
-            }
-            ExprKind::IsFresh {
-                target: _,
-                parameters,
-            }
-            | ExprKind::WindowAccess {
-                target: _,
-                window: _,
-                parameters,
-                default: None,
-            }
-            | ExprKind::SyncStreamAccess {
-                target: _,
-                parameters,
-            } => parameters.iter().any(Self::contains_parameter_access),
-            ExprKind::HoldStreamAccess {
-                target: _,
-                default,
-                parameters,
-            }
-            | ExprKind::GetAccess {
-                target: _,
-                default,
-                parameters,
-            }
-            | ExprKind::WindowAccess {
-                target: _,
-                window: _,
-                parameters,
-                default: Some(default),
-            }
-            | ExprKind::OffsetStreamAccess {
-                target: _,
-                offset: _,
-                default,
-                parameters,
-            } => {
-                parameters.iter().any(Self::contains_parameter_access)
-                    || default.contains_parameter_access()
-            }
-            ExprKind::FunctionCall(_, exprs) | ExprKind::Tuple(exprs) => {
-                exprs.iter().any(Self::contains_parameter_access)
-            }
-            ExprKind::TupleAccess(expr, _) => expr.contains_parameter_access(),
-            ExprKind::LambdaParameterAccess(_, _) => false,
         }
     }
 }

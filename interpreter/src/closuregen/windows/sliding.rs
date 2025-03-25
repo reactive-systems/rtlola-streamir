@@ -6,7 +6,7 @@ use crate::Time;
 use super::aggregations::Aggregation;
 use super::SlidingWindowTrait;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct SlidingWindow<const WAIT: bool, Inner: Aggregation> {
     buckets: VecDeque<Inner>,
     start_time: Time,

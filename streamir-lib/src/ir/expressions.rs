@@ -288,3 +288,67 @@ impl PartialEq for ExprKind {
 }
 
 impl Eq for ExprKind {}
+
+impl Expr {
+    /// Returns whether the expression contains an expression to the streams own parameter
+    pub fn contains_parameter_access(&self) -> Option<StreamReference> {
+        match &self.kind {
+            ExprKind::ParameterAccess(s, _) => Some(*s),
+            ExprKind::Constant(_) => None,
+            ExprKind::BinaryOperation(_, lhs, rhs) => lhs
+                .contains_parameter_access()
+                .or_else(|| rhs.contains_parameter_access()),
+            ExprKind::Cast(_, expr) | ExprKind::UnaryOperation(_, expr) => {
+                expr.contains_parameter_access()
+            }
+            ExprKind::Ite(cond, cons, alt) => cond
+                .contains_parameter_access()
+                .or_else(|| cons.contains_parameter_access())
+                .or_else(|| alt.contains_parameter_access()),
+            ExprKind::IsFresh {
+                target: _,
+                parameters,
+            }
+            | ExprKind::WindowAccess {
+                target: _,
+                window: _,
+                parameters,
+                default: None,
+            }
+            | ExprKind::SyncStreamAccess {
+                target: _,
+                parameters,
+            } => parameters.iter().find_map(Self::contains_parameter_access),
+            ExprKind::HoldStreamAccess {
+                target: _,
+                default,
+                parameters,
+            }
+            | ExprKind::GetAccess {
+                target: _,
+                default,
+                parameters,
+            }
+            | ExprKind::WindowAccess {
+                target: _,
+                window: _,
+                parameters,
+                default: Some(default),
+            }
+            | ExprKind::OffsetStreamAccess {
+                target: _,
+                offset: _,
+                default,
+                parameters,
+            } => parameters
+                .iter()
+                .find_map(Self::contains_parameter_access)
+                .or_else(|| default.contains_parameter_access()),
+            ExprKind::FunctionCall(_, exprs) | ExprKind::Tuple(exprs) => {
+                exprs.iter().find_map(Self::contains_parameter_access)
+            }
+            ExprKind::TupleAccess(expr, _) => expr.contains_parameter_access(),
+            ExprKind::LambdaParameterAccess(_, _) => None,
+        }
+    }
+}

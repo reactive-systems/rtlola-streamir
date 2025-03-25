@@ -58,7 +58,7 @@ pub(crate) trait FunctionDefinition {
 
     /// The arguments this function is called with
     fn call_arguments(&self, _f: &RustFormatter) -> Vec<String> {
-        Vec::new()
+        self.arguments(_f).into_iter().map(|(n, _)| n).collect()
     }
 
     /// The requirement key of this function (where it is sorted in the file)

@@ -1,11 +1,13 @@
 use std::time::Duration;
 
 use streamir_lib::{
-    formatter::{expressions::ExprFormatter, guards::DefaultGuardFormatter, names::GetStreamName},
+    formatter::{guards::DefaultGuardFormatter, names::GetStreamName},
     ir::{expressions::Expr, LocalFreqRef, StreamReference},
 };
 
-use crate::{constructs::StructDefinition, event::EventStruct, RustFormatter};
+use crate::{
+    access_functions::ExprFunction, constructs::StructDefinition, event::EventStruct, RustFormatter,
+};
 
 impl DefaultGuardFormatter for RustFormatter {
     fn stream(&self, sr: StreamReference) -> String {
@@ -21,7 +23,7 @@ impl DefaultGuardFormatter for RustFormatter {
     }
 
     fn dynamic(&self, expr: Expr) -> String {
-        self.expr(expr)
+        self.call_function(self.main_file(), ExprFunction::new(expr, self))
     }
 
     fn global_freq(&self, duration: Duration) -> String {
