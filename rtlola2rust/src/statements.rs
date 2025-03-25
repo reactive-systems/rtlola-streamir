@@ -28,7 +28,7 @@ impl DefaultStmtFormatter for RustFormatter {
     fn spawn(
         &self,
         sr: OutputReference,
-        _with: Option<Expr>,
+        _with: Option<Vec<Expr>>,
         _local_frequencies: Vec<LocalFreqRef>,
         _windows: Vec<WindowReference>,
     ) -> String {

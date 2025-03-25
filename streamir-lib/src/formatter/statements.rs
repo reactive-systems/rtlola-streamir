@@ -32,7 +32,7 @@ pub trait StmtFormatter {
     fn spawn(
         &self,
         sr: OutputReference,
-        with: Option<Expr>,
+        with: Option<Vec<Expr>>,
         local_frequencies: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
     ) -> Self::Return;
@@ -116,7 +116,7 @@ where
     fn spawn(
         &self,
         sr: OutputReference,
-        with: Option<Expr>,
+        with: Option<Vec<Expr>>,
         local_frequencies: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
     ) -> String;
@@ -178,7 +178,7 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
     fn spawn(
         &self,
         sr: OutputReference,
-        with: Option<Expr>,
+        with: Option<Vec<Expr>>,
         local_frequencies: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
     ) -> Self::Return {

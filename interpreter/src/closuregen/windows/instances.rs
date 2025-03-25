@@ -74,6 +74,7 @@ impl<OP: Aggregation, const FRESH: bool> ConditionalInstanceWindow<OP, FRESH> {
         ctx: &EvaluationContext<'a>,
     ) -> Value {
         iter.filter_map(|instance| {
+            dbg!(&instance);
             *ctx.lambda_parameter.borrow_mut() = Some(instance.clone());
             self.condition
                 .execute(ctx)

@@ -12,7 +12,7 @@ use uom::si::{
 
 use expressions::convert_stream_expression;
 use itertools::Itertools;
-use rtlola_frontend::mir::{self, Expression, PacingType, Stream};
+use rtlola_frontend::mir::{self, Expression, ExpressionKind, PacingType, Stream};
 
 use super::schedule::StaticSchedule;
 use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
@@ -302,7 +302,17 @@ impl StreamIr {
             Ok(Stmt::Spawn {
                 sr: sr.out_idx(),
                 with: expression
-                    .map(|expr| convert_stream_expression(expr, None, sr2sr))
+                    .map(|Expression { ty, kind }| match kind {
+                        ExpressionKind::Tuple(inner) => inner
+                            .into_iter()
+                            .map(|expr| convert_stream_expression(expr, None, sr2sr))
+                            .collect(),
+                        other => Ok(vec![convert_stream_expression(
+                            Expression { ty, kind: other },
+                            None,
+                            sr2sr,
+                        )?]),
+                    })
                     .transpose()?,
                 local_frequencies: local_freqs,
                 windows,

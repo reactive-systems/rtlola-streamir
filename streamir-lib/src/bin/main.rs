@@ -39,6 +39,8 @@ fn print(
             todo!()
         }
     };
+    // println!("{:#?}", streamir.stmt);
+    // todo!()
     let formatter = DebugFormatter::new(&streamir);
     Ok(translate(streamir, formatter))
 }

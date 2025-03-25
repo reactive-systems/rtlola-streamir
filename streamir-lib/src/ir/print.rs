@@ -155,12 +155,17 @@ impl DefaultStmtFormatter for StreamIrPrinter<'_> {
     fn spawn(
         &self,
         sr: OutputReference,
-        with: Option<Expr>,
+        with: Option<Vec<Expr>>,
         _local_frequencies: Vec<LocalFreqRef>,
         _windows: Vec<WindowReference>,
     ) -> String {
         let with = with
-            .map(|with| format!("with {}", self.expr(with)))
+            .map(|with| {
+                format!(
+                    "with ({})",
+                    with.into_iter().map(|with| self.expr(with)).join(",")
+                )
+            })
             .unwrap_or_default();
         self.whitespace(&format!(
             "spawn {} {with}",
@@ -399,7 +404,7 @@ impl DefaultExprFormatter for StreamIrPrinter<'_> {
     }
 
     fn discrete_window_access(&self, window_idx: usize, default: Option<Expr>) -> String {
-        let target_name = self.name(self.window_targets[&WindowReference::Sliding(window_idx)]);
+        let target_name = self.name(self.window_targets[&WindowReference::Discrete(window_idx)]);
         let c = format!("{target_name}.aggregate_discrete({window_idx})");
         if let Some(default) = default {
             format!("{c}.defaults(to: {})", self.expr(default))
@@ -409,7 +414,7 @@ impl DefaultExprFormatter for StreamIrPrinter<'_> {
     }
 
     fn instance_aggregation(&self, window_idx: usize, default: Option<Expr>) -> String {
-        let target_name = self.name(self.window_targets[&WindowReference::Sliding(window_idx)]);
+        let target_name = self.name(self.window_targets[&WindowReference::Instance(window_idx)]);
         let c = format!("{target_name}.aggregate_instances({window_idx})");
         if let Some(default) = default {
             format!("{c}.defaults(to: {})", self.expr(default))

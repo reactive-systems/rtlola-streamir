@@ -139,7 +139,7 @@ pub enum Stmt {
         /// The reference of the output stream
         sr: OutputReference,
         /// The condition to calculate the new value (if None, the stream is not parameterized)
-        with: Option<Expr>,
+        with: Option<Vec<Expr>>,
         /// A list of (local) clocks that need to start with the spawn of the instance
         local_frequencies: Vec<LocalFreqRef>,
         /// A list of windows that need to start with the spawn of the instance

@@ -81,7 +81,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
     fn spawn(
         &self,
         sr: OutputReference,
-        with: Option<Expr>,
+        with: Option<Vec<Expr>>,
         local_frequencies: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
     ) -> Self::Return {
@@ -129,7 +129,8 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                 })
             }
             OutputReference::Parameterized(idx) => {
-                let compiled_with = with.into_iter().map(|p| self.expr(p)).collect::<Vec<_>>();
+                let compiled_with =
+                    with.map(|with| with.into_iter().map(|p| self.expr(p)).collect::<Vec<_>>());
 
                 let dynamic_queue_update: Vec<_> = local_frequencies
                     .into_iter()
@@ -168,10 +169,10 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                     .collect::<CompiledStmt<E>>();
 
                 CompiledStmt::new(move |ev, ctx| {
-                    let instance = compiled_with
-                        .iter()
-                        .map(|p| p.execute(ctx))
-                        .collect::<Vec<_>>();
+                    let instance: Vec<_> = compiled_with
+                        .as_ref()
+                        .map(|with| with.iter().map(|p| p.execute(ctx)).collect())
+                        .unwrap_or_default();
                     let rc = Rc::new(instance);
                     if ctx.memory.spawn_instance(idx, rc.clone()) {
                         ctx.parameter = Some(rc);
