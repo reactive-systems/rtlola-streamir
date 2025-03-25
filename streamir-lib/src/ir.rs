@@ -7,6 +7,7 @@ use std::{
 };
 
 use expressions::Expr;
+use itertools::Itertools;
 pub use lowering::livetime_equivalences::LivetimeEquivalences;
 use memory::{Memory, StreamMemory};
 use rtlola_frontend::mir;
@@ -54,12 +55,12 @@ impl StreamIr {
         &self.stream_memory(sr).name
     }
 
-    /// Returns an iterator over all streams in the specification
+    /// Returns an iterator over all streams in the specification UNSORTED
     pub fn streams(&self) -> impl Iterator<Item = StreamReference> + '_ {
         self.sr2memory.keys().copied()
     }
 
-    /// Returns an iterator over all inputs in the specification
+    /// Returns an iterator over all inputs in the specification UNSORTED
     pub fn inputs(&self) -> impl Iterator<Item = InputReference> + '_ {
         self.sr2memory
             .keys()
@@ -72,7 +73,7 @@ impl StreamIr {
         self.inputs().count()
     }
 
-    /// Returns an iterator over all output streams in the specification
+    /// Returns an iterator over all output streams in the specification UNSORTED
     pub fn outputs(&self) -> impl Iterator<Item = OutputReference> + '_ {
         self.sr2memory
             .keys()
@@ -80,7 +81,7 @@ impl StreamIr {
             .map(|sr| sr.out_idx())
     }
 
-    /// Returns an iterator over all the output streams that represent triggers
+    /// Returns an iterator over all the output streams that represent triggers UNSORTED
     pub fn triggers(&self) -> impl Iterator<Item = OutputReference> + '_ {
         self.outputs().filter(|o| self.triggers.contains(o))
     }

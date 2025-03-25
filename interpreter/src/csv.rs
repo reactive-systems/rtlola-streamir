@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::time::Duration;
 
+use itertools::Itertools;
 use streamir_lib::ir::{StreamIr, StreamReference};
 use thiserror::Error;
 
@@ -30,6 +31,7 @@ impl<R: Read> CsvEventSource<R> {
     pub fn new(read: R, ir: &StreamIr) -> Self {
         let parser = ir
             .inputs()
+            .sorted()
             .map(|i| {
                 let ty = ir.stream_memory(StreamReference::In(i)).ty.clone();
                 Value::bytes_parser(ty)

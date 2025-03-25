@@ -8,6 +8,8 @@ use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use interpreter::csv::{CsvEventSource, CsvVerdictSink};
 use interpreter::Monitor;
+use itertools::Itertools;
+use std::io::Write;
 use streamir_lib::ir::StreamReference;
 use streamir_lib::{parse, ParserConfig};
 
@@ -66,7 +68,6 @@ fn run(
     //         })?
 
     let streamir = parse(config).context("parsing spec")?;
-
     let mut csv_source = CsvEventSource::new(File::open(trace)?, &streamir);
 
     let csv_fields: Vec<StreamReference> = if !output_streams.is_empty() {
