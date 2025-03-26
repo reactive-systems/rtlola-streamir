@@ -15,6 +15,8 @@ mod closuregen;
 pub mod csv;
 mod memory;
 mod schedule;
+#[cfg(test)]
+mod tests;
 mod value;
 mod verdict;
 

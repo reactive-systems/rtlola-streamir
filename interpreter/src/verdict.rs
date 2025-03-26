@@ -1,4 +1,5 @@
 use std::fmt::{Display, Formatter};
+use std::time::Duration;
 
 use itertools::Itertools;
 use streamir_lib::ir::{InputReference, OutputReference, StreamIr};
@@ -65,6 +66,15 @@ pub struct TotalIncremental {
     pub outputs: Vec<(OutputReference, Vec<Change>)>,
 }
 
+impl PartialEq for TotalIncremental {
+    fn eq(&self, other: &Self) -> bool {
+        self.sorted_inputs() == other.sorted_inputs()
+            && self.sorted_outputs() == other.sorted_outputs()
+    }
+}
+
+impl Eq for TotalIncremental {}
+
 impl TotalIncremental {
     pub(crate) fn create(data: &EvaluationContext<'_>, factory: &VerdictFacotory) -> Self {
         let inputs = data
@@ -130,11 +140,78 @@ impl TotalIncremental {
         }
         TotalIncremental { inputs, outputs }
     }
+
+    /// Returns the input vector with sorted inputreferences
+    pub fn sorted_inputs(&self) -> Vec<(InputReference, &Value)> {
+        self.inputs
+            .iter()
+            .sorted_by(|lhs, rhs| lhs.0.cmp(&rhs.0))
+            .map(|(i, v)| (*i, v))
+            .collect::<Vec<_>>()
+    }
+
+    /// Returns the output vector with sorted outputreferences
+    pub fn sorted_outputs(&self) -> Vec<(OutputReference, &Vec<Change>)> {
+        self.outputs
+            .iter()
+            .sorted_by(|lhs, rhs| lhs.0.cmp(&rhs.0))
+            .map(|(i, v)| (*i, v))
+            .collect::<Vec<_>>()
+    }
+
+    #[cfg(test)]
+    fn only_value(self) -> Option<Self> {
+        let TotalIncremental { inputs, outputs } = self;
+        let res = TotalIncremental {
+            inputs,
+            outputs: outputs
+                .into_iter()
+                .flat_map(|(oref, v)| {
+                    let v = v
+                        .into_iter()
+                        .filter(|v| matches!(v, Change::Value(_, _)))
+                        .collect::<Vec<_>>();
+                    if v.is_empty() {
+                        None
+                    } else {
+                        Some((oref, v))
+                    }
+                })
+                .collect(),
+        };
+        if res.inputs.is_empty() && res.outputs.is_empty() {
+            None
+        } else {
+            Some(res)
+        }
+    }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verdict {
     pub timed: Vec<(Time, TotalIncremental)>,
     pub ts: Time,
     pub event: TotalIncremental,
+}
+
+impl Verdict {
+    pub fn event(&self) -> (Duration, &TotalIncremental) {
+        (self.ts, &self.event)
+    }
+
+    #[cfg(test)]
+    pub fn only_value(self) -> Self {
+        let Verdict { timed, ts, event } = self;
+        Verdict {
+            timed: timed
+                .into_iter()
+                .flat_map(|(ts, v)| v.only_value().map(|v| (ts, v)))
+                .collect(),
+            ts: ts,
+            event: event.only_value().unwrap_or_else(|| TotalIncremental {
+                inputs: Vec::new(),
+                outputs: Vec::new(),
+            }),
+        }
+    }
 }

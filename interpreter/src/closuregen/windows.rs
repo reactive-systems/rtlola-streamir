@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use aggregations::Unsigned;
+use aggregations::{Float, Signed, Unsigned};
 use dyn_clone::DynClone;
 use instances::{ConditionalInstanceWindow, InstanceWindow};
 use sliding::SlidingWindow;
@@ -49,6 +49,47 @@ impl<E: Event> Closuregen<E> {
             }
             (WindowOperation::Sum, Type::UInt(_), false) => {
                 Box::new(SlidingWindow::<false, aggregations::Sum<Unsigned>>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            (WindowOperation::Sum, Type::Int(_), true) => {
+                Box::new(SlidingWindow::<true, aggregations::Sum<Signed>>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            (WindowOperation::Sum, Type::Int(_), false) => {
+                Box::new(SlidingWindow::<false, aggregations::Sum<Signed>>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            (WindowOperation::Count, _, true) => Box::new(
+                SlidingWindow::<true, aggregations::Count>::new(bucket_count, ts, bucket_duration),
+            ),
+            (WindowOperation::Count, _, false) => Box::new(SlidingWindow::<
+                false,
+                aggregations::Count,
+            >::new(
+                bucket_count, ts, bucket_duration
+            )),
+            (WindowOperation::Average, ty, true)
+                if matches!(ty, Type::Float32) || matches!(ty, Type::Float64) =>
+            {
+                Box::new(SlidingWindow::<true, aggregations::Avg<Float>>::new(
+                    bucket_count,
+                    ts,
+                    bucket_duration,
+                ))
+            }
+            (WindowOperation::Average, ty, false)
+                if matches!(ty, Type::Float32) || matches!(ty, Type::Float64) =>
+            {
+                Box::new(SlidingWindow::<false, aggregations::Avg<Float>>::new(
                     bucket_count,
                     ts,
                     bucket_duration,

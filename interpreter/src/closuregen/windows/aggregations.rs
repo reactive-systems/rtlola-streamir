@@ -2,6 +2,8 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::ops::{Add, AddAssign};
 
+use ordered_float::NotNan;
+
 use crate::value::Value;
 use crate::Time;
 
@@ -54,6 +56,71 @@ impl<T: FromValue> Add for Sum<T> {
 impl<T: FromValue> AddAssign for Sum<T> {
     fn add_assign(&mut self, rhs: Self) {
         self.v += rhs.v
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Avg<T: FromValue> {
+    sum: Value,
+    num: u64,
+    _phantom: PhantomData<T>,
+}
+
+impl<T: FromValue> Aggregation for Avg<T> {
+    fn default(_ts: Time) -> Self {
+        Self {
+            sum: Value::None,
+            num: 0,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value(v: Value, _ts: Time) -> Self {
+        Self {
+            sum: v,
+            num: 1,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        match self.sum {
+            Value::None => Value::None,
+            Value::Unsigned(v) => Value::Unsigned(v / self.num),
+            Value::Signed(v) => Value::Signed(v / self.num as i64),
+            Value::Float(v) => Value::Float(NotNan::new(v / self.num as f64).unwrap()),
+            Value::Str(_) | Value::Bool(_) | Value::Tuple(_) => todo!(),
+        }
+    }
+}
+
+impl<T: FromValue> Add for Avg<T> {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        match (&self.sum, &rhs.sum) {
+            (Value::None, Value::None) => self,
+            (_, Value::None) => self,
+            (Value::None, _) => rhs,
+            (_, _) => Self {
+                sum: self.sum + rhs.sum,
+                num: self.num + rhs.num,
+                _phantom: PhantomData,
+            },
+        }
+    }
+}
+
+impl<T: FromValue> AddAssign for Avg<T> {
+    fn add_assign(&mut self, rhs: Self) {
+        match (&self.sum, &rhs.sum) {
+            (Value::None, Value::None) | (_, Value::None) => {}
+            (Value::None, _) => *self = rhs,
+            (_, _) => {
+                self.sum += rhs.sum;
+                self.num += rhs.num;
+            }
+        }
     }
 }
 
@@ -167,5 +234,35 @@ impl FromValue for Unsigned {
                 unreachable!("{}", v)
             }
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Signed {}
+impl FromValue for Signed {
+    fn from_value(v: Value) -> Value {
+        match v {
+            Value::Bool(true) => Value::Signed(1),
+            Value::Bool(false) => Value::Signed(0),
+            Value::Unsigned(v) => Value::Signed(v as i64),
+            Value::Signed(_) => v,
+            Value::Float(_) | Value::Str(_) | Value::Tuple(_) | Value::None => {
+                unreachable!("{}", v)
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Float {}
+impl FromValue for Float {
+    fn from_value(v: Value) -> Value {
+        let f = match v {
+            Value::Signed(i) => i as f64,
+            Value::Unsigned(u) => u as f64,
+            Value::Float(f) => f.into(),
+            _ => unreachable!("Type error."),
+        };
+        Value::Float(NotNan::new(f).unwrap())
     }
 }
