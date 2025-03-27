@@ -1,5 +1,3 @@
-use std::fmt::format;
-
 use streamir_lib::{
     formatter::names::GetStreamName,
     function_names,

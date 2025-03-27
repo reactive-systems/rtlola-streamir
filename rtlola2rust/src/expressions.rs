@@ -1,5 +1,3 @@
-use std::{default, fmt::format};
-
 use hold::HoldAccess;
 use itertools::Itertools;
 use offset::OffsetAccess;
@@ -120,10 +118,7 @@ impl RustFormatter {
                 )
             }
             p => {
-                let instance = p
-                    .into_iter()
-                    .map(|Parameter { name, ty: _ }| name)
-                    .join(",");
+                let instance = p.iter().map(|Parameter { name, ty: _ }| name).join(",");
                 format!(
                     ".get_instance(&({instance})).ok_or_else(|| {{ {} }})?",
                     self.monitor_error_instance_not_found(&stream, &instance)
@@ -138,7 +133,7 @@ impl RustFormatter {
         let stream = self.stream_name(sr);
         let mut res = format!("self.{}.{}", self.stream_memory_name(), stream);
 
-        res += &match &parameter[..] {
+        res += &match parameter {
             [] => String::new(),
             [p] => {
                 format!(

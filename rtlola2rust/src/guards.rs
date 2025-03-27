@@ -32,7 +32,7 @@ impl DefaultGuardFormatter for RustFormatter {
                     .map(|i| self.cycle_parameter_name(i))
                     .collect()
             })
-            .unwrap_or_else(|| Vec::new());
+            .unwrap_or_else(Vec::new);
         self.call_self_function(self.main_file(), DynamicGuard::new(expr, self), args)
     }
 

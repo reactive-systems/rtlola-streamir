@@ -93,7 +93,7 @@ impl DefaultStmtFormatter for RustFormatter {
             .iter()
             .enumerate()
             // we purposely don't use the actual name of the parameter because it is hard to keep track of the stream in inner statements
-            .map(|(p, _)| format!("{}", self.cycle_parameter_name(p)))
+            .map(|(p, _)| self.cycle_parameter_name(p).to_string())
             .join(",");
         let stream_name = self.stream_name(sr);
         format!(

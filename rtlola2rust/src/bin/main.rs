@@ -26,5 +26,5 @@ fn main() -> anyhow::Result<()> {
         ir = optimize_all(ir).context("optimizing StreamIR")?;
     }
     let formatter = RustFormatter::new(&ir, output_dir);
-    Ok(translate(ir, formatter).context("generating rust code")?)
+    translate(ir, formatter).context("generating rust code")
 }
