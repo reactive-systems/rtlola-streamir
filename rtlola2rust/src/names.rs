@@ -1,3 +1,5 @@
+use std::fmt::format;
+
 use streamir_lib::{
     formatter::names::GetStreamName,
     function_names,
@@ -23,6 +25,18 @@ function_names! {RustFormatter,
     /// The function name of the cycle function containing the statement
     cycle_function_name(): "cycle",
 
+    /// The function name of the input statement function
+    input_statement_function_name(stream): "eval_{stream}",
+
+    /// The function name of the eval statement function
+    eval_statement_function_name(stream): "eval_{stream}",
+
+    /// The function name of the syn access function to a stream
+    sync_access_function_name(stream): "{stream}",
+
+    /// The function name of the offset access function to a stream
+    offset_access_function_name(stream): "{stream}_offset",
+
     /// The function name of the hold access function to a stream
     hold_access_function_name(stream): "{stream}_hold",
 
@@ -32,6 +46,22 @@ function_names! {RustFormatter,
     /// The type name of the event passed to the cycle function
     event_ty_name(): "Event",
 
+    /// The name of the event parameter
+    event_name(): "Event",
+
     /// The name used in the cycle function for the num'th parameter
-    cycle_parameter_name(num): "p{num}"
+    cycle_parameter_name(num): "p{num}",
+
+    /// The name of the error
+    error_name(): "MonitorError",
+
+    /// The name of the memory in the monitor struct
+    stream_memory_name(): "stream_memory"
+}
+
+impl RustFormatter {
+    /// The struct to describe if an instance was not found
+    pub(crate) fn monitor_error_instance_not_found(&self, stream: &str, instance: &str) -> String {
+        format!("MonitorError::InstanceNotFound {{ stream: {stream}, instance: format!(\"{{:?}}\", {instance}) }}")
+    }
 }

@@ -1,12 +1,14 @@
 use std::time::Duration;
 
 use streamir_lib::{
-    formatter::{guards::DefaultGuardFormatter, names::GetStreamName},
+    formatter::{expressions::ExprFormatter, guards::DefaultGuardFormatter, names::GetStreamName},
     ir::{expressions::Expr, LocalFreqRef, StreamReference},
 };
 
 use crate::{
-    access_functions::ExprFunction, constructs::StructDefinition, event::EventStruct, RustFormatter,
+    constructs::{FunctionDefinition, RequirementKey, StructDefinition},
+    io::EventStruct,
+    RustFormatter, RustType,
 };
 
 impl DefaultGuardFormatter for RustFormatter {
@@ -23,7 +25,15 @@ impl DefaultGuardFormatter for RustFormatter {
     }
 
     fn dynamic(&self, expr: Expr) -> String {
-        self.call_function(self.main_file(), ExprFunction::new(expr, self))
+        let args = expr
+            .contains_parameter_access()
+            .map(|sr| {
+                (0..self.parameter_arguments(sr).len())
+                    .map(|i| self.cycle_parameter_name(i))
+                    .collect()
+            })
+            .unwrap_or_else(|| Vec::new());
+        self.call_self_function(self.main_file(), DynamicGuard::new(expr, self), args)
     }
 
     fn global_freq(&self, duration: Duration) -> String {
@@ -40,5 +50,42 @@ impl DefaultGuardFormatter for RustFormatter {
             false => "false",
         }
         .into()
+    }
+}
+
+pub(crate) struct DynamicGuard(Expr, usize);
+
+impl DynamicGuard {
+    pub(crate) fn new(expr: Expr, f: &RustFormatter) -> Self {
+        let mut expr_counter = f.expr_counter.lock().unwrap();
+        let i = *expr_counter;
+        *expr_counter += 1;
+        Self(expr, i)
+    }
+}
+
+impl FunctionDefinition for DynamicGuard {
+    fn name(&self, f: &RustFormatter) -> String {
+        f.expr_function_name(self.1)
+    }
+
+    fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
+        if let Some(sr) = self.0.contains_parameter_access() {
+            f.parameter_arguments(sr)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
+        Some(self.0.ty.clone().into())
+    }
+
+    fn body(self, f: &RustFormatter) -> String {
+        f.expr(self.0)
+    }
+
+    fn key(&self) -> RequirementKey {
+        RequirementKey::ExprFunction(self.1)
     }
 }

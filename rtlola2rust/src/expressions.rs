@@ -1,3 +1,8 @@
+use std::{default, fmt::format};
+
+use hold::HoldAccess;
+use itertools::Itertools;
+use offset::OffsetAccess;
 use streamir_lib::{
     formatter::{
         expressions::{
@@ -7,16 +12,23 @@ use streamir_lib::{
         names::GetStreamName,
         types::TypeFormatter,
     },
-    ir::{expressions::Expr, StreamReference, Type},
+    ir::{expressions::Expr, memory::Parameter, StreamReference, Type},
 };
+use sync::SyncAccess;
 
 use crate::RustFormatter;
 
+mod get;
+mod hold;
+mod is_fresh;
+mod offset;
+mod sync;
+
 impl DefaultExprFormatter for RustFormatter {
     fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
-        // TODO!
-        let name = self.stream_name(sr);
-        name
+        let parameters = parameters.into_iter().map(|p| self.expr(p)).collect();
+        let sync = SyncAccess(sr);
+        self.call_self_function(self.main_file(), sync, parameters)
     }
 
     fn offset_access(
@@ -26,11 +38,23 @@ impl DefaultExprFormatter for RustFormatter {
         default: Expr,
         parameters: Vec<Expr>,
     ) -> String {
-        todo!()
+        let mut args = parameters
+            .into_iter()
+            .map(|p| self.expr(p))
+            .collect::<Vec<_>>();
+        args.insert(0, offset.to_string());
+        let default = self.expr(default);
+        let offset = OffsetAccess(sr);
+        let offset = self.call_self_function(self.main_file(), offset, args);
+        format!("{offset}?.unwrap_or({default})")
     }
 
     fn hold_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
-        todo!()
+        let parameters = parameters.into_iter().map(|p| self.expr(p)).collect();
+        let hold = HoldAccess(sr);
+        let default = self.expr(default);
+        let hold = self.call_self_function(self.main_file(), hold, parameters);
+        format!("{hold}?.unwrap_or({default})")
     }
 
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
@@ -82,3 +106,51 @@ impl DefaultConstantFormatter for RustFormatter {}
 impl DefaultFunctionFormatter for RustFormatter {}
 
 impl DefaultOperatorFormatter for RustFormatter {}
+
+impl RustFormatter {
+    pub(crate) fn get_stream_value(&self, sr: StreamReference, offset: &str) -> String {
+        let stream = self.stream_name(sr);
+        let mut res = format!("self.{}.{}", self.stream_memory_name(), stream);
+        res += &match self.stream_parameter(sr) {
+            [] => String::new(),
+            [Parameter { name, .. }] => {
+                format!(
+                    ".get_instance(&{name}).ok_or_else(|| {{ {} }})?",
+                    self.monitor_error_instance_not_found(&stream, name)
+                )
+            }
+            p => {
+                let instance = p
+                    .into_iter()
+                    .map(|Parameter { name, ty: _ }| name)
+                    .join(",");
+                format!(
+                    ".get_instance(&({instance})).ok_or_else(|| {{ {} }})?",
+                    self.monitor_error_instance_not_found(&stream, &instance)
+                )
+            }
+        };
+        res += &format!(".get({offset})?.copied()");
+        res
+    }
+
+    pub(crate) fn get_stream_buffer_mut(&self, sr: StreamReference, parameter: &[&str]) -> String {
+        let stream = self.stream_name(sr);
+        let mut res = format!("self.{}.{}", self.stream_memory_name(), stream);
+
+        res += &match &parameter[..] {
+            [] => String::new(),
+            [p] => {
+                format!(
+                    ".get_instance_mut(&{p}).expect(\"Cannot happen! Checked by RTLola Typechecker\")"
+                )
+            }
+            p => {
+                format!(
+                    ".get_instance_mut(&({})).expect(\"Cannot happen! Checked by RTLola Typechecker\")",p.into_iter().join(",")
+                )
+            }
+        };
+        res
+    }
+}

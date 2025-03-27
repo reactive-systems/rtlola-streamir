@@ -1,3 +1,6 @@
+use eval::EvalStatement;
+use input::InputStatement;
+use itertools::Itertools;
 use streamir_lib::{
     formatter::{
         guards::GuardFormatter,
@@ -12,17 +15,34 @@ use streamir_lib::{
 
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, RustType, StructDefinition},
-    event::{EventStruct, VerdictStruct},
+    io::{EventStruct, VerdictStruct},
     RustFormatter,
 };
 
+mod eval;
+mod input;
+
 impl DefaultStmtFormatter for RustFormatter {
     fn shift(&self, sr: StreamReference) -> String {
-        format!("shift{sr:?}")
+        let instance = self
+            .stream_parameter(sr)
+            .iter()
+            .enumerate()
+            .map(|(p, _)| self.cycle_parameter_name(p)) // the trailing comma is for a single parameter to still be a tuple
+            .collect::<Vec<_>>();
+        let instance = instance.iter().map(|s| s.as_str()).collect::<Vec<_>>();
+        let buffer = self.get_stream_buffer_mut(sr, instance.as_slice());
+        format!("{buffer}.shift();")
     }
 
     fn input(&self, sr: InputReference) -> String {
-        format!("input{sr:?}")
+        let input = InputStatement(sr);
+        let name = self.stream_name(StreamReference::In(sr));
+        let new_value = format!(
+            "{}.{name}.expect(\"Checked the existence with the guard\")",
+            self.event_name()
+        );
+        self.call_self_function(self.main_file(), input, vec![new_value])
     }
 
     fn spawn(
@@ -35,8 +55,15 @@ impl DefaultStmtFormatter for RustFormatter {
         format!("spawn{sr:?}")
     }
 
-    fn eval(&self, sr: OutputReference, _with: Expr) -> String {
-        format!("eval{sr:?}")
+    fn eval(&self, sr: OutputReference, with: Expr) -> String {
+        let eval = EvalStatement { sr, expr: with };
+        let instance = self
+            .stream_parameter(StreamReference::Out(sr))
+            .iter()
+            .enumerate()
+            .map(|(p, _)| self.cycle_parameter_name(p)) // the trailing comma is for a single parameter to still be a tuple
+            .collect::<Vec<_>>();
+        self.call_self_function(self.main_file(), eval, instance)
     }
 
     fn close(
@@ -61,13 +88,13 @@ impl DefaultStmtFormatter for RustFormatter {
 
     fn iterate(&self, sr: Vec<OutputReference>, inner: Stmt) -> String {
         let sr = StreamReference::Out(sr[0]);
-        let parameters = &self.sr2parameters[&sr];
-        let parameter_names = parameters
+        let parameter_names = self
+            .stream_parameter(sr)
             .iter()
             .enumerate()
             // we purposely don't use the actual name of the parameter because it is hard to keep track of the stream in inner statements
-            .map(|(p, _)| format!("{},", self.cycle_parameter_name(p))) // the trailing comma is for a single parameter to still be a tuple
-            .collect::<String>();
+            .map(|(p, _)| format!("{}", self.cycle_parameter_name(p)))
+            .join(",");
         let stream_name = self.stream_name(sr);
         format!(
             "for ({parameter_names}) in {stream_name}.alive_instances() {{\n{}\n}}",
