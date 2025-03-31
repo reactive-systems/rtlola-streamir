@@ -43,12 +43,6 @@ function_names! {RustFormatter,
     /// The function name of the function evaluating an expression
     expr_function_name(num): "expr_{num}",
 
-    /// The type name of the event passed to the cycle function
-    event_ty_name(): "Event",
-
-    /// The name of the event parameter
-    event_name(): "event",
-
     /// The name used in the cycle function for the num'th parameter
     cycle_parameter_name(num): "p{num}",
 

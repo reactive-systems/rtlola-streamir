@@ -12,15 +12,15 @@ use crate::{
     FunctionDefinition, MonitorStruct, RustFormatter,
 };
 
-pub(crate) struct EventStruct;
+pub(crate) struct ExternalEventStruct;
 
-impl StructDefinition for EventStruct {
+impl StructDefinition for ExternalEventStruct {
     fn key(&self) -> crate::constructs::RequirementKey {
-        RequirementKey::EventStruct
+        RequirementKey::ExternalEventStruct
     }
 
-    fn struct_name(&self, f: &crate::RustFormatter) -> String {
-        f.event_ty_name()
+    fn struct_name(&self, _f: &crate::RustFormatter) -> String {
+        "Event".into()
     }
 
     fn fields(&self, f: &crate::RustFormatter) -> Vec<(String, crate::constructs::RustType)> {
@@ -33,6 +33,85 @@ impl StructDefinition for EventStruct {
 
     fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
         _f.main_file()
+    }
+}
+
+pub(crate) struct InternalEventStruct;
+
+impl StructDefinition for InternalEventStruct {
+    fn key(&self) -> crate::constructs::RequirementKey {
+        RequirementKey::InternalEventStruct
+    }
+
+    fn struct_name(&self, _f: &crate::RustFormatter) -> String {
+        "InternalEvent".into()
+    }
+
+    fn fields(&self, f: &crate::RustFormatter) -> Vec<(String, crate::constructs::RustType)> {
+        f.inputs()
+            .map(|sr| {
+                (
+                    f.stream_name(sr).clone(),
+                    RustType::from(f.sr2ty[&sr].clone()).optional(),
+                )
+            })
+            .chain(std::iter::once(f.time_argument(self.file(f))))
+            .collect()
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
+    }
+}
+
+pub(crate) struct InternalEventFromExternal;
+
+impl FunctionDefinition for InternalEventFromExternal {
+    fn name(&self, _f: &RustFormatter) -> String {
+        "from_event".into()
+    }
+
+    fn body(self, _f: &RustFormatter) -> String {
+        let fields = _f
+            .inputs()
+            .map(|sr| {
+                let name = _f.stream_name(sr);
+                let event_arg = ExternalEventStruct.argument_name(_f);
+                format!("{name}: {event_arg}.{name}")
+            })
+            .chain(std::iter::once(format!(
+                "{0}: {0}",
+                _f.time_argument_name()
+            )))
+            .join("\n,");
+        format!("Self {{\n{fields}\n}}")
+    }
+
+    fn key(&self) -> RequirementKey {
+        RequirementKey::InternalEventFromExternal
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
+    }
+
+    fn method_of(&self, _f: &RustFormatter) -> Option<String> {
+        Some(InternalEventStruct.struct_name(_f))
+    }
+
+    fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
+        vec![
+            _f.time_argument(self.file(_f)),
+            ExternalEventStruct.as_argument(_f),
+        ]
+    }
+
+    fn self_argument(&self, _f: &RustFormatter) -> bool {
+        false
+    }
+
+    fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
+        Some(InternalEventStruct.as_ty(_f))
     }
 }
 

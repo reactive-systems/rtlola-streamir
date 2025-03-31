@@ -164,7 +164,10 @@ impl StructDefinition for MonitorStruct {
     fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.require_struct(StreamMemoryStruct);
         f.call_function::<_, String>(MonitorConstructor, &[]);
-        vec![StreamMemoryStruct.as_argument(f)]
+        vec![
+            StreamMemoryStruct.as_argument(f),
+            f.time_argument(self.file(f)),
+        ]
     }
 
     fn visibility(&self) -> FunctionVisibility {

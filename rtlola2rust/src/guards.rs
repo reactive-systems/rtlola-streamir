@@ -7,7 +7,7 @@ use streamir_lib::{
 
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, StructDefinition},
-    io::EventStruct,
+    io::InternalEventStruct,
     RustFormatter, RustType, StreamMemoryStruct,
 };
 
@@ -15,7 +15,7 @@ impl DefaultGuardFormatter for RustFormatter {
     fn stream(&self, sr: StreamReference) -> String {
         format!(
             "{}.{}.is_some()",
-            EventStruct.argument_name(self),
+            InternalEventStruct.argument_name(self),
             self.stream_name(sr)
         )
     }

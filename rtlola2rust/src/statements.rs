@@ -15,7 +15,7 @@ use streamir_lib::{
 
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, RustType, StructDefinition},
-    io::{EventStruct, VerdictConstructor, VerdictStruct},
+    io::{ExternalEventStruct, InternalEventStruct, VerdictConstructor, VerdictStruct},
     RustFormatter, StreamMemoryStruct,
 };
 
@@ -40,7 +40,7 @@ impl DefaultStmtFormatter for RustFormatter {
         let name = self.stream_name(StreamReference::In(sr));
         let new_value = format!(
             "{}.{name}.expect(\"Checked the existence with the guard\")",
-            self.event_name()
+            InternalEventStruct.argument_name(self)
         );
         format!("{}?;", self.call_self_function(input, &[new_value]))
     }
@@ -137,6 +137,12 @@ impl FunctionDefinition for CycleFunction {
 
     fn body(self, f: &RustFormatter) -> String {
         [
+            format!(
+                "self.{} = {}.{};",
+                f.time_argument_name(),
+                InternalEventStruct.argument_name(f),
+                f.time_argument_name()
+            ),
             f.stmt(self.0),
             f.call_function(VerdictConstructor, &["self"]),
         ]
@@ -144,8 +150,8 @@ impl FunctionDefinition for CycleFunction {
     }
 
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
-        f.require_struct(EventStruct);
-        vec![EventStruct.as_argument(f)]
+        f.require_struct(InternalEventStruct);
+        vec![InternalEventStruct.as_argument(f)]
     }
 
     fn key(&self) -> crate::constructs::RequirementKey {

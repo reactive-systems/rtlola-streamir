@@ -2,7 +2,7 @@ use streamir_lib::ir::Stmt;
 
 use crate::{
     constructs::{FunctionDefinition, FunctionVisibility, RequirementKey},
-    io::VerdictStruct,
+    io::{ExternalEventStruct, InternalEventFromExternal, VerdictStruct},
     memory::StreamMemoryConstructor,
     CycleFunction, MonitorStruct, RustFormatter, RustType, StreamMemoryStruct, StructDefinition,
 };
@@ -25,7 +25,13 @@ impl FunctionDefinition for AcceptEventFunction {
     fn body(self, f: &crate::RustFormatter) -> String {
         f.call_self_function::<_, String>(CloseMonitorFunction, &[]);
         [
-            "let event = todo!();",
+            &format!(
+                "let event = {};",
+                f.call_function(
+                    InternalEventFromExternal,
+                    &[f.time_argument_name(), ExternalEventStruct.argument_name(f),]
+                )
+            ),
             "let mut verdicts = Vec::new();",
             &format!(
                 "verdicts.push({}?);",
@@ -37,9 +43,10 @@ impl FunctionDefinition for AcceptEventFunction {
     }
 
     fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
+        f.require_struct(ExternalEventStruct);
         vec![
-            (f.event_name(), RustType::Other(f.event_ty_name())),
-            (f.time_argument_name(), RustType::Other("Duration".into())),
+            ExternalEventStruct.as_argument(f),
+            f.time_argument(self.file(f)),
         ]
     }
 
@@ -74,19 +81,19 @@ impl FunctionDefinition for MonitorConstructor {
     fn body(self, f: &RustFormatter) -> String {
         format!(
             "Self {{
+	{}: {},
 	{}: {}
 	}}",
             StreamMemoryStruct.argument_name(f),
             f.call_function(StreamMemoryConstructor, &[f.start_time_argument_name()]),
+            f.time_argument_name(),
+            f.start_time_argument_name()
         )
     }
 
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.import("std::time::Duration", self.file(f));
-        vec![(
-            f.start_time_argument_name(),
-            RustType::Other("Duration".into()),
-        )]
+        vec![f.start_time_argument(self.file(f))]
     }
 
     fn self_argument(&self, _f: &RustFormatter) -> bool {
