@@ -1,10 +1,12 @@
+use std::path::Path;
+
 use streamir_lib::{
     formatter::names::GetStreamName,
     function_names,
     ir::{StreamReference, WindowReference},
 };
 
-use crate::RustFormatter;
+use crate::{RustFormatter, RustType};
 
 impl GetStreamName for RustFormatter {
     fn stream_name(&self, sr: StreamReference) -> String {
@@ -45,7 +47,7 @@ function_names! {RustFormatter,
     event_ty_name(): "Event",
 
     /// The name of the event parameter
-    event_name(): "Event",
+    event_name(): "event",
 
     /// The name used in the cycle function for the num'th parameter
     cycle_parameter_name(num): "p{num}",
@@ -53,13 +55,26 @@ function_names! {RustFormatter,
     /// The name of the error
     error_name(): "MonitorError",
 
-    /// The name of the memory in the monitor struct
-    stream_memory_name(): "stream_memory"
+    /// The name of the argument holding the start time of the monitor
+    start_time_argument_name(): "start_time",
+    /// The name of the argument holding the time of an event
+    time_argument_name(): "time"
 }
 
 impl RustFormatter {
-    /// The struct to describe if an instance was not found
-    pub(crate) fn monitor_error_instance_not_found(&self, stream: &str, instance: &str) -> String {
-        format!("MonitorError::InstanceNotFound {{ stream: {stream}, instance: format!(\"{{:?}}\", {instance}) }}")
+    pub(crate) fn time_argument<P: AsRef<Path>>(&self, f: P) -> (String, RustType) {
+        self.import(f, "std::time::Duration");
+        (
+            self.time_argument_name(),
+            RustType::Other("Duration".into()),
+        )
+    }
+
+    pub(crate) fn start_time_argument<P: AsRef<Path>>(&self, f: P) -> (String, RustType) {
+        self.import(f, "std::time::Duration");
+        (
+            self.start_time_argument_name(),
+            RustType::Other("Duration".into()),
+        )
     }
 }

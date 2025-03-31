@@ -1,7 +1,10 @@
+mod api;
 mod constructs;
+mod error;
 mod expressions;
 mod guards;
 mod io;
+mod main_function;
 mod memory;
 mod names;
 mod statements;
@@ -9,8 +12,14 @@ mod types;
 
 use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 
-use constructs::RustType;
+use api::{AcceptEventFunction, MonitorConstructor};
+use constructs::{
+    FunctionDefinition, FunctionVisibility, RequirementKey, RustType, StructDefinition,
+};
+use include_dir::{include_dir, Dir, DirEntry};
 use itertools::Itertools;
+pub use main_function::MainFunction;
+use memory::StreamMemoryStruct;
 use statements::CycleFunction;
 use streamir_lib::{
     formatter::{
@@ -22,6 +31,7 @@ use streamir_lib::{
         StreamIr, StreamReference, Type,
     },
 };
+use tera::Tera;
 
 pub struct RustFormatter {
     sr2name: HashMap<StreamReference, String>,
@@ -30,9 +40,13 @@ pub struct RustFormatter {
     sr2memory: HashMap<StreamReference, StreamMemory>,
     construct_store: ConstructStore<Self>,
     output_folder: PathBuf,
+    // Whether to overwrite existing files
+    overwrite: bool,
     // for each expression we generate a separate function
     // this counter is incremented for each expression that is generated
     expr_counter: Mutex<usize>,
+    tera: Tera,
+    main: MainFunction,
 }
 
 impl StreamIrFormatter for RustFormatter {
@@ -44,14 +58,22 @@ impl StreamIrFormatter for RustFormatter {
 
     fn format(self, ir: streamir_lib::ir::StreamIr) -> Self::Return {
         let StreamIr { stmt, .. } = ir;
-        let cycle_function = CycleFunction(stmt);
-        let _ = self.call_function(self.main_file(), cycle_function, Vec::new());
+        let accept_event_function = AcceptEventFunction(stmt);
+        let _ =
+            self.call_self_function::<_, _, String>(self.main_file(), accept_event_function, &[]);
+        self.require_struct(self.main_file(), MonitorStruct);
+        self.main.insert_requirement(&self);
         self.generate_files()
     }
 }
 
 impl RustFormatter {
-    pub fn new(ir: &streamir_lib::ir::StreamIr, output_folder: PathBuf) -> Self {
+    pub fn new(
+        ir: &streamir_lib::ir::StreamIr,
+        output_folder: PathBuf,
+        overwrite: bool,
+        main: MainFunction,
+    ) -> Self {
         let (sr2name, sr2ty, sr2parameters, sr2memory) = ir
             .sr2memory
             .iter()
@@ -65,6 +87,19 @@ impl RustFormatter {
                 )
             })
             .multiunzip();
+        let mut tera = Tera::default();
+        static TEMPLATE_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/templates");
+
+        for entry in TEMPLATE_DIR.find("**/*").unwrap() {
+            if let DirEntry::File(template) = entry {
+                tera.add_raw_template(
+                    template.path().to_str().unwrap(),
+                    template.contents_utf8().unwrap(),
+                )
+                .unwrap();
+            }
+        }
+
         Self {
             sr2name,
             sr2ty,
@@ -73,6 +108,9 @@ impl RustFormatter {
             construct_store: ConstructStore::default(),
             output_folder,
             expr_counter: Mutex::new(0),
+            tera,
+            overwrite,
+            main,
         }
     }
 
@@ -80,8 +118,28 @@ impl RustFormatter {
         self.sr2name.keys().sorted().copied()
     }
 
+    pub(crate) fn inputs(&self) -> impl Iterator<Item = StreamReference> + '_ {
+        self.sr2name
+            .keys()
+            .filter(|o| matches!(o, StreamReference::In(_)))
+            .sorted()
+            .copied()
+    }
+
+    pub(crate) fn outputs(&self) -> impl Iterator<Item = StreamReference> + '_ {
+        self.sr2name
+            .keys()
+            .filter(|o| matches!(o, StreamReference::Out(_)))
+            .sorted()
+            .copied()
+    }
+
     pub(crate) fn stream_type(&self, sr: StreamReference) -> RustType {
-        self.sr2ty[&sr].clone().into()
+        self.lola_stream_type(sr).clone().into()
+    }
+
+    pub(crate) fn lola_stream_type(&self, sr: StreamReference) -> &Type {
+        &self.sr2ty[&sr]
     }
 
     pub(crate) fn stream_memory(&self, sr: StreamReference) -> &StreamMemory {
@@ -90,5 +148,27 @@ impl RustFormatter {
 
     pub(crate) fn stream_parameter(&self, sr: StreamReference) -> &[Parameter] {
         &self.sr2parameters[&sr]
+    }
+}
+
+struct MonitorStruct;
+
+impl StructDefinition for MonitorStruct {
+    fn key(&self) -> constructs::RequirementKey {
+        RequirementKey::MonitorStruct
+    }
+
+    fn struct_name(&self, f: &RustFormatter) -> String {
+        f.monitor_struct_name()
+    }
+
+    fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
+        f.require_struct(f.main_file(), StreamMemoryStruct);
+        f.call_function::<_, _, String>(f.main_file(), MonitorConstructor, &[]);
+        vec![StreamMemoryStruct.as_argument(f)]
+    }
+
+    fn visibility(&self) -> FunctionVisibility {
+        FunctionVisibility::Public
     }
 }

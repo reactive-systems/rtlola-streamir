@@ -15,8 +15,8 @@ use streamir_lib::{
 
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, RustType, StructDefinition},
-    io::{EventStruct, VerdictStruct},
-    RustFormatter,
+    io::{EventStruct, VerdictConstructor, VerdictStruct},
+    RustFormatter, StreamMemoryStruct,
 };
 
 mod eval;
@@ -42,17 +42,28 @@ impl DefaultStmtFormatter for RustFormatter {
             "{}.{name}.expect(\"Checked the existence with the guard\")",
             self.event_name()
         );
-        self.call_self_function(self.main_file(), input, vec![new_value])
+        format!(
+            "{}?;",
+            self.call_self_function(self.main_file(), input, &[new_value])
+        )
     }
 
     fn spawn(
         &self,
         sr: OutputReference,
-        _with: Option<Vec<Expr>>,
+        with: Option<Vec<Expr>>,
         _local_frequencies: Vec<LocalFreqRef>,
         _windows: Vec<WindowReference>,
     ) -> String {
-        format!("spawn{sr:?}")
+        if let Some(_with) = with {
+            todo!()
+        } else {
+            format!(
+                "self.{}.{}.spawn()?;",
+                StreamMemoryStruct.argument_name(self),
+                self.output_name(sr)
+            )
+        }
     }
 
     fn eval(&self, sr: OutputReference, with: Expr) -> String {
@@ -63,7 +74,10 @@ impl DefaultStmtFormatter for RustFormatter {
             .enumerate()
             .map(|(p, _)| self.cycle_parameter_name(p)) // the trailing comma is for a single parameter to still be a tuple
             .collect::<Vec<_>>();
-        self.call_self_function(self.main_file(), eval, instance)
+        format!(
+            "{}?;",
+            self.call_self_function(self.main_file(), eval, &instance)
+        )
     }
 
     fn close(
@@ -72,7 +86,15 @@ impl DefaultStmtFormatter for RustFormatter {
         _local_frequencies: Vec<LocalFreqRef>,
         _windows: Vec<WindowReference>,
     ) -> String {
-        format!("close{sr:?}")
+        if !self.stream_parameter(StreamReference::Out(sr)).is_empty() {
+            todo!()
+        } else {
+            format!(
+                "self.{}.{}.close()?;",
+                StreamMemoryStruct.argument_name(self),
+                self.output_name(sr)
+            )
+        }
     }
 
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> String {
@@ -120,7 +142,11 @@ impl FunctionDefinition for CycleFunction {
     }
 
     fn body(self, f: &RustFormatter) -> String {
-        f.stmt(self.0)
+        [
+            f.stmt(self.0),
+            f.call_function(f.main_file(), VerdictConstructor, &["self"]),
+        ]
+        .join("\n")
     }
 
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
@@ -138,7 +164,7 @@ impl FunctionDefinition for CycleFunction {
 
     fn returns(&self, f: &RustFormatter) -> Option<RustType> {
         f.require_struct(f.main_file(), VerdictStruct);
-        Some(VerdictStruct.as_ty(f))
+        Some(VerdictStruct.as_ty(f).result())
     }
 
     fn mut_self(&self) -> bool {

@@ -30,7 +30,7 @@ impl FunctionDefinition for HoldAccess {
     }
 
     fn returns(&self, f: &crate::RustFormatter) -> Option<RustType> {
-        Some(f.stream_type(self.0).optional().error())
+        Some(f.stream_type(self.0).optional().result())
     }
 
     fn visibility(&self) -> crate::constructs::FunctionVisibility {

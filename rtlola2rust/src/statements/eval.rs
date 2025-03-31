@@ -27,7 +27,7 @@ impl FunctionDefinition for EvalStatement {
         let buffer = f.get_stream_buffer_mut(streamir_lib::ir::StreamReference::Out(sr), &instance);
         vec![
             format!("let new_value = {expr}"),
-            format!("{buffer}.update(new_vale)?"),
+            format!("{buffer}.update(new_value)?"),
             "Ok(())".to_string(),
         ]
         .into_iter()
@@ -49,7 +49,7 @@ impl FunctionDefinition for EvalStatement {
     }
 
     fn returns(&self, _f: &crate::RustFormatter) -> Option<crate::RustType> {
-        Some(crate::RustType::Unit.error())
+        Some(crate::RustType::Unit.result())
     }
 
     fn visibility(&self) -> crate::constructs::FunctionVisibility {

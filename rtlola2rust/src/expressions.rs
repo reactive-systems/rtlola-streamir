@@ -14,7 +14,7 @@ use streamir_lib::{
 };
 use sync::SyncAccess;
 
-use crate::RustFormatter;
+use crate::{error::MonitorError, RustFormatter, StreamMemoryStruct, StructDefinition};
 
 mod get;
 mod hold;
@@ -24,9 +24,12 @@ mod sync;
 
 impl DefaultExprFormatter for RustFormatter {
     fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
-        let parameters = parameters.into_iter().map(|p| self.expr(p)).collect();
+        let parameters: Vec<_> = parameters.into_iter().map(|p| self.expr(p)).collect();
         let sync = SyncAccess(sr);
-        self.call_self_function(self.main_file(), sync, parameters)
+        format!(
+            "{}?",
+            self.call_self_function(self.main_file(), sync, &parameters)
+        )
     }
 
     fn offset_access(
@@ -43,15 +46,15 @@ impl DefaultExprFormatter for RustFormatter {
         args.insert(0, offset.to_string());
         let default = self.expr(default);
         let offset = OffsetAccess(sr);
-        let offset = self.call_self_function(self.main_file(), offset, args);
+        let offset = self.call_self_function(self.main_file(), offset, &args);
         format!("{offset}?.unwrap_or({default})")
     }
 
     fn hold_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
-        let parameters = parameters.into_iter().map(|p| self.expr(p)).collect();
+        let parameters: Vec<_> = parameters.into_iter().map(|p| self.expr(p)).collect();
         let hold = HoldAccess(sr);
         let default = self.expr(default);
-        let hold = self.call_self_function(self.main_file(), hold, parameters);
+        let hold = self.call_self_function(self.main_file(), hold, &parameters);
         format!("{hold}?.unwrap_or({default})")
     }
 
@@ -108,20 +111,20 @@ impl DefaultOperatorFormatter for RustFormatter {}
 impl RustFormatter {
     pub(crate) fn get_stream_value(&self, sr: StreamReference, offset: &str) -> String {
         let stream = self.stream_name(sr);
-        let mut res = format!("self.{}.{}", self.stream_memory_name(), stream);
+        let mut res = format!("self.{}.{}", StreamMemoryStruct.argument_name(self), stream);
         res += &match self.stream_parameter(sr) {
             [] => String::new(),
             [Parameter { name, .. }] => {
                 format!(
                     ".get_instance(&{name}).ok_or_else(|| {{ {} }})?",
-                    self.monitor_error_instance_not_found(&stream, name)
+                    MonitorError::instance_not_found(sr, name, self)
                 )
             }
             p => {
                 let instance = p.iter().map(|Parameter { name, ty: _ }| name).join(",");
                 format!(
                     ".get_instance(&({instance})).ok_or_else(|| {{ {} }})?",
-                    self.monitor_error_instance_not_found(&stream, &instance)
+                    MonitorError::instance_not_found(sr, &instance, self)
                 )
             }
         };
@@ -131,7 +134,7 @@ impl RustFormatter {
 
     pub(crate) fn get_stream_buffer_mut(&self, sr: StreamReference, parameter: &[&str]) -> String {
         let stream = self.stream_name(sr);
-        let mut res = format!("self.{}.{}", self.stream_memory_name(), stream);
+        let mut res = format!("self.{}.{}", StreamMemoryStruct.argument_name(self), stream);
 
         res += &match parameter {
             [] => String::new(),

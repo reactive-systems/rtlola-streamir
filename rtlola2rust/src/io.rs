@@ -1,6 +1,17 @@
-use streamir_lib::ir::StreamReference;
+use itertools::Itertools;
+use streamir_lib::{
+    formatter::{
+        files::{FilesFormatter, Requirement},
+        names::GetStreamName,
+    },
+    ir::{StreamReference, Type},
+};
 
-use crate::constructs::{RequirementKey, RustType, StructDefinition};
+use crate::{
+    api::verdicts_result_ty,
+    constructs::{RequirementKey, RustType, StructDefinition},
+    FunctionDefinition, MonitorStruct, RustFormatter,
+};
 
 pub(crate) struct EventStruct;
 
@@ -34,11 +45,101 @@ impl StructDefinition for VerdictStruct {
     }
 
     fn fields(&self, f: &crate::RustFormatter) -> Vec<(String, RustType)> {
+        f.add_requirement(f.main_file(), VerdictDisplay);
         f.sr2name
             .iter()
             .filter(|(sr, _)| matches!(sr, StreamReference::Out(_)))
             // TODO: parameterized streams
             .map(|(sr, name)| (name.clone(), RustType::from(f.sr2ty[sr].clone()).optional()))
+            .chain(std::iter::once((
+                f.time_argument_name(),
+                RustType::Other("Duration".into()),
+            )))
             .collect()
+    }
+}
+
+struct VerdictDisplay;
+
+impl Requirement<RustFormatter> for VerdictDisplay {
+    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+        RequirementKey::VerdictDisplay
+    }
+
+    fn format(self, formatter: &RustFormatter) -> String {
+        formatter.import(formatter.main_file(), "std::fmt::Display");
+        let fields = formatter
+            .outputs()
+            .map(|sr| {
+                let name = &formatter.stream_name(sr);
+                let memory = formatter.stream_memory(sr);
+                if memory.parameters().is_some() {
+                    todo!()
+                } else {
+                    format!(
+                        "writeln!(f, \"{{}}\", self.{}.as_ref().map(|v|{}).unwrap_or_else(||\"#\".into()))?;",
+                        name,
+                        if *formatter.lola_stream_type(sr) == Type::String {
+                            r#"format!("\"{v}\"")"#
+                        } else {
+                            "v.to_string()".into()
+                        }
+                    )
+                }
+            })
+            .join("\n");
+        format!(
+            "
+impl Display for Verdict {{
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{
+        {fields}
+		writeln!(f, \"{{}}\", self.time.as_secs_f64())
+        }}
+    }}"
+        )
+    }
+}
+
+pub(crate) struct VerdictConstructor;
+
+impl FunctionDefinition for VerdictConstructor {
+    fn name(&self, _f: &RustFormatter) -> String {
+        "new".into()
+    }
+
+    fn body(self, f: &RustFormatter) -> String {
+        let fields = f
+            .outputs()
+            .map(|sr| {
+                let name = f.stream_name(sr);
+                let get_access = "todo!()";
+                format!("{name}: {get_access}")
+            })
+            .chain([format!("time: todo!()")])
+            .join(",\n");
+        format!("Ok(Self {{\n{fields}\n}})")
+    }
+
+    fn method_of(&self, _f: &RustFormatter) -> Option<String> {
+        Some(VerdictStruct.struct_name(_f))
+    }
+
+    fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
+        vec![(
+            MonitorStruct.argument_name(_f),
+            MonitorStruct.as_ty(_f).mut_reference(),
+        )]
+    }
+
+    fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
+        Some(RustType::Other("Verdict".into()).result())
+    }
+
+    fn self_argument(&self, _f: &RustFormatter) -> bool {
+        false
+    }
+
+    fn key(&self) -> RequirementKey {
+        RequirementKey::VerdictConstructor
     }
 }

@@ -9,7 +9,7 @@ use streamir_lib::{
     ir::{InputReference, OutputReference, StreamReference, Type},
 };
 
-use crate::RustFormatter;
+use crate::{error::MonitorError, RustFormatter};
 
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
 /// Sorts the construct in the resulting files
@@ -17,16 +17,26 @@ use crate::RustFormatter;
 /// Constructs with keys listed higher at the enum declaration below are sorted higher in the resulting output files.
 pub enum RequirementKey {
     Import(String),
-    StreamBuffer,
+    MonitorError,
+    MonitorStruct,
+    MonitorConstructor,
+    StreamMemory,
+    StreamMemoryConstructor,
+    StreamBufferTrait,
+    StaticStreamBuffer,
     DynamicStreamBuffer,
     InstanceStreamBuffer,
     EventStruct,
     VerdictStruct,
+    VerdictConstructor,
+    VerdictDisplay,
     ExprFunction(usize),
-    StreamMemory,
     Cycle,
     StreamAccess(StreamAccessType),
     Statement(StatementType),
+    AcceptEventFunction,
+    CloseMonitor,
+    MainFunction,
 }
 
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
@@ -48,6 +58,10 @@ impl FilesFormatter for RustFormatter {
     fn get_construct_store(&self) -> &streamir_lib::formatter::files::ConstructStore<Self> {
         &self.construct_store
     }
+
+    fn overwrite(&self) -> bool {
+        self.overwrite
+    }
 }
 
 /// Trait to represent the definition of a function
@@ -60,6 +74,11 @@ pub(crate) trait FunctionDefinition {
     /// The struct this function is a method of (or None if not a method)
     fn method_of(&self, _f: &RustFormatter) -> Option<String> {
         None
+    }
+
+    /// Whether a `self` argument is added to the function
+    fn self_argument(&self, _f: &RustFormatter) -> bool {
+        self.method_of(_f).is_some()
     }
 
     /// The arguments of this function. A list of argument name-type pairs.
@@ -85,10 +104,14 @@ pub(crate) trait FunctionDefinition {
 
     /// The expression that is used to call the function with the given [Self::call_arguments].
     fn call_string(&self, f: &RustFormatter, args: Vec<String>) -> String {
-        if self.method_of(f).is_some() {
+        if self.self_argument(f) {
             format!("{}.{}({})", args[0], self.name(f), args[1..].join(", "))
         } else {
-            format!("{}({})", self.name(f), args.join(", "))
+            if let Some(m) = self.method_of(f) {
+                format!("{m}::{}({})", self.name(f), args.join(", "))
+            } else {
+                format!("{}({})", self.name(f), args.join(", "))
+            }
         }
     }
 
@@ -126,8 +149,9 @@ impl<F: FunctionDefinition> Requirement<RustFormatter> for FD<F> {
     fn format(self, formatter: &RustFormatter) -> String {
         let name = self.0.name(formatter);
         let method_of = self.0.method_of(formatter);
-        let s = method_of
-            .is_some()
+        let s = self
+            .0
+            .self_argument(formatter)
             .then(|| {
                 if self.0.mut_self() {
                     "&mut self,"
@@ -188,6 +212,11 @@ pub(crate) trait StructDefinition {
     fn as_argument(&self, _f: &RustFormatter) -> (String, RustType) {
         (self.argument_name(_f), self.as_ty(_f))
     }
+
+    /// A line that is inserted above the struct definition (for derive macros etc.)
+    fn decorator(&self, _f: &RustFormatter) -> Option<String> {
+        None
+    }
 }
 
 struct ST<E: StructDefinition>(E);
@@ -206,7 +235,12 @@ impl<E: StructDefinition> Requirement<RustFormatter> for ST<E> {
             .into_iter()
             .map(|(name, ty)| format!("{name}: {},", formatter.rust_ty(ty)))
             .join("\n");
-        format!("{vis}struct {name} {{\n{fields}\n}}")
+        let decorator = self
+            .0
+            .decorator(formatter)
+            .map(|s| format!("{s}\n"))
+            .unwrap_or_else(String::new);
+        format!("{decorator}{vis}struct {name} {{\n{fields}\n}}")
     }
 }
 
@@ -227,8 +261,12 @@ pub(crate) enum RustType {
     Other(String),
     Option(Box<RustType>),
     Result(Box<RustType>),
+    Tuple(Vec<RustType>),
     Usize,
     Unit,
+    SelfTy,
+    Ref(Box<RustType>),
+    MutRef(Box<RustType>),
 }
 
 impl From<Type> for RustType {
@@ -244,10 +282,25 @@ impl RustFormatter {
             RustType::Other(s) => s,
             RustType::Option(ty) => format!("Option<{}>", self.rust_ty(*ty)),
             RustType::Result(ty) => {
-                format!("Result<{}, {}", self.rust_ty(*ty), self.error_name())
+                MonitorError::add_requirement(self);
+                format!("Result<{}, {}>", self.rust_ty(*ty), self.error_name())
             }
             RustType::Usize => "usize".to_string(),
             RustType::Unit => "()".to_string(),
+            RustType::Tuple(inner) => match inner.len() {
+                0 => self.rust_ty(RustType::Unit),
+                1 => format!(
+                    "({},)",
+                    inner.into_iter().map(|s| self.rust_ty(s)).join(", ")
+                ),
+                2.. => format!(
+                    "({},)",
+                    inner.into_iter().map(|s| self.rust_ty(s)).join(", ")
+                ),
+            },
+            RustType::SelfTy => "Self".into(),
+            RustType::Ref(ty) => format!("&{}", self.rust_ty(*ty)),
+            RustType::MutRef(ty) => format!("&mut {}", self.rust_ty(*ty)),
         }
     }
 }
@@ -257,8 +310,16 @@ impl RustType {
         RustType::Option(Box::new(self))
     }
 
-    pub(crate) fn error(self) -> RustType {
+    pub(crate) fn result(self) -> RustType {
         RustType::Result(Box::new(self))
+    }
+
+    pub(crate) fn reference(self) -> RustType {
+        RustType::Ref(Box::new(self))
+    }
+
+    pub(crate) fn mut_reference(self) -> RustType {
+        RustType::MutRef(Box::new(self))
     }
 }
 
@@ -267,26 +328,32 @@ impl RustFormatter {
         self.output_folder.join("main.rs")
     }
 
-    pub(crate) fn call_function<F: FunctionDefinition, P: AsRef<Path>>(
+    pub(crate) fn call_function<F: FunctionDefinition, P: AsRef<Path>, S: AsRef<str>>(
         &self,
         file: P,
         f: F,
-        args: Vec<String>,
+        args: &[S],
     ) -> String {
+        let args: Vec<String> = args.iter().map(|a| a.as_ref().to_owned()).collect();
         let call = f.call_string(self, args);
         let fd = FD(f);
         self.add_requirement(file, fd);
         call
     }
 
-    pub(crate) fn call_self_function<F: FunctionDefinition, P: AsRef<Path>>(
+    pub(crate) fn call_self_function<F: FunctionDefinition, P: AsRef<Path>, S: AsRef<str>>(
         &self,
         file: P,
         f: F,
-        mut args: Vec<String>,
+        args: &[S],
     ) -> String {
-        args.insert(0, "self".into());
-        self.call_function(file, f, args)
+        let mut args: Vec<_> = args.iter().map(|s| s.as_ref()).collect();
+        args.insert(0, "self");
+        self.call_function(file, f, &args)
+    }
+
+    pub(crate) fn import<P: AsRef<Path>, S: AsRef<str>>(&self, file: P, i: S) {
+        self.add_requirement(file, Import(i.as_ref().to_owned()));
     }
 
     pub(crate) fn require_struct<E: StructDefinition, P: AsRef<Path>>(&self, file: P, s: E) {

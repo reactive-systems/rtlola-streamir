@@ -8,7 +8,7 @@ use streamir_lib::{
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, StructDefinition},
     io::EventStruct,
-    RustFormatter, RustType,
+    RustFormatter, RustType, StreamMemoryStruct,
 };
 
 impl DefaultGuardFormatter for RustFormatter {
@@ -21,7 +21,11 @@ impl DefaultGuardFormatter for RustFormatter {
     }
 
     fn alive(&self, sr: StreamReference) -> String {
-        format!("alive({sr:?}")
+        format!(
+            "self.{}.{}.is_alive()",
+            StreamMemoryStruct.argument_name(self),
+            self.stream_name(sr)
+        )
     }
 
     fn dynamic(&self, expr: Expr) -> String {
@@ -33,7 +37,7 @@ impl DefaultGuardFormatter for RustFormatter {
                     .collect()
             })
             .unwrap_or_else(Vec::new);
-        self.call_self_function(self.main_file(), DynamicGuard::new(expr, self), args)
+        self.call_self_function(self.main_file(), DynamicGuard::new(expr, self), &args)
     }
 
     fn global_freq(&self, duration: Duration) -> String {

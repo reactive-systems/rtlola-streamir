@@ -32,7 +32,7 @@ impl FunctionDefinition for SyncAccess {
     }
 
     fn returns(&self, f: &RustFormatter) -> Option<RustType> {
-        Some(f.stream_type(self.0).error())
+        Some(f.stream_type(self.0).result())
     }
 
     fn visibility(&self) -> crate::constructs::FunctionVisibility {
