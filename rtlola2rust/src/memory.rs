@@ -28,11 +28,11 @@ impl StructDefinition for StreamMemoryStruct {
                 let ty = f.stream_type(sr);
                 let ty = match m {
                     streamir_lib::ir::memory::StreamMemory::NoMemory => {
-                        f.add_requirement(f.main_file(), StaticStreamBuffer);
+                        f.add_requirement(StaticStreamBuffer);
                         StaticStreamBuffer::ty(ty, 1, f)
                     }
                     streamir_lib::ir::memory::StreamMemory::Static(buffer) => {
-                        f.add_requirement(f.main_file(), StaticStreamBuffer);
+                        f.add_requirement(StaticStreamBuffer);
                         StaticStreamBuffer::ty(
                             ty,
                             buffer.bound().expect("ensured by type checker"),
@@ -44,7 +44,7 @@ impl StructDefinition for StreamMemoryStruct {
                         has_spawn: _,
                         has_close: _,
                     } => {
-                        f.add_requirement(f.main_file(), DynamicStreamBuffer);
+                        f.add_requirement(DynamicStreamBuffer);
                         DynamicStreamBuffer::ty(
                             ty,
                             buffer.bound().expect("ensured by type checker"),
@@ -52,7 +52,7 @@ impl StructDefinition for StreamMemoryStruct {
                         )
                     }
                     streamir_lib::ir::memory::StreamMemory::Instances { buffer, parameter } => {
-                        f.add_requirement(f.main_file(), InstanceStreamBuffer);
+                        f.add_requirement(InstanceStreamBuffer);
                         InstanceStreamBuffer::ty(
                             ty,
                             buffer.bound().expect("ensured by type checker"),
@@ -67,6 +67,10 @@ impl StructDefinition for StreamMemoryStruct {
                 (f.stream_name(sr), RustType::Other(ty))
             })
             .collect()
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.memory_file()
     }
 }
 
@@ -103,7 +107,7 @@ impl FunctionDefinition for StreamMemoryConstructor {
                         StaticStreamBuffer::constructor()
                     }
                     streamir_lib::ir::memory::StreamMemory::Static(_) => {
-                        f.add_requirement(f.main_file(), StaticStreamBuffer);
+                        f.add_requirement(StaticStreamBuffer);
                         StaticStreamBuffer::constructor()
                     }
                     streamir_lib::ir::memory::StreamMemory::Dynamic {
@@ -111,11 +115,11 @@ impl FunctionDefinition for StreamMemoryConstructor {
                         has_spawn,
                         has_close: _,
                     } => {
-                        f.add_requirement(f.main_file(), DynamicStreamBuffer);
+                        f.add_requirement(DynamicStreamBuffer);
                         DynamicStreamBuffer::constructor(*has_spawn)
                     }
                     streamir_lib::ir::memory::StreamMemory::Instances { .. } => {
-                        f.add_requirement(f.main_file(), InstanceStreamBuffer);
+                        f.add_requirement(InstanceStreamBuffer);
                         InstanceStreamBuffer::constructor()
                     }
                 };
@@ -127,6 +131,10 @@ impl FunctionDefinition for StreamMemoryConstructor {
 
     fn key(&self) -> RequirementKey {
         RequirementKey::StreamMemoryConstructor
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.memory_file()
     }
 }
 
@@ -142,6 +150,10 @@ impl Requirement<RustFormatter> for StreamBufferTrait {
             .tera
             .render("stream_buffer/trait.rs", &Context::new())
             .unwrap()
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.memory_file()
     }
 }
 
@@ -163,11 +175,15 @@ impl Requirement<RustFormatter> for StaticStreamBuffer {
     }
 
     fn format(self, formatter: &RustFormatter) -> String {
-        formatter.add_requirement(formatter.main_file(), StreamBufferTrait);
+        formatter.add_requirement(StreamBufferTrait);
         formatter
             .tera
             .render("stream_buffer/static.rs", &Context::new())
             .unwrap()
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.memory_file()
     }
 }
 
@@ -189,11 +205,15 @@ impl Requirement<RustFormatter> for DynamicStreamBuffer {
     }
 
     fn format(self, formatter: &RustFormatter) -> String {
-        formatter.add_requirement(formatter.main_file(), StreamBufferTrait);
+        formatter.add_requirement(StreamBufferTrait);
         formatter
             .tera
             .render("stream_buffer/dynamic.rs", &Context::new())
             .unwrap()
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.memory_file()
     }
 }
 
@@ -219,10 +239,14 @@ impl Requirement<RustFormatter> for InstanceStreamBuffer {
     }
 
     fn format(self, formatter: &RustFormatter) -> String {
-        formatter.add_requirement(formatter.main_file(), StreamBufferTrait);
+        formatter.add_requirement(StreamBufferTrait);
         formatter
             .tera
             .render("stream_buffer/instance.rs", &Context::new())
             .unwrap()
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.memory_file()
     }
 }

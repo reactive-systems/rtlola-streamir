@@ -42,10 +42,7 @@ impl DefaultStmtFormatter for RustFormatter {
             "{}.{name}.expect(\"Checked the existence with the guard\")",
             self.event_name()
         );
-        format!(
-            "{}?;",
-            self.call_self_function(self.main_file(), input, &[new_value])
-        )
+        format!("{}?;", self.call_self_function(input, &[new_value]))
     }
 
     fn spawn(
@@ -74,10 +71,7 @@ impl DefaultStmtFormatter for RustFormatter {
             .enumerate()
             .map(|(p, _)| self.cycle_parameter_name(p)) // the trailing comma is for a single parameter to still be a tuple
             .collect::<Vec<_>>();
-        format!(
-            "{}?;",
-            self.call_self_function(self.main_file(), eval, &instance)
-        )
+        format!("{}?;", self.call_self_function(eval, &instance))
     }
 
     fn close(
@@ -144,13 +138,13 @@ impl FunctionDefinition for CycleFunction {
     fn body(self, f: &RustFormatter) -> String {
         [
             f.stmt(self.0),
-            f.call_function(f.main_file(), VerdictConstructor, &["self"]),
+            f.call_function(VerdictConstructor, &["self"]),
         ]
         .join("\n")
     }
 
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
-        f.require_struct(f.main_file(), EventStruct);
+        f.require_struct(EventStruct);
         vec![EventStruct.as_argument(f)]
     }
 
@@ -163,11 +157,15 @@ impl FunctionDefinition for CycleFunction {
     }
 
     fn returns(&self, f: &RustFormatter) -> Option<RustType> {
-        f.require_struct(f.main_file(), VerdictStruct);
+        f.require_struct(VerdictStruct);
         Some(VerdictStruct.as_ty(f).result())
     }
 
     fn mut_self(&self) -> bool {
         true
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
     }
 }

@@ -26,10 +26,7 @@ impl DefaultExprFormatter for RustFormatter {
     fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
         let parameters: Vec<_> = parameters.into_iter().map(|p| self.expr(p)).collect();
         let sync = SyncAccess(sr);
-        format!(
-            "{}?",
-            self.call_self_function(self.main_file(), sync, &parameters)
-        )
+        format!("{}?", self.call_self_function(sync, &parameters))
     }
 
     fn offset_access(
@@ -46,7 +43,7 @@ impl DefaultExprFormatter for RustFormatter {
         args.insert(0, offset.to_string());
         let default = self.expr(default);
         let offset = OffsetAccess(sr);
-        let offset = self.call_self_function(self.main_file(), offset, &args);
+        let offset = self.call_self_function(offset, &args);
         format!("{offset}?.unwrap_or({default})")
     }
 
@@ -54,7 +51,7 @@ impl DefaultExprFormatter for RustFormatter {
         let parameters: Vec<_> = parameters.into_iter().map(|p| self.expr(p)).collect();
         let hold = HoldAccess(sr);
         let default = self.expr(default);
-        let hold = self.call_self_function(self.main_file(), hold, &parameters);
+        let hold = self.call_self_function(hold, &parameters);
         format!("{hold}?.unwrap_or({default})")
     }
 

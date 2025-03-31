@@ -12,7 +12,7 @@ pub(crate) struct MonitorError;
 
 impl MonitorError {
     pub(crate) fn add_requirement(f: &RustFormatter) {
-        f.add_requirement(f.main_file(), MonitorError);
+        f.add_requirement(MonitorError);
     }
 
     pub(crate) fn instance_not_found(
@@ -40,5 +40,9 @@ impl Requirement<RustFormatter> for MonitorError {
 		}}",
             formatter.error_name()
         )
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.main_file()
     }
 }

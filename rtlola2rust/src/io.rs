@@ -8,7 +8,6 @@ use streamir_lib::{
 };
 
 use crate::{
-    api::verdicts_result_ty,
     constructs::{RequirementKey, RustType, StructDefinition},
     FunctionDefinition, MonitorStruct, RustFormatter,
 };
@@ -31,6 +30,10 @@ impl StructDefinition for EventStruct {
             .map(|(sr, name)| (name.clone(), RustType::from(f.sr2ty[sr].clone()).optional()))
             .collect()
     }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
+    }
 }
 
 pub(crate) struct VerdictStruct;
@@ -45,7 +48,7 @@ impl StructDefinition for VerdictStruct {
     }
 
     fn fields(&self, f: &crate::RustFormatter) -> Vec<(String, RustType)> {
-        f.add_requirement(f.main_file(), VerdictDisplay);
+        f.add_requirement(VerdictDisplay);
         f.sr2name
             .iter()
             .filter(|(sr, _)| matches!(sr, StreamReference::Out(_)))
@@ -57,6 +60,10 @@ impl StructDefinition for VerdictStruct {
             )))
             .collect()
     }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
+    }
 }
 
 struct VerdictDisplay;
@@ -67,7 +74,7 @@ impl Requirement<RustFormatter> for VerdictDisplay {
     }
 
     fn format(self, formatter: &RustFormatter) -> String {
-        formatter.import(formatter.main_file(), "std::fmt::Display");
+        formatter.import("std::fmt::Display", self.file(formatter));
         let fields = formatter
             .outputs()
             .map(|sr| {
@@ -97,6 +104,10 @@ impl Display for Verdict {{
         }}
     }}"
         )
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.main_file()
     }
 }
 
@@ -141,5 +152,9 @@ impl FunctionDefinition for VerdictConstructor {
 
     fn key(&self) -> RequirementKey {
         RequirementKey::VerdictConstructor
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
     }
 }

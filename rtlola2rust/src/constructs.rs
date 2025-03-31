@@ -119,6 +119,8 @@ pub(crate) trait FunctionDefinition {
     fn mut_self(&self) -> bool {
         false
     }
+
+    fn file(&self, _f: &RustFormatter) -> PathBuf;
 }
 
 pub(crate) enum FunctionVisibility {
@@ -181,11 +183,17 @@ impl<F: FunctionDefinition> Requirement<RustFormatter> for FD<F> {
             function
         }
     }
+
+    fn file(&self, formatter: &RustFormatter) -> PathBuf {
+        self.0.file(formatter)
+    }
 }
 
 /// Trait representing a struct definition
 pub(crate) trait StructDefinition {
     fn key(&self) -> RequirementKey;
+
+    fn file(&self, _f: &RustFormatter) -> PathBuf;
 
     /// The type name of the struct
     fn struct_name(&self, _f: &RustFormatter) -> String;
@@ -242,13 +250,21 @@ impl<E: StructDefinition> Requirement<RustFormatter> for ST<E> {
             .unwrap_or_else(String::new);
         format!("{decorator}{vis}struct {name} {{\n{fields}\n}}")
     }
+
+    fn file(&self, formatter: &RustFormatter) -> PathBuf {
+        self.0.file(formatter)
+    }
 }
 
-pub(crate) struct Import(String);
+pub(crate) struct Import(String, PathBuf);
 
 impl Requirement<RustFormatter> for Import {
     fn key(&self) -> RequirementKey {
         RequirementKey::Import(self.0.clone())
+    }
+
+    fn file(&self, _f: &RustFormatter) -> PathBuf {
+        self.1.clone()
     }
 
     fn format(self, _f: &RustFormatter) -> String {
@@ -328,37 +344,39 @@ impl RustFormatter {
         self.output_folder.join("main.rs")
     }
 
-    pub(crate) fn call_function<F: FunctionDefinition, P: AsRef<Path>, S: AsRef<str>>(
+    pub(crate) fn memory_file(&self) -> PathBuf {
+        self.main_file()
+    }
+
+    pub(crate) fn call_function<F: FunctionDefinition, S: AsRef<str>>(
         &self,
-        file: P,
         f: F,
         args: &[S],
     ) -> String {
         let args: Vec<String> = args.iter().map(|a| a.as_ref().to_owned()).collect();
         let call = f.call_string(self, args);
         let fd = FD(f);
-        self.add_requirement(file, fd);
+        self.add_requirement(fd);
         call
     }
 
-    pub(crate) fn call_self_function<F: FunctionDefinition, P: AsRef<Path>, S: AsRef<str>>(
+    pub(crate) fn call_self_function<F: FunctionDefinition, S: AsRef<str>>(
         &self,
-        file: P,
         f: F,
         args: &[S],
     ) -> String {
         let mut args: Vec<_> = args.iter().map(|s| s.as_ref()).collect();
         args.insert(0, "self");
-        self.call_function(file, f, &args)
+        self.call_function(f, &args)
     }
 
-    pub(crate) fn import<P: AsRef<Path>, S: AsRef<str>>(&self, file: P, i: S) {
-        self.add_requirement(file, Import(i.as_ref().to_owned()));
+    pub(crate) fn import<P: AsRef<Path>, S: AsRef<str>>(&self, i: S, into: P) {
+        self.add_requirement(Import(i.as_ref().to_owned(), into.as_ref().to_owned()));
     }
 
-    pub(crate) fn require_struct<E: StructDefinition, P: AsRef<Path>>(&self, file: P, s: E) {
+    pub(crate) fn require_struct<E: StructDefinition>(&self, s: E) {
         let ev = ST(s);
-        self.add_requirement(file, ev);
+        self.add_requirement(ev);
     }
 
     pub(crate) fn parameter_arguments(&self, sr: StreamReference) -> Vec<(String, RustType)> {

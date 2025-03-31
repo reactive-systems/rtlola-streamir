@@ -10,7 +10,7 @@ impl FunctionDefinition for OffsetAccess {
     }
 
     fn body(self, f: &crate::RustFormatter) -> String {
-        f.require_struct(f.main_file(), crate::memory::StreamMemoryStruct);
+        f.require_struct(crate::memory::StreamMemoryStruct);
         let get = f.get_stream_value(self.0, "offset");
         format!("Ok({get})")
     }
@@ -37,5 +37,9 @@ impl FunctionDefinition for OffsetAccess {
 
     fn visibility(&self) -> crate::constructs::FunctionVisibility {
         crate::constructs::FunctionVisibility::Crate
+    }
+
+    fn file(&self, _f: &crate::RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
     }
 }

@@ -59,9 +59,8 @@ impl StreamIrFormatter for RustFormatter {
     fn format(self, ir: streamir_lib::ir::StreamIr) -> Self::Return {
         let StreamIr { stmt, .. } = ir;
         let accept_event_function = AcceptEventFunction(stmt);
-        let _ =
-            self.call_self_function::<_, _, String>(self.main_file(), accept_event_function, &[]);
-        self.require_struct(self.main_file(), MonitorStruct);
+        let _ = self.call_self_function::<_, String>(accept_event_function, &[]);
+        self.require_struct(MonitorStruct);
         self.main.insert_requirement(&self);
         self.generate_files()
     }
@@ -163,12 +162,16 @@ impl StructDefinition for MonitorStruct {
     }
 
     fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
-        f.require_struct(f.main_file(), StreamMemoryStruct);
-        f.call_function::<_, _, String>(f.main_file(), MonitorConstructor, &[]);
+        f.require_struct(StreamMemoryStruct);
+        f.call_function::<_, String>(MonitorConstructor, &[]);
         vec![StreamMemoryStruct.as_argument(f)]
     }
 
     fn visibility(&self) -> FunctionVisibility {
         FunctionVisibility::Public
+    }
+
+    fn file(&self, _f: &RustFormatter) -> PathBuf {
+        _f.main_file()
     }
 }

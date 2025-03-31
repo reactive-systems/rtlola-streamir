@@ -63,7 +63,7 @@ function_names! {RustFormatter,
 
 impl RustFormatter {
     pub(crate) fn time_argument<P: AsRef<Path>>(&self, f: P) -> (String, RustType) {
-        self.import(f, "std::time::Duration");
+        self.import("std::time::Duration", f);
         (
             self.time_argument_name(),
             RustType::Other("Duration".into()),
@@ -71,7 +71,7 @@ impl RustFormatter {
     }
 
     pub(crate) fn start_time_argument<P: AsRef<Path>>(&self, f: P) -> (String, RustType) {
-        self.import(f, "std::time::Duration");
+        self.import("std::time::Duration", f);
         (
             self.start_time_argument_name(),
             RustType::Other("Duration".into()),

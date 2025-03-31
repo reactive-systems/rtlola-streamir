@@ -14,7 +14,7 @@ impl FunctionDefinition for SyncAccess {
     }
 
     fn body(self, f: &RustFormatter) -> String {
-        f.require_struct(f.main_file(), StreamMemoryStruct);
+        f.require_struct(StreamMemoryStruct);
         let get = f.get_stream_value(self.0, "0");
         format!("Ok({get}.expect(\"sync access\"))")
     }
@@ -37,5 +37,9 @@ impl FunctionDefinition for SyncAccess {
 
     fn visibility(&self) -> crate::constructs::FunctionVisibility {
         crate::constructs::FunctionVisibility::Crate
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
     }
 }

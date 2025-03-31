@@ -59,4 +59,8 @@ impl FunctionDefinition for EvalStatement {
     fn mut_self(&self) -> bool {
         true
     }
+
+    fn file(&self, _f: &crate::RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
+    }
 }

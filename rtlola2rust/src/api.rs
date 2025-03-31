@@ -23,13 +23,13 @@ impl FunctionDefinition for AcceptEventFunction {
     }
 
     fn body(self, f: &crate::RustFormatter) -> String {
-        f.call_self_function::<_, _, String>(f.main_file(), CloseMonitorFunction, &[]);
+        f.call_self_function::<_, String>(CloseMonitorFunction, &[]);
         [
             "let event = todo!();",
             "let mut verdicts = Vec::new();",
             &format!(
                 "verdicts.push({}?);",
-                f.call_self_function(f.main_file(), CycleFunction(self.0), &["event"])
+                f.call_self_function(CycleFunction(self.0), &["event"])
             ),
             "Ok(verdicts)",
         ]
@@ -58,6 +58,10 @@ impl FunctionDefinition for AcceptEventFunction {
     fn visibility(&self) -> FunctionVisibility {
         FunctionVisibility::Public
     }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
+    }
 }
 
 pub(crate) struct MonitorConstructor;
@@ -73,16 +77,12 @@ impl FunctionDefinition for MonitorConstructor {
 	{}: {}
 	}}",
             StreamMemoryStruct.argument_name(f),
-            f.call_function(
-                f.main_file(),
-                StreamMemoryConstructor,
-                &[f.start_time_argument_name()]
-            ),
+            f.call_function(StreamMemoryConstructor, &[f.start_time_argument_name()]),
         )
     }
 
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
-        f.import(f.main_file(), "std::time::Duration");
+        f.import("std::time::Duration", self.file(f));
         vec![(
             f.start_time_argument_name(),
             RustType::Other("Duration".into()),
@@ -107,6 +107,10 @@ impl FunctionDefinition for MonitorConstructor {
 
     fn visibility(&self) -> FunctionVisibility {
         FunctionVisibility::Public
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
     }
 }
 
@@ -145,5 +149,9 @@ impl FunctionDefinition for CloseMonitorFunction {
 
     fn visibility(&self) -> FunctionVisibility {
         FunctionVisibility::Public
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
     }
 }

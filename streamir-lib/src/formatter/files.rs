@@ -65,8 +65,9 @@ where
     }
 
     /// Adds a requirement to the construct store (inside the given `file`)
-    fn add_requirement<P: AsRef<Path>, R: Requirement<Self>>(&self, file: P, requirement: R) {
+    fn add_requirement<R: Requirement<Self>>(&self, requirement: R) {
         let key = requirement.key();
+        let file = requirement.file(self);
         let string = requirement.format(self);
         self.add_requirement_string(file, key, string);
     }
@@ -114,6 +115,10 @@ where
 pub trait Requirement<F: FilesFormatter> {
     /// The key of the requirement.
     fn key(&self) -> F::Key;
+
+    /// The file where the requirement should be written into
+    fn file(&self, formatter: &F) -> PathBuf;
+
     /// Format the requirement as a string.
     fn format(self, formatter: &F) -> String;
 }

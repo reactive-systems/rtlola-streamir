@@ -22,7 +22,7 @@ impl MainFunction {
         match self {
             MainFunction::NoMain => {}
             MainFunction::CsvOffline => {
-                f.add_requirement(f.main_file(), CsvOffline);
+                f.add_requirement(CsvOffline);
             }
         }
     }
@@ -70,16 +70,20 @@ impl Requirement<RustFormatter> for CsvOffline {
                 .collect::<Vec<_>>(),
         );
 
-        formatter.import(formatter.main_file(), "std::fs::File");
-        formatter.import(formatter.main_file(), "std::time::Duration");
-        formatter.import(formatter.main_file(), "std::io::BufReader");
-        formatter.import(formatter.main_file(), "std::io::BufRead");
-        formatter.import(formatter.main_file(), "std::process::exit");
-        formatter.import(formatter.main_file(), "core::ptr");
+        formatter.import("std::fs::File", self.file(formatter));
+        formatter.import("std::time::Duration", self.file(formatter));
+        formatter.import("std::io::BufReader", self.file(formatter));
+        formatter.import("std::io::BufRead", self.file(formatter));
+        formatter.import("std::process::exit", self.file(formatter));
+        formatter.import("core::ptr", self.file(formatter));
 
         formatter
             .tera
             .render("main_function/csv_offline.rs", &context)
             .unwrap()
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.main_file()
     }
 }

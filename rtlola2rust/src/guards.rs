@@ -37,7 +37,7 @@ impl DefaultGuardFormatter for RustFormatter {
                     .collect()
             })
             .unwrap_or_else(Vec::new);
-        self.call_self_function(self.main_file(), DynamicGuard::new(expr, self), &args)
+        self.call_self_function(DynamicGuard::new(expr, self), &args)
     }
 
     fn global_freq(&self, duration: Duration) -> String {
@@ -91,5 +91,9 @@ impl FunctionDefinition for DynamicGuard {
 
     fn key(&self) -> RequirementKey {
         RequirementKey::ExprFunction(self.1)
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
     }
 }
