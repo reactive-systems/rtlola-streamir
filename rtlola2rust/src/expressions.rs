@@ -1,4 +1,6 @@
+use get::GetAccess;
 use hold::HoldAccess;
+use is_fresh::IsFresh;
 use itertools::Itertools;
 use offset::OffsetAccess;
 use streamir_lib::{
@@ -16,7 +18,7 @@ use sync::SyncAccess;
 
 use crate::{error::MonitorError, RustFormatter, StreamMemoryStruct, StructDefinition};
 
-mod get;
+pub(crate) mod get;
 mod hold;
 mod is_fresh;
 mod offset;
@@ -56,11 +58,15 @@ impl DefaultExprFormatter for RustFormatter {
     }
 
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
-        todo!()
+        let parameters: Vec<_> = parameters.into_iter().map(|p| self.expr(p)).collect();
+        let call = self.call_self_function(GetAccess(sr), &parameters);
+        let default = self.expr(default);
+        format!("{call}.unwrap_or({default})")
     }
 
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
-        todo!()
+        let parameters: Vec<_> = parameters.into_iter().map(|p| self.expr(p)).collect();
+        self.call_self_function(IsFresh(sr), &parameters)
     }
 
     fn sliding_window_access(&self, wref: usize, default: Option<Expr>) -> String {

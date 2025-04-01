@@ -9,6 +9,7 @@ use streamir_lib::{
 
 use crate::{
     constructs::{RequirementKey, RustType, StructDefinition},
+    expressions::get::GetAccess,
     FunctionDefinition, MonitorStruct, RustFormatter,
 };
 
@@ -163,7 +164,7 @@ impl Requirement<RustFormatter> for VerdictDisplay {
                     todo!()
                 } else {
                     format!(
-                        "writeln!(f, \"{{}}\", self.{}.as_ref().map(|v|{}).unwrap_or_else(||\"#\".into()))?;",
+                        "write!(f, \"{{}},\", self.{}.as_ref().map(|v|{}).unwrap_or_else(||\"#\".into()))?;",
                         name,
                         if *formatter.lola_stream_type(sr) == Type::String {
                             r#"format!("\"{v}\"")"#
@@ -202,10 +203,10 @@ impl FunctionDefinition for VerdictConstructor {
             .outputs()
             .map(|sr| {
                 let name = f.stream_name(sr);
-                let get_access = "todo!()";
-                format!("{name}: {get_access}")
+                let get_access = f.call_function(GetAccess(sr), &[MonitorStruct.argument_name(f)]); // todo: parameters
+                format!("{name}: {get_access}?")
             })
-            .chain([format!("time: todo!()")])
+            .chain([format!("time: monitor.time")])
             .join(",\n");
         format!("Ok(Self {{\n{fields}\n}})")
     }

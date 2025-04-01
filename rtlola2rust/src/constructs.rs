@@ -46,6 +46,8 @@ pub enum StreamAccessType {
     SyncAccess(StreamReference),
     OffsetAccess(StreamReference),
     Hold(StreamReference),
+    IsFresh(StreamReference),
+    GetAccess(StreamReference),
 }
 
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]

@@ -40,6 +40,12 @@ function_names! {RustFormatter,
     /// The function name of the hold access function to a stream
     hold_access_function_name(stream): "{stream}_hold",
 
+    /// The function name of the is fresh access function to a stream
+    is_fresh_access_function_name(stream): "{stream}_is_fresh",
+
+    /// The function name of the get access function to a stream
+    get_access_function_name(stream): "{stream}_get",
+
     /// The function name of the function evaluating an expression
     expr_function_name(num): "expr_{num}",
 
