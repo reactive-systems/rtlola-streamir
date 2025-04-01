@@ -22,7 +22,7 @@ impl MonitorError {
     ) -> String {
         Self::add_requirement(f);
         let stream_name = f.stream_name(stream);
-        format!("{}::InstanceNotFound {{ stream: {stream_name}, instance: format!(\"{{:?}}\", {instance}) }}", f.error_name())
+        format!("{}::InstanceNotFound {{ stream: \"{stream_name}\", instance: format!(\"{{:?}}\", {instance}) }}", f.error_name())
     }
 }
 

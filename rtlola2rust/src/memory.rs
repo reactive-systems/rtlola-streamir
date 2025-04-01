@@ -222,9 +222,9 @@ pub(crate) struct InstanceStreamBuffer;
 impl InstanceStreamBuffer {
     fn ty(ty: RustType, len: usize, parameters: Vec<RustType>, f: &RustFormatter) -> String {
         format!(
-            "InstanceStreamBuffer<{}, {len}, {}>",
+            "InstanceStreamBuffer<{}, {}, {len}>",
+            f.rust_ty(RustType::Tuple(parameters)),
             f.rust_ty(ty),
-            f.rust_ty(RustType::Tuple(parameters))
         )
     }
 
@@ -240,6 +240,7 @@ impl Requirement<RustFormatter> for InstanceStreamBuffer {
 
     fn format(self, formatter: &RustFormatter) -> String {
         formatter.add_requirement(StreamBufferTrait);
+        formatter.import("std::collections::HashMap", self.file(formatter));
         formatter
             .tera
             .render("stream_buffer/instance.rs", &Context::new())

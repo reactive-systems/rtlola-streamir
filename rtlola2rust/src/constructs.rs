@@ -33,6 +33,7 @@ pub enum RequirementKey {
     VerdictConstructor,
     VerdictDisplay,
     ExprFunction(usize),
+    ClearActivations,
     Cycle,
     StreamAccess(StreamAccessType),
     Statement(StatementType),
@@ -287,6 +288,8 @@ pub(crate) enum RustType {
     SelfTy,
     Ref(Box<RustType>),
     MutRef(Box<RustType>),
+    Vec(Box<RustType>),
+    HashMap(Box<RustType>, Box<RustType>),
 }
 
 impl From<Type> for RustType {
@@ -321,6 +324,10 @@ impl RustFormatter {
             RustType::SelfTy => "Self".into(),
             RustType::Ref(ty) => format!("&{}", self.rust_ty(*ty)),
             RustType::MutRef(ty) => format!("&mut {}", self.rust_ty(*ty)),
+            RustType::Vec(inner) => format!("Vec<{}>", self.rust_ty(*inner)),
+            RustType::HashMap(from, to) => {
+                format!("HashMap<{}, {}>", self.rust_ty(*from), self.rust_ty(*to))
+            }
         }
     }
 }

@@ -3,6 +3,7 @@ use input::InputStatement;
 use itertools::Itertools;
 use streamir_lib::{
     formatter::{
+        expressions::ExprFormatter,
         guards::GuardFormatter,
         names::GetStreamName,
         statements::{DefaultStmtFormatter, StmtFormatter},
@@ -16,7 +17,7 @@ use streamir_lib::{
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, RustType, StructDefinition},
     io::{ExternalEventStruct, InternalEventStruct, VerdictConstructor, VerdictStruct},
-    RustFormatter, StreamMemoryStruct,
+    MonitorStruct, RustFormatter, StreamMemoryStruct,
 };
 
 mod eval;
@@ -28,7 +29,7 @@ impl DefaultStmtFormatter for RustFormatter {
             .stream_parameter(sr)
             .iter()
             .enumerate()
-            .map(|(p, _)| self.cycle_parameter_name(p)) // the trailing comma is for a single parameter to still be a tuple
+            .map(|(p, _)| self.cycle_parameter_name(p))
             .collect::<Vec<_>>();
         let instance = instance.iter().map(|s| s.as_str()).collect::<Vec<_>>();
         let buffer = self.get_stream_buffer_mut(sr, instance.as_slice());
@@ -52,8 +53,19 @@ impl DefaultStmtFormatter for RustFormatter {
         _local_frequencies: Vec<LocalFreqRef>,
         _windows: Vec<WindowReference>,
     ) -> String {
-        if let Some(_with) = with {
-            todo!()
+        if let Some(with) = with {
+            let parameter_assignment = with
+                .into_iter()
+                .enumerate()
+                .map(|(p, expr)| {
+                    format!(
+                        "let {} = {};",
+                        self.cycle_parameter_name(p),
+                        self.expr(expr)
+                    )
+                })
+                .join("\n");
+            format!("{parameter_assignment}\ntodo!()")
         } else {
             format!(
                 "self.{}.{}.spawn()?;",
@@ -81,7 +93,17 @@ impl DefaultStmtFormatter for RustFormatter {
         _windows: Vec<WindowReference>,
     ) -> String {
         if !self.stream_parameter(StreamReference::Out(sr)).is_empty() {
-            todo!()
+            let instance = self
+                .stream_parameter(StreamReference::Out(sr))
+                .iter()
+                .enumerate()
+                .map(|(p, _)| self.cycle_parameter_name(p))
+                .join(",");
+            format!(
+                "self.{}.{}.close(({instance},))?;",
+                StreamMemoryStruct.argument_name(self),
+                self.output_name(sr)
+            )
         } else {
             format!(
                 "self.{}.{}.close()?;",
@@ -113,7 +135,8 @@ impl DefaultStmtFormatter for RustFormatter {
             .join(",");
         let stream_name = self.stream_name(sr);
         format!(
-            "for ({parameter_names}) in {stream_name}.alive_instances() {{\n{}\n}}",
+            "for ({parameter_names},) in self.{}.{stream_name}.alive_parameters() {{\n{}\n}}",
+            StreamMemoryStruct.argument_name(self),
             self.stmt(inner)
         )
     }
@@ -137,14 +160,22 @@ impl FunctionDefinition for CycleFunction {
 
     fn body(self, f: &RustFormatter) -> String {
         [
-            format!(
+            &format!(
                 "self.{} = {}.{};",
                 f.time_argument_name(),
                 InternalEventStruct.argument_name(f),
                 f.time_argument_name()
             ),
-            f.stmt(self.0),
-            f.call_function(VerdictConstructor, &["self"]),
+            &f.stmt(self.0),
+            &format!(
+                "let verdict = {}?;",
+                f.call_self_function::<_, String>(VerdictConstructor, &[])
+            ),
+            &format!(
+                "{};",
+                f.call_self_function::<_, String>(ClearActivationsFunction, &[])
+            ),
+            "Ok(verdict)",
         ]
         .join("\n")
     }
@@ -169,6 +200,43 @@ impl FunctionDefinition for CycleFunction {
 
     fn mut_self(&self) -> bool {
         true
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
+    }
+}
+
+pub(crate) struct ClearActivationsFunction;
+
+impl FunctionDefinition for ClearActivationsFunction {
+    fn name(&self, _f: &RustFormatter) -> String {
+        _f.clear_activations_function_name()
+    }
+
+    fn body(self, f: &RustFormatter) -> String {
+        f.streams()
+            .map(|s| {
+                format!(
+                    "self.{}.{}.{}();",
+                    StreamMemoryStruct.argument_name(f),
+                    f.stream_name(s),
+                    f.clear_activation_function_name()
+                )
+            })
+            .join("\n")
+    }
+
+    fn method_of(&self, _f: &RustFormatter) -> Option<String> {
+        Some(MonitorStruct.struct_name(_f))
+    }
+
+    fn mut_self(&self) -> bool {
+        true
+    }
+
+    fn key(&self) -> RequirementKey {
+        RequirementKey::ClearActivations
     }
 
     fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {

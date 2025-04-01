@@ -1,13 +1,13 @@
 #[derive(Debug, Clone)]
 pub(crate) struct InstanceStreamBuffer<
-    Parameter: Eq + Hash + Clone,
+    Parameter: Eq + std::hash::Hash + Clone,
     StreamType: Clone,
     const STREAM_SIZE: usize,
 > {
     stream_buffer: HashMap<Parameter, StreamBuffer<StreamType, STREAM_SIZE>>,
 }
 
-impl<Parameter: Eq + Hash + Clone, StreamType: Clone, const STREAM_SIZE: usize>
+impl<Parameter: Eq + std::hash::Hash + Clone, StreamType: Clone, const STREAM_SIZE: usize>
     InstanceStreamBuffer<Parameter, StreamType, STREAM_SIZE>
 {
     pub(crate) fn new() -> Self {

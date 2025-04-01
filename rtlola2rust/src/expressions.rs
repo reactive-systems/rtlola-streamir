@@ -117,16 +117,10 @@ impl RustFormatter {
         let mut res = format!("self.{}.{}", StreamMemoryStruct.argument_name(self), stream);
         res += &match self.stream_parameter(sr) {
             [] => String::new(),
-            [Parameter { name, .. }] => {
-                format!(
-                    ".get_instance(&{name}).ok_or_else(|| {{ {} }})?",
-                    MonitorError::instance_not_found(sr, name, self)
-                )
-            }
             p => {
                 let instance = p.iter().map(|Parameter { name, ty: _ }| name).join(",");
                 format!(
-                    ".get_instance(&({instance})).ok_or_else(|| {{ {} }})?",
+                    ".get_instance(&({instance},)).ok_or_else(|| {{ {} }})?",
                     MonitorError::instance_not_found(sr, &instance, self)
                 )
             }
@@ -141,14 +135,9 @@ impl RustFormatter {
 
         res += &match parameter {
             [] => String::new(),
-            [p] => {
-                format!(
-                    ".get_instance_mut(&{p}).expect(\"Cannot happen! Checked by RTLola Typechecker\")"
-                )
-            }
             p => {
                 format!(
-                    ".get_instance_mut(&({})).expect(\"Cannot happen! Checked by RTLola Typechecker\")",p.into_iter().join(",")
+                    ".get_instance_mut(&({},)).expect(\"Cannot happen! Checked by RTLola Typechecker\")",p.into_iter().join(",")
                 )
             }
         };

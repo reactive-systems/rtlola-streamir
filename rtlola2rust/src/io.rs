@@ -10,7 +10,7 @@ use streamir_lib::{
 use crate::{
     constructs::{RequirementKey, RustType, StructDefinition},
     expressions::get::GetAccess,
-    FunctionDefinition, MonitorStruct, RustFormatter,
+    FunctionDefinition, MonitorStruct, RustFormatter, StreamMemoryStruct,
 };
 
 pub(crate) struct ExternalEventStruct;
@@ -34,6 +34,10 @@ impl StructDefinition for ExternalEventStruct {
 
     fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
         _f.main_file()
+    }
+
+    fn visibility(&self) -> crate::FunctionVisibility {
+        crate::FunctionVisibility::Public
     }
 }
 
@@ -132,8 +136,24 @@ impl StructDefinition for VerdictStruct {
         f.sr2name
             .iter()
             .filter(|(sr, _)| matches!(sr, StreamReference::Out(_)))
-            // TODO: parameterized streams
-            .map(|(sr, name)| (name.clone(), RustType::from(f.sr2ty[sr].clone()).optional()))
+            .map(|(sr, name)| {
+                let parameters = f.stream_parameter(*sr);
+                if parameters.is_empty() {
+                    (name.clone(), RustType::from(f.sr2ty[sr].clone()).optional())
+                } else {
+                    let parameter = parameters
+                        .iter()
+                        .map(|p| RustType::from(p.ty.clone()))
+                        .collect();
+                    (
+                        name.clone(),
+                        RustType::HashMap(
+                            Box::new(RustType::Tuple(parameter)),
+                            Box::new(f.sr2ty[sr].clone().into()),
+                        ),
+                    )
+                }
+            })
             .chain(std::iter::once((
                 f.time_argument_name(),
                 RustType::Other("Duration".into()),
@@ -161,7 +181,9 @@ impl Requirement<RustFormatter> for VerdictDisplay {
                 let name = &formatter.stream_name(sr);
                 let memory = formatter.stream_memory(sr);
                 if memory.parameters().is_some() {
-                    todo!()
+                    // TODO: we can't display parameterized streams in csv
+                    // for now, simply display a symbol indicating if any instance was updated
+                        format!("write!(f, \"{{}},\", if self.{}.is_empty() {{\"#\"}} else {{\"!\"}});", name)
                 } else {
                     format!(
                         "write!(f, \"{{}},\", self.{}.as_ref().map(|v|{}).unwrap_or_else(||\"#\".into()))?;",
@@ -203,8 +225,18 @@ impl FunctionDefinition for VerdictConstructor {
             .outputs()
             .map(|sr| {
                 let name = f.stream_name(sr);
-                let get_access = f.call_function(GetAccess(sr), &[MonitorStruct.argument_name(f)]); // todo: parameters
-                format!("{name}: {get_access}?")
+                if f.stream_parameter(sr).is_empty() {
+                    let get_access =
+                        f.call_function(GetAccess(sr), &[MonitorStruct.argument_name(f)]); // todo: parameters
+                    format!("{name}: {get_access}?")
+                } else {
+                    format!(
+                        "{name}: {}.{}.{name}.{}()?",
+                        MonitorStruct.argument_name(f),
+                        StreamMemoryStruct.argument_name(f),
+                        f.fresh_instances_function()
+                    )
+                }
             })
             .chain([format!("time: monitor.time")])
             .join(",\n");

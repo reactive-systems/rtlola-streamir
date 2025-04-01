@@ -8,7 +8,7 @@ use streamir_lib::{
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, StructDefinition},
     io::InternalEventStruct,
-    RustFormatter, RustType, StreamMemoryStruct,
+    MonitorStruct, RustFormatter, RustType, StreamMemoryStruct,
 };
 
 impl DefaultGuardFormatter for RustFormatter {
@@ -37,7 +37,10 @@ impl DefaultGuardFormatter for RustFormatter {
                     .collect()
             })
             .unwrap_or_else(Vec::new);
-        self.call_self_function(DynamicGuard::new(expr, self), &args)
+        format!(
+            "{}?",
+            self.call_self_function(DynamicGuard::new(expr, self), &args)
+        )
     }
 
     fn global_freq(&self, duration: Duration) -> String {
@@ -73,6 +76,10 @@ impl FunctionDefinition for DynamicGuard {
         f.expr_function_name(self.1)
     }
 
+    fn method_of(&self, _f: &RustFormatter) -> Option<String> {
+        Some(MonitorStruct.struct_name(_f))
+    }
+
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         if let Some(sr) = self.0.contains_parameter_access() {
             f.parameter_arguments(sr)
@@ -82,11 +89,11 @@ impl FunctionDefinition for DynamicGuard {
     }
 
     fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
-        Some(self.0.ty.clone().into())
+        Some(RustType::from(self.0.ty.clone()).result())
     }
 
     fn body(self, f: &RustFormatter) -> String {
-        f.expr(self.0)
+        format!("Ok({})", f.expr(self.0))
     }
 
     fn key(&self) -> RequirementKey {

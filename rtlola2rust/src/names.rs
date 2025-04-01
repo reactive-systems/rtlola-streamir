@@ -58,7 +58,16 @@ function_names! {RustFormatter,
     /// The name of the argument holding the start time of the monitor
     start_time_argument_name(): "start_time",
     /// The name of the argument holding the time of an event
-    time_argument_name(): "time"
+    time_argument_name(): "time",
+
+    /// The name of the function to clear all activations of streams at the end of the cycle
+    clear_activations_function_name(): "clear_activations",
+
+    /// The name of the function to clear the activation of a buffer at the end of the cycle
+    clear_activation_function_name(): "clear_activation",
+
+    /// The method of the instance buffer returning all fresh instances with their value
+    fresh_instances_function(): "fresh_instances"
 }
 
 impl RustFormatter {
