@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
 use streamir_lib::{
     formatter::names::GetStreamName,
@@ -67,7 +67,9 @@ function_names! {RustFormatter,
     clear_activation_function_name(): "clear_activation",
 
     /// The method of the instance buffer returning all fresh instances with their value
-    fresh_instances_function(): "fresh_instances"
+    fresh_instances_function(): "fresh_instances",
+
+    deadline_enum_name(): "Deadline"
 }
 
 impl RustFormatter {
@@ -85,5 +87,9 @@ impl RustFormatter {
             self.start_time_argument_name(),
             RustType::Other("Duration".into()),
         )
+    }
+
+    pub(crate) fn format_duration_name(&self, d: Duration) -> String {
+        todo!()
     }
 }

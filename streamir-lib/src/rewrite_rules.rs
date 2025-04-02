@@ -14,6 +14,8 @@ use crate::ir::{
 };
 mod common_guards_outside;
 pub use common_guards_outside::MoveCommonGuardsOutside;
+mod remove_spawn;
+pub use remove_spawn::RemoveSpawn;
 mod assign;
 pub use assign::IterateAssign;
 mod combine_if;

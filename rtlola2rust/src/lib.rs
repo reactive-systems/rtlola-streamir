@@ -7,6 +7,7 @@ mod io;
 mod main_function;
 mod memory;
 mod names;
+mod schedule;
 mod statements;
 mod types;
 

@@ -28,7 +28,10 @@ mod tests_unparameterized {
             let inputs = Inputs($event);
             let optimized_verdict = $optimized.accept_event(inputs.clone(), $ts);
             let unoptimized_verdict = $unoptimized.accept_event(inputs.clone(), $ts).only_value();
-            assert_eq!(&optimized_verdict, &unoptimized_verdict);
+            assert_eq!(
+                &optimized_verdict, &unoptimized_verdict,
+                "mismatch between optimized and unoptimized"
+            );
             let Verdict {
                 timed,
                 ts: event_ts,
@@ -276,8 +279,8 @@ mod tests_unparameterized {
     fn sliding_windows() {
         let spec = "input a: Int16\n\
         input b: Float64\n\
-        output sum: Int16 @0.25Hz := a.aggregate(over: 40s, using: sum)\n\
-        output count: UInt16 @0.25Hz := a.aggregate(over: 40s, using: count)\n\
+        output sum: Int16 @0.25Hz := a.aggregate(over: 40s, using: sum)
+        output count: UInt16 @0.25Hz := a.aggregate(over: 40s, using: count)
         output avg @0.25Hz := b.aggregate(over: 40s, using: avg).defaults(to: -3.0)";
         let (mut optimized, mut unoptimized) = setup(spec);
         let mut ts = Duration::from_secs_f64(0.1);

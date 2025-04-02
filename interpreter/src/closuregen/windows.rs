@@ -268,25 +268,38 @@ impl<E: Event> Closuregen<E> {
     }
 }
 
-impl<E: Event> Closuregen<E> {
+impl<E: Event + 'static> Closuregen<E> {
     pub(crate) fn compile_instance_spawn(&self, wref: WindowReference) -> CompiledStmt<E> {
         match wref {
             WindowReference::Sliding(idx) => {
                 let Window {
                     wref: _,
                     op: _,
-                    target: _,
+                    target,
                     caller: _,
                     origin: _,
                     origin_pacing,
                     kind: _,
                     ty: _,
                 } = &self.wref2window[&wref];
+                let target_idx = target.out_idx().parameterized_idx();
                 let spawn_window_instance = move |ctx: &mut EvaluationContext, ts| {
                     let mut base = ctx.memory.sliding_windows[idx].clone();
                     base.activate(ts);
                     ctx.memory.instanced_sliding_windows[idx]
                         .insert(ctx.parameter.clone().unwrap(), base);
+                    if ctx.instances[target_idx]
+                        .eval
+                        .iter()
+                        .any(|i| **i == ctx.parameter.as_ref().unwrap().as_slice())
+                    {
+                        let v = ctx.memory.get_output_instance_value(
+                            target_idx,
+                            ctx.parameter.as_ref().unwrap(),
+                            0,
+                        );
+                        ctx.memory.sliding_windows[idx].accept_value(v, ctx.ts);
+                    }
                 };
                 match origin_pacing {
                     Guard::GlobalFreq(_duration) => CompiledStmt::new(move |_, ctx| {
@@ -305,13 +318,40 @@ impl<E: Event> Closuregen<E> {
     pub(crate) fn compile_dynamic_spawn(&self, wref: WindowReference) -> CompiledStmt<E> {
         match wref {
             WindowReference::Sliding(idx) => {
-                let Window { origin_pacing, .. } = &self.wref2window[&wref];
+                let Window {
+                    origin_pacing,
+                    target,
+                    ..
+                } = &self.wref2window[&wref];
+
+                let add_fresh_value = match *target {
+                    StreamReference::In(i) => CompiledStmt::new(move |_ev, ctx| {
+                        if ctx.fresh_inputs.contains(i) {
+                            let v = ctx.memory.get_input_value(i, 0);
+                            ctx.memory.sliding_windows[idx].accept_value(v, ctx.ts);
+                        }
+                    }),
+                    StreamReference::Out(OutputReference::Unparameterized(o)) => {
+                        CompiledStmt::new(move |_ev, ctx| {
+                            if ctx.fresh_outputs.contains(o) {
+                                let v = ctx.memory.get_output_value(o, 0);
+                                ctx.memory.sliding_windows[idx].accept_value(v, ctx.ts);
+                            }
+                        })
+                    }
+                    StreamReference::Out(OutputReference::Parameterized(_)) => {
+                        unreachable!()
+                    }
+                };
+
                 match origin_pacing {
                     Guard::GlobalFreq(_) => CompiledStmt::new(move |_ev, ctx| {
                         ctx.memory.sliding_windows[idx].activate(Duration::new(0, 0));
+                        add_fresh_value.execute(_ev, ctx);
                     }),
                     Guard::LocalFreq(_) => CompiledStmt::new(move |_ev, ctx| {
                         ctx.memory.sliding_windows[idx].activate(ctx.ts);
+                        add_fresh_value.execute(_ev, ctx);
                     }),
                     _ => unreachable!(),
                 }

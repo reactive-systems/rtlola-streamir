@@ -506,3 +506,54 @@ impl Type {
         }
     }
 }
+
+impl StreamIr {
+    pub fn all_periodic_pacings(&self) -> (Vec<Duration>, Vec<&LocalFreq>) {
+        let global_freqs = self.stmt.all_global_freqs().into_iter().collect();
+        let local_freqs = self.lref2lfreq.values().collect();
+        (global_freqs, local_freqs)
+    }
+}
+
+impl Stmt {
+    fn all_global_freqs(&self) -> HashSet<Duration> {
+        match self {
+            Stmt::Skip
+            | Stmt::Shift(_)
+            | Stmt::Input(_)
+            | Stmt::Spawn { .. }
+            | Stmt::Eval { .. }
+            | Stmt::Close { .. } => HashSet::new(),
+            Stmt::Parallel(stmts) | Stmt::Seq(stmts) => {
+                stmts.iter().flat_map(|s| s.all_global_freqs()).collect()
+            }
+            Stmt::Iterate { stmt, .. } | Stmt::Assign { stmt, .. } => stmt.all_global_freqs(),
+            Stmt::If(IfStmt { guard, cons, alt }) => cons
+                .all_global_freqs()
+                .into_iter()
+                .chain(alt.all_global_freqs())
+                .chain(guard.all_global_freqs())
+                .collect(),
+        }
+    }
+}
+
+impl Guard {
+    fn all_global_freqs(&self) -> HashSet<Duration> {
+        match self {
+            Guard::GlobalFreq(duration) => vec![*duration].into_iter().collect(),
+            Guard::And { lhs, rhs } | Guard::Or { lhs, rhs } => lhs
+                .all_global_freqs()
+                .into_iter()
+                .chain(rhs.all_global_freqs())
+                .collect(),
+            Guard::Constant(_)
+            | Guard::Stream(_)
+            | Guard::LocalFreq(_)
+            | Guard::Alive(_)
+            | Guard::Dynamic(_)
+            | Guard::FastAnd(_)
+            | Guard::FastOr(_) => HashSet::new(),
+        }
+    }
+}

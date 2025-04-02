@@ -26,6 +26,7 @@ pub enum RequirementKey {
     StaticStreamBuffer,
     DynamicStreamBuffer,
     InstanceStreamBuffer,
+    DeadlineEnum,
     ExternalEventStruct,
     InternalEventStruct,
     InternalEventFromExternal,
@@ -277,6 +278,72 @@ impl Requirement<RustFormatter> for Import {
     }
 }
 
+pub(crate) trait EnumDefinition {
+    fn key(&self) -> RequirementKey;
+
+    fn file(&self, _f: &RustFormatter) -> PathBuf;
+
+    /// The type name of the struct
+    fn enum_name(&self, _f: &RustFormatter) -> String;
+
+    /// The typical name of the argument/variable of this type.
+    fn argument_name(&self, _f: &RustFormatter) -> String {
+        self.enum_name(_f).to_lowercase()
+    }
+
+    /// The fields of the struct
+    fn variants(&self, _f: &RustFormatter) -> Vec<String>;
+
+    /// The visibility of the struct
+    fn visibility(&self) -> FunctionVisibility {
+        FunctionVisibility::Private
+    }
+
+    /// Returns the struct as a type
+    fn as_ty(&self, _f: &RustFormatter) -> RustType {
+        RustType::Other(self.enum_name(_f))
+    }
+
+    /// Returns the pair to use the struct as an argument to another function.
+    fn as_argument(&self, _f: &RustFormatter) -> (String, RustType) {
+        (self.argument_name(_f), self.as_ty(_f))
+    }
+
+    /// A line that is inserted above the struct definition (for derive macros etc.)
+    fn decorator(&self, _f: &RustFormatter) -> Option<String> {
+        None
+    }
+}
+
+struct ED<E: EnumDefinition>(E);
+
+impl<E: EnumDefinition> Requirement<RustFormatter> for ED<E> {
+    fn key(&self) -> RequirementKey {
+        self.0.key()
+    }
+
+    fn format(self, formatter: &RustFormatter) -> String {
+        let vis = self.0.visibility().prefix_str();
+        let name = self.0.enum_name(formatter);
+        let variants = self
+            .0
+            .variants(formatter)
+            .into_iter()
+            .map(|variant| format!("{variant},"))
+            .join("\n");
+        let decorator = self
+            .0
+            .decorator(formatter)
+            .map(|s| format!("{s}\n"))
+            .unwrap_or_else(String::new);
+        format!("{decorator}{vis}enum {name} {{\n{variants}\n}}")
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> PathBuf {
+        self.0.file(formatter)
+    }
+}
+
 pub(crate) enum RustType {
     Lola(Type),
     Other(String),
@@ -387,6 +454,11 @@ impl RustFormatter {
 
     pub(crate) fn require_struct<E: StructDefinition>(&self, s: E) {
         let ev = ST(s);
+        self.add_requirement(ev);
+    }
+
+    pub(crate) fn require_enum<E: EnumDefinition>(&self, s: E) {
+        let ev = ED(s);
         self.add_requirement(ev);
     }
 
