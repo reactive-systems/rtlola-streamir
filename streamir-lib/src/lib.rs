@@ -16,12 +16,12 @@
 
 use formatter::StreamIrFormatter;
 use ir::{LoweringError, StreamIr};
-use rewrite_rules::MoveCommonGuardsOutside;
 use rewrite_rules::{
     CombineIf, CombineIterate, CombineNestedIf, CombineSeq, FastGuards, ImpliedGuards,
-    IterateAssign, MemoryOptimizations, MoveIfOutside, RemoveIfs, RemoveShift, RemoveSkip,
-    RewriteError, RewriteRule, Rewriter, SimplifyGuard,
+    IterateAssign, MemoryOptimizations, MoveIfOutside, RemoveClose, RemoveIfs, RemoveShift,
+    RemoveSkip, RewriteError, RewriteRule, Rewriter, SimplifyGuard,
 };
+use rewrite_rules::{MoveCommonGuardsOutside, RemoveSpawn};
 pub use rtlola_frontend::FrontendConfig;
 pub use rtlola_frontend::ParserConfig;
 use rtlola_frontend::RtLolaError;
@@ -84,6 +84,8 @@ pub fn optimize_all(ir: StreamIr) -> Result<StreamIr, RewriteError> {
             Box::new(RemoveIfs),
             Box::new(RemoveShift),
             Box::new(MemoryOptimizations),
+            Box::new(RemoveSpawn),
+            Box::new(RemoveClose),
         ],
     )?;
     optimize(ir, vec![Box::new(FastGuards)])

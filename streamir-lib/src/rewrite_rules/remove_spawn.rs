@@ -20,15 +20,19 @@ impl RewriteRule for RemoveSpawn {
     ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
             Stmt::Spawn { sr, .. } => match &memory[&StreamReference::Out(sr)].buffer {
-                StreamMemory::NoMemory | StreamMemory::Static(_) => {
-                    Ok((Stmt::Skip, ChangeSet::local_change()))
-                }
+                StreamMemory::NoMemory
+                | StreamMemory::Static(_)
+                | StreamMemory::Dynamic {
+                    buffer: _,
+                    has_spawn: true,
+                    has_close: _,
+                } => Ok((Stmt::Skip, ChangeSet::local_change())),
                 StreamMemory::Dynamic {
-                    buffer,
-                    has_spawn,
-                    has_close,
-                } => todo!(),
-                StreamMemory::Instances { buffer, parameter } => todo!(),
+                    buffer: _,
+                    has_spawn: false,
+                    has_close: _,
+                }
+                | StreamMemory::Instances { .. } => Ok((stmt, ChangeSet::default())),
             },
             other => Ok((other, ChangeSet::default())),
         }
