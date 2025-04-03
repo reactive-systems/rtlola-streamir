@@ -23,12 +23,9 @@ impl RewriteRule for IterateAssign {
         match stmt {
             Stmt::Iterate { sr, stmt } => match *stmt {
                 Stmt::If(IfStmt { guard, cons, alt }) if matches!(*alt, Stmt::Skip) => {
-                    match guard.split_unique_parameter(
-                        memory
-                            .get(&StreamReference::Out(sr[0]))
-                            .unwrap()
-                            .num_parameters(),
-                    ) {
+                    match guard
+                        .split_unique_parameter(memory.get(&sr[0].sr()).unwrap().num_parameters())
+                    {
                         Ok((assignment, remaining)) => Ok((
                             Stmt::Assign {
                                 parameter_expr: assignment,

@@ -135,6 +135,11 @@ impl RustFormatter {
 
         res += &match parameter {
             [] => String::new(),
+            [p] => {
+                format!(
+                    ".get_instance_mut(&{p}).expect(\"Cannot happen! Checked by RTLola Typechecker\")"
+                )
+            }
             p => {
                 format!(
                     ".get_instance_mut(&({},)).expect(\"Cannot happen! Checked by RTLola Typechecker\")",p.into_iter().join(",")

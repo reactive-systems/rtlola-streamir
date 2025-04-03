@@ -11,7 +11,7 @@ mod schedule;
 mod statements;
 mod types;
 
-use std::{collections::HashMap, path::PathBuf, sync::Mutex};
+use std::{collections::HashMap, path::PathBuf, sync::Mutex, time::Duration};
 
 use api::{AcceptEventFunction, MonitorConstructor};
 use constructs::{
@@ -21,6 +21,7 @@ use include_dir::{include_dir, Dir, DirEntry};
 use itertools::Itertools;
 pub use main_function::MainFunction;
 use memory::StreamMemoryStruct;
+use schedule::{DeadlineEnum, QueueStruct};
 use statements::CycleFunction;
 use streamir_lib::{
     formatter::{
@@ -29,7 +30,7 @@ use streamir_lib::{
     },
     ir::{
         memory::{Memory, Parameter, StreamMemory},
-        StreamIr, StreamReference, Type,
+        LocalFreq, LocalFreqRef, StreamIr, StreamReference, Type,
     },
 };
 use tera::Tera;
@@ -39,6 +40,9 @@ pub struct RustFormatter {
     sr2ty: HashMap<StreamReference, Type>,
     sr2parameters: HashMap<StreamReference, Vec<Parameter>>,
     sr2memory: HashMap<StreamReference, StreamMemory>,
+    lfreq2lfreq: HashMap<LocalFreqRef, LocalFreq>,
+    static_deadlines: Vec<Duration>,
+    dynamic_deadlines: Vec<Duration>,
     construct_store: ConstructStore<Self>,
     output_folder: PathBuf,
     // Whether to overwrite existing files
@@ -62,6 +66,7 @@ impl StreamIrFormatter for RustFormatter {
         let accept_event_function = AcceptEventFunction(stmt);
         let _ = self.call_self_function::<_, String>(accept_event_function, &[]);
         self.require_struct(MonitorStruct);
+        self.require_enum(DeadlineEnum);
         self.main.insert_requirement(&self);
         self.generate_files()
     }
@@ -100,11 +105,19 @@ impl RustFormatter {
             }
         }
 
+        let (static_deadlines, dynamic_deadlines) = ir.all_periodic_pacings();
+        let dynamic_deadlines = dynamic_deadlines.into_iter().map(|d| d.dur).collect();
+
+        let lfreq2lfreq = ir.lref2lfreq.clone();
+
         Self {
             sr2name,
             sr2ty,
             sr2parameters,
             sr2memory,
+            static_deadlines,
+            dynamic_deadlines,
+            lfreq2lfreq,
             construct_store: ConstructStore::default(),
             output_folder,
             expr_counter: Mutex::new(0),
@@ -149,6 +162,22 @@ impl RustFormatter {
     pub(crate) fn stream_parameter(&self, sr: StreamReference) -> &[Parameter] {
         &self.sr2parameters[&sr]
     }
+
+    pub(crate) fn parameter_ty(&self, sr: StreamReference) -> Option<RustType> {
+        if let Some(parameters) = self.stream_memory(sr).parameters() {
+            let rust_tys = parameters
+                .iter()
+                .map(|p| RustType::from(p.ty.clone()))
+                .collect::<Vec<_>>();
+            Some(match rust_tys.len() {
+                0 => unreachable!(),
+                1 => rust_tys.into_iter().next().unwrap(),
+                2.. => RustType::Tuple(rust_tys),
+            })
+        } else {
+            None
+        }
+    }
 }
 
 struct MonitorStruct;
@@ -165,10 +194,15 @@ impl StructDefinition for MonitorStruct {
     fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.require_struct(StreamMemoryStruct);
         f.call_function::<_, String>(MonitorConstructor, &[]);
-        vec![
-            StreamMemoryStruct.as_argument(f),
-            f.time_argument(self.file(f)),
+        [
+            Some(StreamMemoryStruct.as_argument(f)),
+            (!(f.dynamic_deadlines.is_empty() && f.static_deadlines.is_empty()))
+                .then(|| QueueStruct.as_argument(f)),
+            Some(f.time_argument()),
         ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     fn visibility(&self) -> FunctionVisibility {

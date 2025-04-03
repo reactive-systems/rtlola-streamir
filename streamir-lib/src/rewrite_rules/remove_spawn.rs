@@ -19,7 +19,7 @@ impl RewriteRule for RemoveSpawn {
         _liveness_equivalences: &LivetimeEquivalences,
     ) -> Result<(Stmt, ChangeSet), RewriteError> {
         match stmt {
-            Stmt::Spawn { sr, .. } => match &memory[&StreamReference::Out(sr)].buffer {
+            Stmt::Spawn { sr, .. } => match &memory[&sr.sr()].buffer {
                 StreamMemory::NoMemory
                 | StreamMemory::Static(_)
                 | StreamMemory::Dynamic {

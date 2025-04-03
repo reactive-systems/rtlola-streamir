@@ -14,7 +14,7 @@ pub trait GetStreamName {
 
     /// Returns the name of the given output stream in the target language
     fn output_name(&self, sr: OutputReference) -> String {
-        self.stream_name(StreamReference::Out(sr))
+        self.stream_name(sr.sr())
     }
 
     /// Returns the name of the given window in the target language

@@ -69,27 +69,67 @@ function_names! {RustFormatter,
     /// The method of the instance buffer returning all fresh instances with their value
     fresh_instances_function(): "fresh_instances",
 
-    deadline_enum_name(): "Deadline"
+    /// The name of the deadline enum
+    deadline_enum_name(): "Deadline",
+
+    /// The name of the state struct that is contained in the queue
+    state_struct_name(): "State",
+
+    /// The name of the function to construct a new state with the deadline after the period
+    state_new_after_function_name(): "new_after",
+
+    /// The name of the stream reference enum
+    stream_reference_name(): "StreamReference",
+
+    /// The name of the queue struct
+    queue_struct_name(): "Queue",
+
+    /// The name of the function to pop a state of the queue
+    queue_pop_function_name(): "pop",
+
+    /// The name of the function to push a state to the queue
+    queue_push_function_name(): "push",
+
+    /// The name of the function to push a state to the queue
+    queue_collect_and_add_function_name(): "collect_and_add",
+
+    queue_remove_function_name(): "remove",
+
+    /// The name of the function to get the next event from the queue
+    queue_next_function_name(): "next",
+
+    /// Constructs a new periodic internal event
+    internal_event_from_deadline_function_name(): "new_periodic_event"
 }
 
 impl RustFormatter {
-    pub(crate) fn time_argument<P: AsRef<Path>>(&self, f: P) -> (String, RustType) {
-        self.import("std::time::Duration", f);
-        (
-            self.time_argument_name(),
-            RustType::Other("Duration".into()),
-        )
+    pub(crate) fn time_argument(&self) -> (String, RustType) {
+        (self.time_argument_name(), RustType::Duration)
     }
 
-    pub(crate) fn start_time_argument<P: AsRef<Path>>(&self, f: P) -> (String, RustType) {
-        self.import("std::time::Duration", f);
-        (
-            self.start_time_argument_name(),
-            RustType::Other("Duration".into()),
-        )
+    pub(crate) fn start_time_argument(&self) -> (String, RustType) {
+        (self.start_time_argument_name(), RustType::Duration)
     }
 
     pub(crate) fn format_duration_name(&self, d: Duration) -> String {
-        todo!()
+        format!("{}", d.as_millis())
+    }
+
+    pub(crate) fn stream_reference_variant(&self, sr: StreamReference) -> String {
+        let name = self.stream_name(sr);
+        let mut chars = name.chars();
+        format!(
+            "{}{}",
+            chars.next().unwrap().to_ascii_uppercase(),
+            chars.collect::<String>()
+        )
+    }
+
+    pub(crate) fn dynamic_deadline_event_name(&self, dl: Duration) -> String {
+        format!("dynamic{}", self.format_duration_name(dl))
+    }
+
+    pub(crate) fn static_deadline_event_name(&self, dl: Duration) -> String {
+        format!("static{}", self.format_duration_name(dl))
     }
 }

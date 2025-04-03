@@ -1,10 +1,13 @@
+use itertools::Itertools;
 use streamir_lib::ir::Stmt;
 
 use crate::{
     constructs::{FunctionDefinition, FunctionVisibility, RequirementKey},
     io::{ExternalEventStruct, InternalEventFromExternal, VerdictStruct},
     memory::StreamMemoryConstructor,
-    CycleFunction, MonitorStruct, RustFormatter, RustType, StreamMemoryStruct, StructDefinition,
+    schedule::{QueueConstructor, QueueNextFunction},
+    CycleFunction, MonitorStruct, QueueStruct, RustFormatter, RustType, StreamMemoryStruct,
+    StructDefinition,
 };
 
 pub(crate) fn verdicts_result_ty(f: &RustFormatter) -> RustType {
@@ -32,7 +35,13 @@ impl FunctionDefinition for AcceptEventFunction {
                     &[f.time_argument_name(), ExternalEventStruct.argument_name(f),]
                 )
             ),
-            "let mut verdicts = Vec::new();",
+            &format!(
+                "let mut verdicts = {}?;",
+                f.call_self_function(
+                    AcceptTimeFunction(self.0.clone()),
+                    &[f.time_argument_name()]
+                )
+            ),
             &format!(
                 "verdicts.push({}?);",
                 f.call_self_function(CycleFunction(self.0), &["event"])
@@ -44,10 +53,7 @@ impl FunctionDefinition for AcceptEventFunction {
 
     fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
         f.require_struct(ExternalEventStruct);
-        vec![
-            ExternalEventStruct.as_argument(f),
-            f.time_argument(self.file(f)),
-        ]
+        vec![ExternalEventStruct.as_argument(f), f.time_argument()]
     }
 
     fn returns(&self, _f: &crate::RustFormatter) -> Option<RustType> {
@@ -71,6 +77,68 @@ impl FunctionDefinition for AcceptEventFunction {
     }
 }
 
+pub(crate) struct AcceptTimeFunction(pub Stmt);
+
+impl FunctionDefinition for AcceptTimeFunction {
+    fn name(&self, _f: &crate::RustFormatter) -> String {
+        "accept_time".into()
+    }
+
+    fn method_of(&self, f: &crate::RustFormatter) -> Option<String> {
+        Some(MonitorStruct.struct_name(f))
+    }
+
+    fn body(self, f: &crate::RustFormatter) -> String {
+        if f.dynamic_deadlines.is_empty() && f.static_deadlines.is_empty() {
+            return "Ok(Vec::new())".into();
+        }
+
+        [
+            "let mut verdicts = Vec::new();",
+            &format!(
+                "while let Some(timed_event) = {} {{",
+                f.call_function(
+                    QueueNextFunction,
+                    &["self.queue".into(), f.time_argument_name(), "true".into()]
+                )
+            ),
+            &format!(
+                "let verdict = {}?;",
+                f.call_self_function(CycleFunction(self.0), &["timed_event"])
+            ),
+            "verdicts.push(verdict)",
+            "}",
+            "return Ok(verdicts);",
+        ]
+        .join("\n")
+    }
+
+    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
+        f.require_struct(ExternalEventStruct);
+        vec![f.time_argument()]
+    }
+
+    fn returns(&self, _f: &crate::RustFormatter) -> Option<RustType> {
+        Some(verdicts_result_ty(_f))
+    }
+
+    fn key(&self) -> crate::constructs::RequirementKey {
+        RequirementKey::AcceptTimeFunction
+    }
+
+    fn mut_self(&self) -> bool {
+        true
+    }
+
+    fn visibility(&self) -> FunctionVisibility {
+        FunctionVisibility::Public
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        _f.main_file()
+    }
+}
+
 pub(crate) struct MonitorConstructor;
 
 impl FunctionDefinition for MonitorConstructor {
@@ -79,21 +147,33 @@ impl FunctionDefinition for MonitorConstructor {
     }
 
     fn body(self, f: &RustFormatter) -> String {
+        let fields = [
+            Some((
+                StreamMemoryStruct.argument_name(f),
+                f.call_function(StreamMemoryConstructor, &[f.start_time_argument_name()]),
+            )),
+            (!(f.dynamic_deadlines.is_empty() && f.static_deadlines.is_empty())).then(|| {
+                (
+                    QueueStruct.argument_name(f),
+                    f.call_function::<_, String>(QueueConstructor, &[f.start_time_argument_name()]),
+                )
+            }),
+            Some((f.time_argument_name(), f.start_time_argument_name())),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|(name, init)| format!("{name}: {init}"))
+        .join(",\n");
         format!(
             "Self {{
-	{}: {},
-	{}: {}
+            {fields}
 	}}",
-            StreamMemoryStruct.argument_name(f),
-            f.call_function(StreamMemoryConstructor, &[f.start_time_argument_name()]),
-            f.time_argument_name(),
-            f.start_time_argument_name()
         )
     }
 
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.import("std::time::Duration", self.file(f));
-        vec![f.start_time_argument(self.file(f))]
+        vec![f.start_time_argument()]
     }
 
     fn self_argument(&self, _f: &RustFormatter) -> bool {
@@ -133,7 +213,7 @@ impl FunctionDefinition for CloseMonitorFunction {
     }
 
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
-        vec![f.time_argument(f.main_file())]
+        vec![f.time_argument()]
     }
 
     fn method_of(&self, _f: &RustFormatter) -> Option<String> {
@@ -144,14 +224,34 @@ impl FunctionDefinition for CloseMonitorFunction {
         Some(verdicts_result_ty(_f))
     }
 
-    fn body(self, _f: &RustFormatter) -> String {
-        "let mut verdicts = Vec::new();
-        // while let Some(timed_event) = self.queue.next(time, true) {
-        //     let verdict = self.cycle(timed_event)?;
-        //     verdicts.push(verdict)
-        // }
-        return Ok(verdicts);"
-            .into()
+    fn mut_self(&self) -> bool {
+        true
+    }
+
+    fn body(self, f: &RustFormatter) -> String {
+        if f.dynamic_deadlines.is_empty() && f.static_deadlines.is_empty() {
+            return "Ok(Vec::new())".into();
+        }
+
+        [
+            "let mut verdicts = Vec::new();",
+            &format!(
+                "while let Some(timed_event) = self.{} {{",
+                f.call_function(
+                    QueueNextFunction,
+                    &[
+                        QueueStruct.argument_name(f),
+                        f.time_argument_name(),
+                        "true".into()
+                    ]
+                )
+            ),
+            "let verdict = self.cycle(timed_event)?;",
+            "verdicts.push(verdict)",
+            "}",
+            "return Ok(verdicts);",
+        ]
+        .join("\n")
     }
 
     fn visibility(&self) -> FunctionVisibility {

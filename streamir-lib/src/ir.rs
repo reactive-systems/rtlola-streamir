@@ -95,7 +95,7 @@ impl StreamIr {
     pub fn static_outputs(&self) -> impl Iterator<Item = OutputReference> + '_ {
         self.outputs().filter(|sr| {
             matches!(
-                self.stream_memory(StreamReference::Out(*sr)).buffer,
+                self.stream_memory(sr.sr()).buffer,
                 StreamMemory::Static(_) | StreamMemory::NoMemory
             )
         })
@@ -105,7 +105,7 @@ impl StreamIr {
     pub fn dynamic_outputs(&self) -> impl Iterator<Item = OutputReference> + '_ {
         self.outputs().filter(|sr| {
             matches!(
-                self.stream_memory(StreamReference::Out(*sr)).buffer,
+                self.stream_memory(sr.sr()).buffer,
                 StreamMemory::Dynamic { .. }
             )
         })
@@ -115,7 +115,7 @@ impl StreamIr {
     pub fn parameterized_outputs(&self) -> impl Iterator<Item = OutputReference> + '_ {
         self.outputs().filter(|sr| {
             matches!(
-                self.stream_memory(StreamReference::Out(*sr)).buffer,
+                self.stream_memory(sr.sr()).buffer,
                 StreamMemory::Instances { .. }
             )
         })
@@ -393,6 +393,11 @@ impl OutputReference {
             OutputReference::Unparameterized(_) => unreachable!(),
             OutputReference::Parameterized(i) => i,
         }
+    }
+
+    /// Returns the stream reference to that output reference
+    pub fn sr(self) -> StreamReference {
+        StreamReference::Out(self)
     }
 }
 

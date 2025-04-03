@@ -13,18 +13,18 @@ pub(super) struct EvalStatement {
 
 impl FunctionDefinition for EvalStatement {
     fn name(&self, f: &crate::RustFormatter) -> String {
-        f.eval_statement_function_name(streamir_lib::ir::StreamReference::Out(self.sr))
+        f.eval_statement_function_name(self.sr.sr())
     }
 
     fn body(self, f: &crate::RustFormatter) -> String {
         let EvalStatement { sr, expr } = self;
         let expr = f.expr(expr);
         let instance = f
-            .stream_parameter(streamir_lib::ir::StreamReference::Out(sr))
+            .stream_parameter(sr.sr())
             .iter()
             .map(|Parameter { name, .. }| name.as_str())
             .collect::<Vec<_>>();
-        let buffer = f.get_stream_buffer_mut(streamir_lib::ir::StreamReference::Out(sr), &instance);
+        let buffer = f.get_stream_buffer_mut(sr.sr(), &instance);
         vec![
             format!("let new_value = {expr}"),
             format!("{buffer}.update(new_value)?"),
@@ -35,7 +35,7 @@ impl FunctionDefinition for EvalStatement {
     }
 
     fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
-        f.parameter_arguments(streamir_lib::ir::StreamReference::Out(self.sr))
+        f.parameter_arguments(self.sr.sr())
     }
 
     fn key(&self) -> crate::constructs::RequirementKey {

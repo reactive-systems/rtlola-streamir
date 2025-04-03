@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use itertools::Itertools;
 use streamir_lib::{
@@ -26,10 +29,12 @@ pub enum RequirementKey {
     StaticStreamBuffer,
     DynamicStreamBuffer,
     InstanceStreamBuffer,
-    DeadlineEnum,
+    Schedule(ScheduleKey),
     ExternalEventStruct,
     InternalEventStruct,
     InternalEventFromExternal,
+    InternalEventFromDeadline,
+    InternalEventEmpty,
     VerdictStruct,
     VerdictConstructor,
     VerdictDisplay,
@@ -39,8 +44,25 @@ pub enum RequirementKey {
     StreamAccess(StreamAccessType),
     Statement(StatementType),
     AcceptEventFunction,
+    AcceptTimeFunction,
     CloseMonitor,
     MainFunction,
+}
+
+#[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
+pub(crate) enum ScheduleKey {
+    StreamReferenceEnum,
+    DeadlineEnum,
+    StateStruct,
+    StateAfter,
+    StateTraitImplementations,
+    QueueDefinition,
+    QueueConstructor,
+    QueuePop,
+    QueuePush,
+    QueueCollectAndAdd,
+    QueueRemove,
+    QueueNext,
 }
 
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
@@ -157,20 +179,24 @@ impl<F: FunctionDefinition> Requirement<RustFormatter> for FD<F> {
     fn format(self, formatter: &RustFormatter) -> String {
         let name = self.0.name(formatter);
         let method_of = self.0.method_of(formatter);
+        let arguments = self.0.arguments(formatter);
         let s = self
             .0
             .self_argument(formatter)
             .then(|| {
-                if self.0.mut_self() {
-                    "&mut self,"
+                let mut s = if self.0.mut_self() {
+                    "&mut self"
                 } else {
-                    "&self,"
+                    "&self"
                 }
+                .to_owned();
+                if !arguments.is_empty() {
+                    s.push(',');
+                }
+                s
             })
-            .unwrap_or("");
-        let args = self
-            .0
-            .arguments(formatter)
+            .unwrap_or_else(String::new);
+        let args = arguments
             .into_iter()
             .map(|(name, ty)| format!("{name}: {}", formatter.rust_ty(ty)))
             .join(", ");
@@ -357,6 +383,8 @@ pub(crate) enum RustType {
     MutRef(Box<RustType>),
     Vec(Box<RustType>),
     HashMap(Box<RustType>, Box<RustType>),
+    Duration,
+    Bool,
 }
 
 impl From<Type> for RustType {
@@ -393,8 +421,14 @@ impl RustFormatter {
             RustType::MutRef(ty) => format!("&mut {}", self.rust_ty(*ty)),
             RustType::Vec(inner) => format!("Vec<{}>", self.rust_ty(*inner)),
             RustType::HashMap(from, to) => {
-                format!("HashMap<{}, {}>", self.rust_ty(*from), self.rust_ty(*to))
+                format!(
+                    "std::collections::HashMap<{}, {}>",
+                    self.rust_ty(*from),
+                    self.rust_ty(*to)
+                )
             }
+            RustType::Duration => "std::time::Duration".into(),
+            RustType::Bool => "bool".into(),
         }
     }
 }
@@ -467,5 +501,13 @@ impl RustFormatter {
             .iter()
             .map(|p| (p.name.to_owned(), RustType::from(p.ty.clone())))
             .collect()
+    }
+
+    pub(crate) fn format_duration(&self, duration: Duration) -> String {
+        format!(
+            "Duration::new({}, {})",
+            duration.as_secs(),
+            duration.subsec_nanos()
+        )
     }
 }

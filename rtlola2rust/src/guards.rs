@@ -8,6 +8,7 @@ use streamir_lib::{
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, StructDefinition},
     io::InternalEventStruct,
+    schedule::StreamReferenceEnum,
     MonitorStruct, RustFormatter, RustType, StreamMemoryStruct,
 };
 
@@ -44,11 +45,23 @@ impl DefaultGuardFormatter for RustFormatter {
     }
 
     fn global_freq(&self, duration: Duration) -> String {
-        todo!()
+        format!(
+            "{}.{}",
+            InternalEventStruct.argument_name(self),
+            self.static_deadline_event_name(duration)
+        )
     }
 
     fn local_freq(&self, freq_ref: LocalFreqRef) -> String {
-        todo!()
+        let freq = &self.lfreq2lfreq[&freq_ref];
+        let duration = freq.dur;
+        let sr = freq.sr;
+        format!(
+            "{}.{}.contains({})",
+            InternalEventStruct.argument_name(self),
+            self.dynamic_deadline_event_name(duration),
+            self.stream_reference_variant(sr.sr())
+        )
     }
 
     fn constant(&self, b: bool) -> String {

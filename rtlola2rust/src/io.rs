@@ -8,9 +8,10 @@ use streamir_lib::{
 };
 
 use crate::{
-    constructs::{RequirementKey, RustType, StructDefinition},
+    constructs::{EnumDefinition, RequirementKey, RustType, StructDefinition},
     expressions::get::GetAccess,
-    FunctionDefinition, MonitorStruct, RustFormatter, StreamMemoryStruct,
+    schedule::StreamReferenceEnum,
+    DeadlineEnum, FunctionDefinition, MonitorStruct, RustFormatter, StreamMemoryStruct,
 };
 
 pub(crate) struct ExternalEventStruct;
@@ -60,12 +61,74 @@ impl StructDefinition for InternalEventStruct {
                     RustType::from(f.sr2ty[&sr].clone()).optional(),
                 )
             })
-            .chain(std::iter::once(f.time_argument(self.file(f))))
+            .chain(
+                f.static_deadlines
+                    .iter()
+                    .map(|dl| (f.static_deadline_event_name(*dl), RustType::Bool)),
+            )
+            .chain(f.dynamic_deadlines.iter().map(|dl| {
+                (
+                    f.dynamic_deadline_event_name(*dl),
+                    RustType::Vec(Box::new(StreamReferenceEnum.as_ty(f))),
+                )
+            }))
+            .chain(std::iter::once(f.time_argument()))
             .collect()
     }
 
     fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
         _f.main_file()
+    }
+}
+
+pub(crate) struct InternalEventEmpty;
+
+impl FunctionDefinition for InternalEventEmpty {
+    fn name(&self, _f: &RustFormatter) -> String {
+        "empty".into()
+    }
+
+    fn body(self, f: &RustFormatter) -> String {
+        let fields = f
+            .inputs()
+            .map(|sr| format!("{}: None", f.stream_name(sr).clone()))
+            .chain(
+                f.static_deadlines
+                    .iter()
+                    .map(|dl| format!("{}: false", f.static_deadline_event_name(*dl))),
+            )
+            .chain(
+                f.dynamic_deadlines
+                    .iter()
+                    .map(|dl| format!("{}: Vec::new()", f.dynamic_deadline_event_name(*dl))),
+            )
+            .chain(std::iter::once(format!("{0}: {0}", f.time_argument_name())))
+            .join(",\n");
+        format!("Self {{ {fields} }}")
+    }
+
+    fn method_of(&self, _f: &RustFormatter) -> Option<String> {
+        Some(InternalEventStruct.struct_name(_f))
+    }
+
+    fn self_argument(&self, _f: &RustFormatter) -> bool {
+        false
+    }
+
+    fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
+        vec![_f.time_argument()]
+    }
+
+    fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
+        Some(RustType::SelfTy)
+    }
+
+    fn key(&self) -> RequirementKey {
+        RequirementKey::InternalEventEmpty
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        InternalEventStruct.file(_f)
     }
 }
 
@@ -76,18 +139,25 @@ impl FunctionDefinition for InternalEventFromExternal {
         "from_event".into()
     }
 
-    fn body(self, _f: &RustFormatter) -> String {
-        let fields = _f
+    fn body(self, f: &RustFormatter) -> String {
+        let fields = f
             .inputs()
             .map(|sr| {
-                let name = _f.stream_name(sr);
-                let event_arg = ExternalEventStruct.argument_name(_f);
+                let name = f.stream_name(sr);
+                let event_arg = ExternalEventStruct.argument_name(f);
                 format!("{name}: {event_arg}.{name}")
             })
-            .chain(std::iter::once(format!(
-                "{0}: {0}",
-                _f.time_argument_name()
-            )))
+            .chain(
+                f.static_deadlines
+                    .iter()
+                    .map(|dl| format!("{}: false", f.static_deadline_event_name(*dl))),
+            )
+            .chain(
+                f.dynamic_deadlines
+                    .iter()
+                    .map(|dl| format!("{}: Vec::new()", f.dynamic_deadline_event_name(*dl))),
+            )
+            .chain(std::iter::once(format!("{0}: {0}", f.time_argument_name())))
             .join("\n,");
         format!("Self {{\n{fields}\n}}")
     }
@@ -105,10 +175,7 @@ impl FunctionDefinition for InternalEventFromExternal {
     }
 
     fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
-        vec![
-            _f.time_argument(self.file(_f)),
-            ExternalEventStruct.as_argument(_f),
-        ]
+        vec![_f.time_argument(), ExternalEventStruct.as_argument(_f)]
     }
 
     fn self_argument(&self, _f: &RustFormatter) -> bool {
@@ -141,24 +208,21 @@ impl StructDefinition for VerdictStruct {
                 if parameters.is_empty() {
                     (name.clone(), RustType::from(f.sr2ty[sr].clone()).optional())
                 } else {
-                    let parameter = parameters
-                        .iter()
-                        .map(|p| RustType::from(p.ty.clone()))
-                        .collect();
                     (
                         name.clone(),
                         RustType::HashMap(
-                            Box::new(RustType::Tuple(parameter)),
+                            Box::new(f.parameter_ty(*sr).unwrap()),
                             Box::new(f.sr2ty[sr].clone().into()),
                         ),
                     )
                 }
             })
-            .chain(std::iter::once((
-                f.time_argument_name(),
-                RustType::Other("Duration".into()),
-            )))
+            .chain(std::iter::once(f.time_argument()))
             .collect()
+    }
+
+    fn visibility(&self) -> crate::FunctionVisibility {
+        crate::FunctionVisibility::Public
     }
 
     fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
@@ -227,7 +291,7 @@ impl FunctionDefinition for VerdictConstructor {
                 let name = f.stream_name(sr);
                 if f.stream_parameter(sr).is_empty() {
                     let get_access =
-                        f.call_function(GetAccess(sr), &[MonitorStruct.argument_name(f)]); // todo: parameters
+                        f.call_function(GetAccess(sr), &[MonitorStruct.argument_name(f)]);
                     format!("{name}: {get_access}?")
                 } else {
                     format!(

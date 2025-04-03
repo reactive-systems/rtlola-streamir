@@ -65,7 +65,12 @@ impl DefaultStmtFormatter for RustFormatter {
                     )
                 })
                 .join("\n");
-            format!("{parameter_assignment}\ntodo!()")
+            format!(
+                "{parameter_assignment}\nself.{}.{}.spawn({})?;",
+                StreamMemoryStruct.argument_name(self),
+                self.output_name(sr),
+                self.cycle_parameters_variable(sr.sr())
+            )
         } else {
             format!(
                 "self.{}.{}.spawn()?;",
@@ -78,10 +83,10 @@ impl DefaultStmtFormatter for RustFormatter {
     fn eval(&self, sr: OutputReference, with: Expr) -> String {
         let eval = EvalStatement { sr, expr: with };
         let instance = self
-            .stream_parameter(StreamReference::Out(sr))
+            .stream_parameter(sr.sr())
             .iter()
             .enumerate()
-            .map(|(p, _)| self.cycle_parameter_name(p)) // the trailing comma is for a single parameter to still be a tuple
+            .map(|(p, _)| self.cycle_parameter_name(p))
             .collect::<Vec<_>>();
         format!("{}?;", self.call_self_function(eval, &instance))
     }
@@ -93,14 +98,9 @@ impl DefaultStmtFormatter for RustFormatter {
         _windows: Vec<WindowReference>,
     ) -> String {
         if !self.stream_parameter(StreamReference::Out(sr)).is_empty() {
-            let instance = self
-                .stream_parameter(StreamReference::Out(sr))
-                .iter()
-                .enumerate()
-                .map(|(p, _)| self.cycle_parameter_name(p))
-                .join(",");
+            let instance = self.cycle_parameters_variable(StreamReference::Out(sr));
             format!(
-                "self.{}.{}.close(({instance},))?;",
+                "self.{}.{}.close({instance})?;",
                 StreamMemoryStruct.argument_name(self),
                 self.output_name(sr)
             )
@@ -125,17 +125,11 @@ impl DefaultStmtFormatter for RustFormatter {
     }
 
     fn iterate(&self, sr: Vec<OutputReference>, inner: Stmt) -> String {
-        let sr = StreamReference::Out(sr[0]);
-        let parameter_names = self
-            .stream_parameter(sr)
-            .iter()
-            .enumerate()
-            // we purposely don't use the actual name of the parameter because it is hard to keep track of the stream in inner statements
-            .map(|(p, _)| self.cycle_parameter_name(p).to_string())
-            .join(",");
+        let sr = sr[0].sr();
         let stream_name = self.stream_name(sr);
+        let parameter_pattern = self.cycle_parameters_variable(sr);
         format!(
-            "for ({parameter_names},) in self.{}.{stream_name}.alive_parameters() {{\n{}\n}}",
+            "for {parameter_pattern} in self.{}.{stream_name}.alive_parameters() {{\n{}\n}}",
             StreamMemoryStruct.argument_name(self),
             self.stmt(inner)
         )
@@ -148,6 +142,23 @@ impl DefaultStmtFormatter for RustFormatter {
         _inner: Stmt,
     ) -> String {
         todo!()
+    }
+}
+
+impl RustFormatter {
+    fn cycle_parameters_variable(&self, sr: StreamReference) -> String {
+        let parameter_names = self
+            .stream_parameter(sr)
+            .iter()
+            .enumerate()
+            // we purposely don't use the actual name of the parameter because it is hard to keep track of the stream in inner statements
+            .map(|(p, _)| self.cycle_parameter_name(p).to_string())
+            .join(",");
+        if self.stream_parameter(sr).len() == 1 {
+            parameter_names
+        } else {
+            format!("({parameter_names}")
+        }
     }
 }
 

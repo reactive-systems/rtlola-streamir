@@ -1,10 +1,3 @@
-// #[derive(Debug, Clone, Eq, PartialEq, PartialOrd, Ord)]
-// enum Deadline {
-//     {%- for deadline in deadlines %}
-//         {{ deadline.1 }}{% if deadline.2 %}(Vec<StreamReference>){% endif %},
-//     {%- endfor %}
-// }
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct State {
     time: Duration,

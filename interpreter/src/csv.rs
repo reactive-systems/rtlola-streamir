@@ -127,7 +127,7 @@ impl<W: Write> CsvVerdictSink<W> {
         }
         if self.has_output {
             for (sr, changes) in &verdict.outputs {
-                if let Some(idx) = self.fields.get(&StreamReference::Out(*sr)) {
+                if let Some(idx) = self.fields.get(&sr.sr()) {
                     if let Some(value) = changes.iter().find_map(|change| match change {
                         Change::Value(inst, value) => {
                             debug_assert!(inst.is_none());

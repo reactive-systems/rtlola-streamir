@@ -167,16 +167,13 @@ impl DefaultStmtFormatter for StreamIrPrinter<'_> {
                 )
             })
             .unwrap_or_default();
-        self.whitespace(&format!(
-            "spawn {} {with}",
-            self.name(StreamReference::Out(sr))
-        ))
+        self.whitespace(&format!("spawn {} {with}", self.name(sr.sr())))
     }
 
     fn eval(&self, sr: OutputReference, with: Expr) -> String {
         self.whitespace(&format!(
             "eval {} with {}",
-            self.name(StreamReference::Out(sr)),
+            self.name(sr.sr()),
             self.expr(with)
         ))
     }
@@ -187,7 +184,7 @@ impl DefaultStmtFormatter for StreamIrPrinter<'_> {
         _local_frequencies: Vec<LocalFreqRef>,
         _windows: Vec<WindowReference>,
     ) -> String {
-        self.whitespace(&format!("close {}", self.name(StreamReference::Out(sr))))
+        self.whitespace(&format!("close {}", self.name(sr.sr())))
     }
 
     fn r#if(&self, guard: Guard, cons: Stmt, alt: Option<Stmt>) -> String {
@@ -204,19 +201,16 @@ impl DefaultStmtFormatter for StreamIrPrinter<'_> {
     }
 
     fn iterate(&self, srs: Vec<OutputReference>, inner: Stmt) -> String {
-        let sr = StreamReference::Out(srs[0]);
+        let sr = srs[0].sr();
         let inner_formatter = self.indent();
         let inner = inner_formatter.stmt(inner);
         let parameter = self.parameter(sr);
-        let names = srs
-            .into_iter()
-            .map(|s| self.name(StreamReference::Out(s)))
-            .join(", ");
+        let names = srs.into_iter().map(|s| self.name(s.sr())).join(", ");
         self.whitespace(&format!("({parameter}) <- iterate {names}\n{inner}",))
     }
 
     fn assign(&self, sr: Vec<OutputReference>, parameter_expr: Vec<Expr>, inner: Stmt) -> String {
-        let sr = StreamReference::Out(sr[0]);
+        let sr = sr[0].sr();
         let inner_formatter = self.indent();
         let inner = &inner_formatter.stmt(inner);
         let parameter = self.parameter(sr);
@@ -333,11 +327,7 @@ impl DefaultGuardFormatter for StreamIrPrinter<'_> {
             sr,
             reference: _,
         } = self.lref2lfreq[&lref];
-        format!(
-            "@Local({}s, {})",
-            dur.as_secs_f64(),
-            self.name(StreamReference::Out(sr))
-        )
+        format!("@Local({}s, {})", dur.as_secs_f64(), self.name(sr.sr()))
     }
 
     fn constant(&self, b: bool) -> String {

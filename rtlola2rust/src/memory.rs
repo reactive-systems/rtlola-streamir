@@ -1,7 +1,10 @@
 use itertools::Itertools;
-use streamir_lib::formatter::{
-    files::{FilesFormatter, Requirement},
-    names::GetStreamName,
+use streamir_lib::{
+    formatter::{
+        files::{FilesFormatter, Requirement},
+        names::GetStreamName,
+    },
+    ir::StreamReference,
 };
 use tera::Context;
 
@@ -51,15 +54,12 @@ impl StructDefinition for StreamMemoryStruct {
                             f,
                         )
                     }
-                    streamir_lib::ir::memory::StreamMemory::Instances { buffer, parameter } => {
+                    streamir_lib::ir::memory::StreamMemory::Instances { buffer, .. } => {
                         f.add_requirement(InstanceStreamBuffer);
                         InstanceStreamBuffer::ty(
+                            sr,
                             ty,
                             buffer.bound().expect("ensured by type checker"),
-                            parameter
-                                .iter()
-                                .map(|p| RustType::from(p.ty.clone()))
-                                .collect(),
                             f,
                         )
                     }
@@ -94,7 +94,7 @@ impl FunctionDefinition for StreamMemoryConstructor {
     }
 
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
-        vec![f.start_time_argument(f.main_file())]
+        vec![f.start_time_argument()]
     }
 
     fn body(self, f: &RustFormatter) -> String {
@@ -220,10 +220,11 @@ impl Requirement<RustFormatter> for DynamicStreamBuffer {
 pub(crate) struct InstanceStreamBuffer;
 
 impl InstanceStreamBuffer {
-    fn ty(ty: RustType, len: usize, parameters: Vec<RustType>, f: &RustFormatter) -> String {
+    fn ty(sr: StreamReference, ty: RustType, len: usize, f: &RustFormatter) -> String {
+        let parameter = f.parameter_ty(sr).unwrap();
         format!(
             "InstanceStreamBuffer<{}, {}, {len}>",
-            f.rust_ty(RustType::Tuple(parameters)),
+            f.rust_ty(parameter),
             f.rust_ty(ty),
         )
     }
