@@ -34,34 +34,18 @@ pub trait GuardFormatter {
 
     /// The representation of a [Guard::FastAnd] in the target language.
     fn fast_and(&self, inner: Vec<StreamReference>) -> Self::Return {
-        let g = inner
-            .into_iter()
-            .map(Guard::Stream)
-            .reduce(|a, b| Guard::And {
-                lhs: Box::new(a),
-                rhs: Box::new(b),
-            })
-            .unwrap();
-        let Guard::And { lhs, rhs } = g else {
-            unreachable!()
-        };
-        self.and(*lhs, *rhs)
+        self.guard(fast_to_normal_guard(inner, |lhs, rhs| Guard::And {
+            lhs,
+            rhs,
+        }))
     }
 
     /// The representation of a [Guard::FastOr] in the target language.
     fn fast_or(&self, inner: Vec<StreamReference>) -> Self::Return {
-        let g = inner
-            .into_iter()
-            .map(Guard::Stream)
-            .reduce(|a, b| Guard::Or {
-                lhs: Box::new(a),
-                rhs: Box::new(b),
-            })
-            .unwrap();
-        let Guard::Or { lhs, rhs } = g else {
-            unreachable!()
-        };
-        self.or(*lhs, *rhs)
+        self.guard(fast_to_normal_guard(inner, |lhs, rhs| Guard::Or {
+            lhs,
+            rhs,
+        }))
     }
 
     /// The representation of the guard in the target language.
@@ -79,6 +63,17 @@ pub trait GuardFormatter {
             Guard::FastOr(inner) => self.fast_or(inner),
         }
     }
+}
+
+fn fast_to_normal_guard(
+    inner: Vec<StreamReference>,
+    f: impl Fn(Box<Guard>, Box<Guard>) -> Guard,
+) -> Guard {
+    inner
+        .into_iter()
+        .map(Guard::Stream)
+        .reduce(|a, b| f(Box::new(a), Box::new(b)))
+        .unwrap()
 }
 
 /// A convenience trait for [GuardFormatter]'s that return strings.
@@ -116,12 +111,18 @@ where
 
     /// The representation of a [Guard::FastAnd] in the target language.
     fn fast_and(&self, inner: Vec<StreamReference>) -> String {
-        <Self as GuardFormatter>::fast_and(self, inner)
+        self.guard(fast_to_normal_guard(inner, |lhs, rhs| Guard::And {
+            lhs,
+            rhs,
+        }))
     }
 
     /// The representation of a [Guard::FastOr] in the target language.
     fn fast_or(&self, inner: Vec<StreamReference>) -> String {
-        <Self as GuardFormatter>::fast_or(self, inner)
+        self.guard(fast_to_normal_guard(inner, |lhs, rhs| Guard::Or {
+            lhs,
+            rhs,
+        }))
     }
 }
 

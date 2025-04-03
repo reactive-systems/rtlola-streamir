@@ -7,12 +7,16 @@ use streamir_lib::{
     formatter::{
         expressions::{
             DefaultConstantFormatter, DefaultExprFormatter, DefaultFunctionFormatter,
-            DefaultOperatorFormatter, ExprFormatter,
+            DefaultOperatorFormatter, ExprFormatter, FunctionFormatter, OperatorFormatter,
         },
         names::GetStreamName,
         types::TypeFormatter,
     },
-    ir::{expressions::Expr, memory::Parameter, StreamReference, Type},
+    ir::{
+        expressions::{Expr, Function, Operator},
+        memory::Parameter,
+        StreamReference, Type,
+    },
 };
 use sync::SyncAccess;
 
@@ -100,14 +104,96 @@ impl DefaultExprFormatter for RustFormatter {
                 let expr_code = self.expr(expr);
                 format!("(({expr_code}) as {})", self.ty(ty))
             }
+            (Type::UInt(_), Type::Int(_)) | (Type::Int(_), Type::UInt(_)) => {
+                let expr_code = self.expr(expr);
+                format!("(({expr_code}) as {})", self.ty(ty))
+            }
+            (Type::Int(_) | Type::UInt(_), Type::Float32 | Type::Float64) => {
+                let expr_code = self.expr(expr);
+                format!("(({expr_code}) as {})", self.ty(ty))
+            }
             (from, to) => panic!("Unsupported cast from: {from} to {to}"),
+        }
+    }
+
+    fn if_then_else(&self, condition: Expr, consequence: Expr, alternative: Expr) -> String {
+        let condition = self.expr(condition);
+        let consequence = self.expr(consequence);
+        let alternative = self.expr(alternative);
+        format!("(if {condition} {{ {consequence} }} else {{ {alternative} }})")
+    }
+
+    fn binary(&self, op: Operator, lhs: Expr, rhs: Expr) -> String {
+        match op {
+            Operator::Pow => match (&lhs.ty, &rhs.ty) {
+                (Type::Float32 | Type::Float64, Type::Float32 | Type::Float64) => {
+                    format!("({}).powf({})", self.expr(lhs), self.expr(rhs))
+                }
+                (Type::Float32 | Type::Float64, Type::UInt(_) | Type::Int(_)) => {
+                    format!("({}).powi({})", self.expr(lhs), self.expr(rhs))
+                }
+                (Type::UInt(_) | Type::Int(_), Type::UInt(_) | Type::Int(_)) => {
+                    format!("({}).pow({})", self.expr(lhs), self.expr(rhs))
+                }
+                _ => panic!("disallowed by type checker"),
+            },
+            _ => format!("({} {} {})", self.expr(lhs), self.op(op), self.expr(rhs)),
+        }
+    }
+
+    fn function_call(&self, function: Function, args: Vec<Expr>) -> String {
+        match function {
+            Function::Sqrt
+            | Function::Abs
+            | Function::Sin
+            | Function::Arcsin
+            | Function::Cos
+            | Function::Arccos
+            | Function::Tan
+            | Function::Arctan => {
+                let [lhs]: [Expr; 1] = args.try_into().unwrap();
+                format!("({}).{}()", self.expr(lhs), self.function(function))
+            }
+            Function::Min | Function::Max => {
+                let [lhs, rhs]: [Expr; 2] = args.try_into().unwrap();
+                format!(
+                    "({}).{}({})",
+                    self.expr(lhs),
+                    self.function(function),
+                    self.expr(rhs)
+                )
+            }
         }
     }
 }
 
-impl DefaultConstantFormatter for RustFormatter {}
+impl DefaultConstantFormatter for RustFormatter {
+    fn constant_float32(&self, f: f64) -> String {
+        format!("{}f64", f)
+    }
 
-impl DefaultFunctionFormatter for RustFormatter {}
+    fn constant_float64(&self, f: f64) -> String {
+        self.constant_float32(f)
+    }
+
+    fn constant_string(&self, s: String) -> String {
+        format!("\"{s}\".to_owned()")
+    }
+}
+
+impl DefaultFunctionFormatter for RustFormatter {
+    fn function_arccos(&self) -> String {
+        "acos".into()
+    }
+
+    fn function_arcsin(&self) -> String {
+        "asin".into()
+    }
+
+    fn function_arctan(&self) -> String {
+        "atan".into()
+    }
+}
 
 impl DefaultOperatorFormatter for RustFormatter {}
 
