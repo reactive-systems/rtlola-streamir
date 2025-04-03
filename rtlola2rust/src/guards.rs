@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use streamir_lib::{
     formatter::{expressions::ExprFormatter, guards::DefaultGuardFormatter, names::GetStreamName},
-    ir::{expressions::Expr, LocalFreqRef, StreamReference},
+    ir::{expressions::Expr, LocalFreqRef, OutputReference, StreamReference},
 };
 
 use crate::{
@@ -56,11 +56,25 @@ impl DefaultGuardFormatter for RustFormatter {
         let freq = &self.lfreq2lfreq[&freq_ref];
         let duration = freq.dur;
         let sr = freq.sr;
+        let variant = match sr {
+            OutputReference::Unparameterized(_) => {
+                format!(
+                    "StreamReference::{}",
+                    self.stream_reference_variant(sr.sr())
+                )
+            }
+            OutputReference::Parameterized(_) => {
+                format!(
+                    "StreamReference::{}({})",
+                    self.stream_reference_variant(sr.sr()),
+                    self.cycle_parameters_variable(sr.sr())
+                )
+            }
+        };
         format!(
-            "{}.{}.contains({})",
+            "{}.{}.contains(&{variant})",
             InternalEventStruct.argument_name(self),
             self.dynamic_deadline_event_name(duration),
-            self.stream_reference_variant(sr.sr())
         )
     }
 

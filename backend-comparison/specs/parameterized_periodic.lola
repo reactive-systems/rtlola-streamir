@@ -1,0 +1,12 @@
+input a : Int64
+input b : Int64
+
+output b2
+    spawn when a > 5
+    eval @1Hz with a.hold(or: 8)
+    close when a < 6
+
+output c(p)
+    spawn when a > 10 with a
+    eval @1Hz with c(p).offset(by: -1).defaults(to: 0) + 1
+    close when a < 6

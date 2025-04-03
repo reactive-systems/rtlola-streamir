@@ -106,7 +106,11 @@ impl RustFormatter {
         }
 
         let (static_deadlines, dynamic_deadlines) = ir.all_periodic_pacings();
-        let dynamic_deadlines = dynamic_deadlines.into_iter().map(|d| d.dur).collect();
+        let dynamic_deadlines = dynamic_deadlines
+            .into_iter()
+            .map(|d| d.dur)
+            .unique()
+            .collect();
 
         let lfreq2lfreq = ir.lref2lfreq.clone();
 

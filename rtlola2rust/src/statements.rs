@@ -146,7 +146,7 @@ impl DefaultStmtFormatter for RustFormatter {
 }
 
 impl RustFormatter {
-    fn cycle_parameters_variable(&self, sr: StreamReference) -> String {
+    pub(crate) fn cycle_parameters_variable(&self, sr: StreamReference) -> String {
         let parameter_names = self
             .stream_parameter(sr)
             .iter()

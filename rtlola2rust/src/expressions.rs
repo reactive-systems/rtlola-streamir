@@ -203,6 +203,13 @@ impl RustFormatter {
         let mut res = format!("self.{}.{}", StreamMemoryStruct.argument_name(self), stream);
         res += &match self.stream_parameter(sr) {
             [] => String::new(),
+            [p] => {
+                let instance = &p.name;
+                format!(
+                    ".get_instance(&{instance}).ok_or_else(|| {{ {} }})?",
+                    MonitorError::instance_not_found(sr, &instance, self)
+                )
+            }
             p => {
                 let instance = p.iter().map(|Parameter { name, ty: _ }| name).join(",");
                 format!(

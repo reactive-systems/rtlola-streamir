@@ -96,6 +96,10 @@ impl EnumDefinition for StreamReferenceEnum {
             })
             .collect()
     }
+
+    fn decorator(&self, _f: &RustFormatter) -> Option<String> {
+        Some("#[derive(Debug, Clone, Copy, PartialEq, Eq)]".into())
+    }
 }
 
 struct StateStruct;
