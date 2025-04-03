@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fmt::Debug;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use crate::{Closuregen, Time};
 
 pub(crate) type Instance = Vec<Value>;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct InstanceBuffer {
     buffer: VecDeque<Value>,
     memory_bound: usize,
@@ -52,7 +53,7 @@ impl InstanceBuffer {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum UnparameterizedStreamBuffer {
     SingleValue(Value),
     Static(InstanceBuffer),
@@ -90,6 +91,7 @@ impl From<&IrMemory> for UnparameterizedStreamBuffer {
     }
 }
 
+#[derive(Debug, Clone)]
 pub(crate) struct ParameterizedStreamBuffer {
     instances: HashMap<Rc<Instance>, InstanceBuffer>,
     alive_instances: HashSet<Rc<Instance>>,
@@ -274,6 +276,7 @@ impl UnparameterizedStreamBuffer {
     }
 }
 
+#[derive(Debug)]
 pub(crate) struct Memory {
     inputs: Vec<UnparameterizedStreamBuffer>,
     parameterized_outputs: Vec<ParameterizedStreamBuffer>,

@@ -26,7 +26,7 @@ mod tests_unparameterized {
     macro_rules! accept_event {
         ($optimized:expr, $unoptimized:expr, $ts:expr, $event:expr, $verdict:expr) => {{
             let inputs = Inputs($event);
-            let optimized_verdict = $optimized.accept_event(inputs.clone(), $ts);
+            let optimized_verdict = $optimized.accept_event(inputs.clone(), $ts).only_value();
             let unoptimized_verdict = $unoptimized.accept_event(inputs.clone(), $ts).only_value();
             assert_eq!(
                 &optimized_verdict, &unoptimized_verdict,
@@ -59,7 +59,7 @@ mod tests_unparameterized {
         }};
         ($optimized:expr, $unoptimized:expr, $ts:expr, $event:expr, $verdict:expr, $timed_ts:expr, $timed:expr) => {{
             let inputs = Inputs($event);
-            let optimized_verdict = $optimized.accept_event(inputs.clone(), $ts);
+            let optimized_verdict = $optimized.accept_event(inputs.clone(), $ts).only_value();
             let unoptimized_verdict = $unoptimized.accept_event(inputs.clone(), $ts).only_value();
             assert_eq!(&optimized_verdict, &unoptimized_verdict);
             let Verdict {
@@ -279,21 +279,337 @@ mod tests_unparameterized {
     fn sliding_windows() {
         let spec = "input a: Int16\n\
         input b: Float64\n\
-        output sum: Int16 @0.25Hz := a.aggregate(over: 40s, using: sum)
-        output count: UInt16 @0.25Hz := a.aggregate(over: 40s, using: count)
-        output avg @0.25Hz := b.aggregate(over: 40s, using: avg).defaults(to: -3.0)";
+        output sum: Int16 @0.25Hz := a.aggregate(over: 10s, using: sum)
+        output count: UInt16 @0.25Hz := a.aggregate(over: 10s, using: count)
+        output avg @0.25Hz := b.aggregate(over: 10s, using: avg).defaults(to: -3.0)";
         let (mut optimized, mut unoptimized) = setup(spec);
         let mut ts = Duration::from_secs_f64(0.1);
         let mut values = Vec::new();
-        for v in 1..=25 {
+        for v in 1..=25_i64 {
             let event = vec![
-                Some(Unsigned(v)),
+                Some(Signed(v)),
                 Some(Float(NotNan::<f64>::new(v as f64).unwrap())),
             ];
-            let verdict = vec![Option::None, Option::None, Option::None];
-            accept_event!(optimized, unoptimized, ts, event, verdict);
+            let exp_verdict = vec![Option::None, Option::None, Option::None];
+            if v % 4 == 1 && v != 1 {
+                let periodic_time = Duration::from_secs(ts.as_secs());
+                let filter_values = values
+                    .iter()
+                    .filter(|(v_ts, _)| *v_ts + Duration::from_secs(10) > periodic_time);
+                let sum = filter_values.clone().fold(0, |sum, (_ts, v)| sum + v);
+                let count = filter_values.clone().count();
+                let avg = sum as f64 / count as f64;
+                accept_event!(
+                    optimized,
+                    unoptimized,
+                    ts,
+                    event,
+                    exp_verdict,
+                    periodic_time,
+                    vec![
+                        Some(Signed(sum)),
+                        Some(Unsigned(count as u64)),
+                        Some(Float(NotNan::new(avg).unwrap()))
+                    ]
+                )
+            } else {
+                accept_event!(optimized, unoptimized, ts, event, exp_verdict);
+            }
+            values.push((ts, v));
             ts += Duration::from_secs(1);
-            values.push(v);
         }
+    }
+
+    #[test]
+    fn spawn_eval_close() {
+        let spec = "input a: UInt8\n\
+        output b spawn when a > 5 eval with a + b.offset(by: -1).defaults(to: 0) close when b > 10\n\
+        output c @a := b.hold(or: 20) + 3";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let ts = Duration::from_secs_f64(0.0);
+        let event = vec![Some(Unsigned(3))];
+        let verdict = vec![Option::None, Some(Unsigned(23))];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(0.1);
+        let event = vec![Some(Unsigned(6))];
+        let verdict = vec![Some(Unsigned(6)), Some(Unsigned(9))];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(0.3);
+        let event = vec![Some(Unsigned(1))];
+        let verdict = vec![Some(Unsigned(7)), Some(Unsigned(10))];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(0.4);
+        let event = vec![Some(Unsigned(4))];
+        let verdict = vec![Some(Unsigned(11)), Some(Unsigned(14))];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(0.5);
+        let event = vec![Some(Unsigned(2))];
+        let verdict = vec![Option::None, Some(Unsigned(23))];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(0.6);
+        let event = vec![Some(Unsigned(6))];
+        let verdict = vec![Some(Unsigned(6)), Some(Unsigned(9))];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+    }
+
+    #[test]
+    fn dynamic_deadlines() {
+        let spec = "input a: UInt8\n\
+        output b spawn when a > 5 eval @1Hz with a.hold(or: 20) + b.offset(by: -1).defaults(to: 0) close when a > 10\n\
+        output c spawn when a > 5 eval @0.5Hz with b close when a > 10";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let ts = Duration::from_secs_f64(0.1);
+        let event = vec![Some(Unsigned(3))];
+        let verdict = vec![Option::None, Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(2.1);
+        let event = vec![Some(Unsigned(4))];
+        let verdict = vec![Option::None, Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(2.2);
+        let event = vec![Some(Unsigned(6))];
+        let verdict = vec![Option::None, Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(3.3);
+        let event = vec![Some(Unsigned(9))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(3.2),
+            vec![Some(Unsigned(6)), Option::None,]
+        );
+        let ts = Duration::from_secs_f64(4.3);
+        let event = vec![Some(Unsigned(3))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(4.2),
+            vec![Some(Unsigned(15)), Some(Unsigned(15))]
+        );
+        let ts = Duration::from_secs_f64(5.3);
+        let event = vec![Some(Unsigned(3))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(5.2),
+            vec![Some(Unsigned(18)), Option::None]
+        );
+        let ts = Duration::from_secs_f64(5.5);
+        let event = vec![Some(Unsigned(11))];
+        let verdict = vec![Option::None, Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(6.3);
+        let event = vec![Some(Unsigned(10))];
+        let verdict = vec![Option::None, Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(7.4);
+        let event = vec![Some(Unsigned(3))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(7.3),
+            vec![Some(Unsigned(10)), Option::None]
+        );
+    }
+
+    #[test]
+    fn close_eval_different_frequencies() {
+        let spec = "input a: UInt8\n\
+        output b spawn when a > 5 eval @Local(1Hz) with a.hold(or: 20) + b.offset(by: -1).defaults(to: 0) close @Local(0.5Hz) when a.hold(or: 0) > 10";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let ts = Duration::from_secs_f64(0.1);
+        let event = vec![Some(Unsigned(3))];
+        let verdict = vec![Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(0.2);
+        let event = vec![Some(Unsigned(13))];
+        let verdict = vec![Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(1.3);
+        let event = vec![Some(Unsigned(5))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(1.2),
+            vec![Some(Unsigned(13))]
+        );
+        let ts = Duration::from_secs_f64(2.3);
+        let event = vec![Some(Unsigned(6))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None],
+            Duration::from_secs_f64(2.2),
+            vec![Some(Unsigned(18))]
+        );
+        let ts = Duration::from_secs_f64(3.3);
+        let event = vec![Some(Unsigned(16))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None],
+            Duration::from_secs_f64(2.2),
+            vec![Some(Unsigned(24))]
+        );
+        let ts = Duration::from_secs_f64(4.3);
+        let event = vec![Some(Unsigned(6))];
+        accept_event!(optimized, unoptimized, ts, event, vec![Option::None]);
+    }
+
+    #[test]
+    fn spawn_global_freg() {
+        let spec = "input a: UInt8\n\
+        output b spawn @1Hz when a.hold(or: 0) > 5 eval @Global(2Hz) with a.hold(or: 20) + b.offset(by: -1).defaults(to: 0)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let ts = Duration::from_secs_f64(0.1);
+        let event = vec![Some(Unsigned(3))];
+        let verdict = vec![Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(1.1);
+        let event = vec![Some(Unsigned(6))];
+        let verdict = vec![Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(1.6);
+        let event = vec![Some(Unsigned(7))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None],
+            Duration::from_secs_f64(1.5),
+            vec![Some(Unsigned(6))]
+        );
+        let ts = Duration::from_secs_f64(2.1);
+        let event = vec![Some(Unsigned(8))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None],
+            Duration::from_secs_f64(2.0),
+            vec![Some(Unsigned(13))]
+        );
+    }
+
+    #[test]
+    fn global_and_local_frequencies() {
+        let spec = "input a: UInt8\n\
+        output b spawn when a > 5 eval @Local(1Hz) with a.hold(or: 20) + b.offset(by: -1).defaults(to: 0)\n\
+        output c spawn when a > 5 eval @Global(1Hz) with a.hold(or: 20) + c.offset(by: -1).defaults(to: 0)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let ts = Duration::from_secs_f64(0.3);
+        let event = vec![Some(Unsigned(6))];
+        let verdict = vec![Option::None, Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(1.2);
+        let event = vec![Some(Unsigned(8))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(1.0),
+            vec![Option::None, Some(Unsigned(6))]
+        );
+        let ts = Duration::from_secs_f64(1.4);
+        let event = vec![Some(Unsigned(10))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(1.3),
+            vec![Some(Unsigned(8)), Option::None]
+        );
+    }
+
+    #[test]
+    fn global_and_local_windows() {
+        let spec = "input a: UInt8\n\
+        output b spawn when a > 5 eval @Local(1Hz) with a.aggregate(over: 2s, using: count)\n\
+        output c spawn when a > 5 eval @Global(1Hz) with a.aggregate(over: 2s, using: count)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let ts = Duration::from_secs_f64(0.3);
+        let event = vec![Some(Unsigned(6))];
+        let verdict = vec![Option::None, Option::None];
+        accept_event!(optimized, unoptimized, ts, event, verdict);
+        let ts = Duration::from_secs_f64(1.2);
+        let event = vec![Some(Unsigned(8))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(1.0),
+            vec![Option::None, Some(Unsigned(1))]
+        );
+        let ts = Duration::from_secs_f64(1.4);
+        let event = vec![Some(Unsigned(10))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(1.3),
+            vec![Some(Unsigned(2)), Option::None]
+        );
+        let ts = Duration::from_secs_f64(2.2);
+        let event = vec![Some(Unsigned(8))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(2.0),
+            vec![Option::None, Some(Unsigned(3))]
+        );
+        let ts = Duration::from_secs_f64(2.4);
+        let event = vec![Some(Unsigned(10))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(2.3),
+            vec![Some(Unsigned(3)), Option::None]
+        );
+        let ts = Duration::from_secs_f64(3.2);
+        let event = vec![Some(Unsigned(10))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None, Option::None],
+            Duration::from_secs_f64(3.0),
+            vec![Option::None, Some(Unsigned(4))]
+        );
     }
 }

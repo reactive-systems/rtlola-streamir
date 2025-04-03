@@ -24,12 +24,12 @@ impl RewriteRule for RemoveSpawn {
                 | StreamMemory::Static(_)
                 | StreamMemory::Dynamic {
                     buffer: _,
-                    has_spawn: true,
+                    has_spawn: false,
                     has_close: _,
                 } => Ok((Stmt::Skip, ChangeSet::local_change())),
                 StreamMemory::Dynamic {
                     buffer: _,
-                    has_spawn: false,
+                    has_spawn: true,
                     has_close: _,
                 }
                 | StreamMemory::Instances { .. } => Ok((stmt, ChangeSet::default())),

@@ -153,6 +153,8 @@ impl<W: Write> CsvVerdictSink<W> {
             })
             .chain(std::iter::once(ts.as_secs_f64().to_string()));
 
-        Ok(self.writer.write_record(fields)?)
+        self.writer.write_record(fields)?;
+        self.writer.flush().unwrap();
+        Ok(())
     }
 }

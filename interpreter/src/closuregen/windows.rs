@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{fmt::Debug, time::Duration};
 
 use aggregations::{Float, Signed, Unsigned};
 use dyn_clone::DynClone;
@@ -20,7 +20,7 @@ mod aggregations;
 mod instances;
 mod sliding;
 
-pub(crate) trait SlidingWindowTrait: DynClone {
+pub(crate) trait SlidingWindowTrait: DynClone + Debug {
     fn get_value(&self, ts: Time) -> Value;
     fn accept_value(&mut self, v: Value, ts: Time);
     fn activate(&mut self, ts: Time);
@@ -128,7 +128,7 @@ impl<E: Event> Closuregen<E> {
     }
 }
 
-pub(crate) trait InstanceWindowTrait {
+pub(crate) trait InstanceWindowTrait: Debug {
     fn get_value(&self, ctx: &EvaluationContext<'_>) -> Value;
 }
 

@@ -112,7 +112,26 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                             .dynamic_schedule
                             .add_stream(ctx.ts + period, period, sr);
                     }),
-                    _ => unreachable!(),
+                    [LocalFreq {
+                        dur: period_1,
+                        sr: _,
+                        reference: _,
+                    }, LocalFreq {
+                        dur: period_2,
+                        sr: _,
+                        reference: _,
+                    }] => CompiledStmt::new(move |_ev, ctx| {
+                        ctx.schedule
+                            .dynamic_schedule
+                            .add_stream(ctx.ts + period_1, period_1, sr);
+                        ctx.schedule
+                            .dynamic_schedule
+                            .add_stream(ctx.ts + period_2, period_2, sr);
+                    }),
+                    _ => unreachable!(
+                        "Found more than two dynamic deadline {:?} in spawn of {sr:?}",
+                        &dynamic_queue_update[..]
+                    ),
                 };
                 let windows_activate = windows
                     .into_iter()
@@ -156,6 +175,28 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                         ctx.schedule.dynamic_schedule.add_instance(
                             ctx.ts + period,
                             period,
+                            sr,
+                            ctx.parameter.as_ref().unwrap().clone(),
+                        );
+                    }),
+                    [LocalFreq {
+                        dur: period_1,
+                        sr: _,
+                        reference: _,
+                    }, LocalFreq {
+                        dur: period_2,
+                        sr: _,
+                        reference: _,
+                    }] => CompiledStmt::new(move |_ev, ctx| {
+                        ctx.schedule.dynamic_schedule.add_instance(
+                            ctx.ts + period_1,
+                            period_1,
+                            sr,
+                            ctx.parameter.as_ref().unwrap().clone(),
+                        );
+                        ctx.schedule.dynamic_schedule.add_instance(
+                            ctx.ts + period_2,
+                            period_2,
                             sr,
                             ctx.parameter.as_ref().unwrap().clone(),
                         );

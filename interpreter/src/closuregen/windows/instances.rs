@@ -1,3 +1,4 @@
+use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
@@ -10,6 +11,7 @@ use crate::Time;
 use super::aggregations::Aggregation;
 use super::InstanceWindowTrait;
 
+#[derive(Debug)]
 pub(crate) struct InstanceWindow<OP: Aggregation, const FRESH: bool> {
     sr: usize,
     phantom: PhantomData<OP>,
@@ -55,6 +57,15 @@ pub(crate) struct ConditionalInstanceWindow<OP: Aggregation, const FRESH: bool> 
     condition: CompiledExpr,
     sr: usize,
     phantom: PhantomData<OP>,
+}
+
+impl<OP: Aggregation, const FRESH: bool> Debug for ConditionalInstanceWindow<OP, FRESH> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConditionalInstanceWindow")
+            .field("sr", &self.sr)
+            .field("phantom", &self.phantom)
+            .finish()
+    }
 }
 
 impl<OP: Aggregation, const FRESH: bool> ConditionalInstanceWindow<OP, FRESH> {

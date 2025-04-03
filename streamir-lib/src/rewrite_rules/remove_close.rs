@@ -25,12 +25,12 @@ impl RewriteRule for RemoveClose {
                 | StreamMemory::Dynamic {
                     buffer: _,
                     has_spawn: _,
-                    has_close: true,
+                    has_close: false,
                 } => Ok((Stmt::Skip, ChangeSet::local_change())),
                 StreamMemory::Dynamic {
                     buffer: _,
                     has_spawn: _,
-                    has_close: false,
+                    has_close: true,
                 }
                 | StreamMemory::Instances { .. } => Ok((stmt, ChangeSet::default())),
             },

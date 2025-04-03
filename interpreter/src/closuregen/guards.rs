@@ -92,13 +92,13 @@ impl<E: Event + 'static> GuardFormatter for Closuregen<E> {
     fn and(&self, lhs: Guard, rhs: Guard) -> Self::Return {
         let lhs = self.guard(lhs);
         let rhs = self.guard(rhs);
-        CompiledGuard::new(move |e, ctx| lhs.execute(e, ctx) & rhs.execute(e, ctx))
+        CompiledGuard::new(move |e, ctx| lhs.execute(e, ctx) && rhs.execute(e, ctx))
     }
 
     fn or(&self, lhs: Guard, rhs: Guard) -> Self::Return {
         let lhs = self.guard(lhs);
         let rhs = self.guard(rhs);
-        CompiledGuard::new(move |e, ctx| lhs.execute(e, ctx) | rhs.execute(e, ctx))
+        CompiledGuard::new(move |e, ctx| lhs.execute(e, ctx) || rhs.execute(e, ctx))
     }
 
     fn constant(&self, b: bool) -> Self::Return {
