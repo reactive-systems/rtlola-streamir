@@ -1,6 +1,6 @@
 use std::{fmt::Debug, time::Duration};
 
-use aggregations::{Float, Signed, Unsigned};
+use aggregations::*;
 use dyn_clone::DynClone;
 use instances::{ConditionalInstanceWindow, InstanceWindow};
 use sliding::SlidingWindow;
@@ -34,42 +34,36 @@ macro_rules! construct_window1 {
                 construct_window2!(Sum, $ty, $wait, $bucket_count, $ts, $bucket_duration)
             }
             WindowOperation::Count => {
-                construct_window3!(
-                    aggregations::Count,
-                    $wait,
-                    $bucket_count,
-                    $ts,
-                    $bucket_duration
-                )
+                construct_window3!(Count, $wait, $bucket_count, $ts, $bucket_duration)
             }
             WindowOperation::Average => {
                 construct_window2!(Avg, $ty, $wait, $bucket_count, $ts, $bucket_duration)
             }
-            _ => unimplemented!(),
+            WindowOperation::Conjunction => {
+                construct_window3!(Conjunction, $wait, $bucket_count, $ts, $bucket_duration)
+            }
+            WindowOperation::Disjunction => {
+                construct_window3!(Disjunction, $wait, $bucket_count, $ts, $bucket_duration)
+            }
+            WindowOperation::Min => {
+                construct_window2!(Min, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+            }
+            WindowOperation::Max => {
+                construct_window2!(Max, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+            }
+            op => unimplemented!("window operation not supported: {:?}", op),
         }
     };
 }
 
 macro_rules! construct_window2 {
     ($op:ident, $ty:expr, $wait:expr, $bucket_count:expr, $ts:expr, $bucket_duration:expr) => {
-        match $ty {
+        match $ty.inner_ty() {
             Type::UInt(_) => {
-                construct_window3!(
-                    aggregations::$op<Unsigned>,
-                    $wait,
-                    $bucket_count,
-                    $ts,
-                    $bucket_duration
-                )
+                construct_window3!($op<Unsigned>, $wait, $bucket_count, $ts, $bucket_duration)
             }
             Type::Int(_) => {
-                construct_window3!(
-                    aggregations::$op<Signed>,
-                    $wait,
-                    $bucket_count,
-                    $ts,
-                    $bucket_duration
-                )
+                construct_window3!($op<Signed>, $wait, $bucket_count, $ts, $bucket_duration)
             }
             Type::Float32 | Type::Float64 => {
                 construct_window3!(
@@ -80,7 +74,7 @@ macro_rules! construct_window2 {
                     $bucket_duration
                 )
             }
-            _ => unimplemented!(),
+            ty => unimplemented!("window operation over unsupported type: {:?}", ty),
         }
     };
 }

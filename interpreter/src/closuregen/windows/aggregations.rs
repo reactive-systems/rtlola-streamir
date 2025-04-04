@@ -60,6 +60,110 @@ impl<T: FromValue> AddAssign for Sum<T> {
 }
 
 #[derive(Debug, Clone)]
+pub(crate) struct Min<T: FromValue> {
+    v: Option<Value>,
+    _phantom: PhantomData<T>,
+}
+
+impl<T: FromValue> Aggregation for Min<T> {
+    fn default(_ts: Time) -> Self {
+        Self {
+            v: None,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value(v: Value, _ts: Time) -> Self {
+        Self {
+            v: Some(v),
+            _phantom: PhantomData,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        self.v.clone().unwrap_or(Value::None)
+    }
+}
+
+impl<T: FromValue> Add for Min<T> {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        let v = match (self.v, rhs.v) {
+            (Some(lhs), Some(rhs)) => Some(lhs.min(rhs)),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+        Self {
+            v,
+            _phantom: PhantomData,
+        }
+    }
+}
+
+impl<T: FromValue> AddAssign for Min<T> {
+    fn add_assign(&mut self, rhs: Self) {
+        self.v = match (self.v.take(), rhs.v) {
+            (Some(lhs), Some(rhs)) => Some(lhs.min(rhs)),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Max<T: FromValue> {
+    v: Option<Value>,
+    _phantom: PhantomData<T>,
+}
+
+impl<T: FromValue> Aggregation for Max<T> {
+    fn default(_ts: Time) -> Self {
+        Self {
+            v: None,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value(v: Value, _ts: Time) -> Self {
+        Self {
+            v: Some(v),
+            _phantom: PhantomData,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        self.v.clone().unwrap_or(Value::None)
+    }
+}
+
+impl<T: FromValue> Add for Max<T> {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        let v = match (self.v, rhs.v) {
+            (Some(lhs), Some(rhs)) => Some(lhs.max(rhs)),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+        Self {
+            v,
+            _phantom: PhantomData,
+        }
+    }
+}
+
+impl<T: FromValue> AddAssign for Max<T> {
+    fn add_assign(&mut self, rhs: Self) {
+        self.v = match (self.v.take(), rhs.v) {
+            (Some(lhs), Some(rhs)) => Some(lhs.max(rhs)),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+    }
+}
+
+#[derive(Debug, Clone)]
 pub(crate) struct Avg<T: FromValue> {
     sum: Value,
     num: u64,
