@@ -27,6 +27,81 @@ pub(crate) trait SlidingWindowTrait: DynClone + Debug {
 }
 dyn_clone::clone_trait_object!(SlidingWindowTrait);
 
+macro_rules! construct_window1 {
+    ($op:expr, $ty:expr, $wait:expr, $bucket_count:expr, $ts:expr, $bucket_duration:expr) => {
+        match $op {
+            WindowOperation::Sum => {
+                construct_window2!(Sum, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+            }
+            WindowOperation::Count => {
+                construct_window3!(
+                    aggregations::Count,
+                    $wait,
+                    $bucket_count,
+                    $ts,
+                    $bucket_duration
+                )
+            }
+            WindowOperation::Average => {
+                construct_window2!(Avg, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+            }
+            _ => unimplemented!(),
+        }
+    };
+}
+
+macro_rules! construct_window2 {
+    ($op:ident, $ty:expr, $wait:expr, $bucket_count:expr, $ts:expr, $bucket_duration:expr) => {
+        match $ty {
+            Type::UInt(_) => {
+                construct_window3!(
+                    aggregations::$op<Unsigned>,
+                    $wait,
+                    $bucket_count,
+                    $ts,
+                    $bucket_duration
+                )
+            }
+            Type::Int(_) => {
+                construct_window3!(
+                    aggregations::$op<Signed>,
+                    $wait,
+                    $bucket_count,
+                    $ts,
+                    $bucket_duration
+                )
+            }
+            Type::Float32 | Type::Float64 => {
+                construct_window3!(
+                    aggregations::$op<Float>,
+                    $wait,
+                    $bucket_count,
+                    $ts,
+                    $bucket_duration
+                )
+            }
+            _ => unimplemented!(),
+        }
+    };
+}
+
+macro_rules! construct_window3 {
+    ($op:ty, $wait:expr, $bucket_count:expr, $ts:expr, $bucket_duration:expr) => {
+        match $wait {
+            true => Box::new(SlidingWindow::<true, $op>::new(
+                $bucket_count,
+                $ts,
+                $bucket_duration,
+            )),
+            false => Box::new(SlidingWindow::<false, $op>::new(
+                $bucket_count,
+                $ts,
+                $bucket_duration,
+            )),
+        }
+    };
+}
+
 impl<E: Event> Closuregen<E> {
     pub(crate) fn sliding_window(&self, window: &Window, ts: Time) -> Box<dyn SlidingWindowTrait> {
         let WindowKind::Sliding {
@@ -39,92 +114,14 @@ impl<E: Event> Closuregen<E> {
             unreachable!()
         };
         debug_assert_eq!(duration, bucket_duration * (bucket_count as u32));
-        match (window.op, window.ty.inner_ty(), wait) {
-            (WindowOperation::Sum, Type::UInt(_), true) => {
-                Box::new(SlidingWindow::<true, aggregations::Sum<Unsigned>>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            (WindowOperation::Sum, Type::UInt(_), false) => {
-                Box::new(SlidingWindow::<false, aggregations::Sum<Unsigned>>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            (WindowOperation::Sum, Type::Int(_), true) => {
-                Box::new(SlidingWindow::<true, aggregations::Sum<Signed>>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            (WindowOperation::Sum, Type::Int(_), false) => {
-                Box::new(SlidingWindow::<false, aggregations::Sum<Signed>>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            (WindowOperation::Count, _, true) => Box::new(
-                SlidingWindow::<true, aggregations::Count>::new(bucket_count, ts, bucket_duration),
-            ),
-            (WindowOperation::Count, _, false) => Box::new(SlidingWindow::<
-                false,
-                aggregations::Count,
-            >::new(
-                bucket_count, ts, bucket_duration
-            )),
-            (WindowOperation::Average, ty, true)
-                if matches!(ty, Type::Float32) || matches!(ty, Type::Float64) =>
-            {
-                Box::new(SlidingWindow::<true, aggregations::Avg<Float>>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            (WindowOperation::Average, ty, false)
-                if matches!(ty, Type::Float32) || matches!(ty, Type::Float64) =>
-            {
-                Box::new(SlidingWindow::<false, aggregations::Avg<Float>>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            (WindowOperation::Conjunction, Type::Bool, false) => {
-                Box::new(SlidingWindow::<false, aggregations::Conjunction>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            (WindowOperation::Conjunction, Type::Bool, true) => {
-                Box::new(SlidingWindow::<true, aggregations::Conjunction>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            (WindowOperation::Disjunction, Type::Bool, false) => {
-                Box::new(SlidingWindow::<false, aggregations::Disjunction>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            (WindowOperation::Disjunction, Type::Bool, true) => {
-                Box::new(SlidingWindow::<true, aggregations::Disjunction>::new(
-                    bucket_count,
-                    ts,
-                    bucket_duration,
-                ))
-            }
-            other => unreachable!("{:?}", other),
-        }
+        construct_window1!(
+            window.op.clone(),
+            window.ty.clone(),
+            wait,
+            bucket_count,
+            ts,
+            bucket_duration
+        )
     }
 }
 
