@@ -20,6 +20,7 @@ impl DeadlineEnum {
         reference: &str,
         f: &RustFormatter,
     ) -> String {
+        f.require_enum(DeadlineEnum);
         format!(
             "{}::Dynamic{}({reference})",
             Self.enum_name(f),
@@ -28,6 +29,7 @@ impl DeadlineEnum {
     }
 
     pub(crate) fn static_variant(duration: Duration, f: &RustFormatter) -> String {
+        f.require_enum(DeadlineEnum);
         format!(
             "{}::Static{}",
             Self.enum_name(f),

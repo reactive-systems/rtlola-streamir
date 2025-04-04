@@ -9,7 +9,7 @@ use streamir_lib::{
         files::{FilesFormatter, Requirement},
         types::TypeFormatter,
     },
-    ir::{InputReference, OutputReference, StreamReference, Type},
+    ir::{windows::WindowOperation, InputReference, OutputReference, StreamReference, Type},
 };
 
 use crate::{error::MonitorError, RustFormatter};
@@ -30,6 +30,7 @@ pub enum RequirementKey {
     DynamicStreamBuffer,
     InstanceStreamBuffer,
     Schedule(ScheduleKey),
+    Windows(WindowsKey),
     ExternalEventStruct,
     InternalEventStruct,
     InternalEventFromExternal,
@@ -63,6 +64,15 @@ pub(crate) enum ScheduleKey {
     QueueCollectAndAdd,
     QueueRemove,
     QueueNext,
+}
+
+#[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
+pub(crate) enum WindowsKey {
+    Memory,
+    MemoryConstructor,
+    AggregationTrait,
+    Aggregation(WindowOperation),
+    SlidingBuffer,
 }
 
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
@@ -457,6 +467,10 @@ impl RustFormatter {
     }
 
     pub(crate) fn memory_file(&self) -> PathBuf {
+        self.main_file()
+    }
+
+    pub(crate) fn windows_file(&self) -> PathBuf {
         self.main_file()
     }
 

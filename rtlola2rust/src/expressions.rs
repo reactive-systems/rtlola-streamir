@@ -15,12 +15,15 @@ use streamir_lib::{
     ir::{
         expressions::{Expr, Function, Operator},
         memory::Parameter,
-        StreamReference, Type,
+        windows::WindowKind,
+        StreamReference, Type, WindowReference,
     },
 };
 use sync::SyncAccess;
 
-use crate::{error::MonitorError, RustFormatter, StreamMemoryStruct, StructDefinition};
+use crate::{
+    error::MonitorError, RustFormatter, StreamMemoryStruct, StructDefinition, WindowMemory,
+};
 
 pub(crate) mod get;
 mod hold;
@@ -74,7 +77,36 @@ impl DefaultExprFormatter for RustFormatter {
     }
 
     fn sliding_window_access(&self, wref: usize, default: Option<Expr>) -> String {
-        todo!()
+        let wref = WindowReference::Sliding(wref);
+        let window = &self.wref2window[&wref];
+        // let WindowKind::Sliding {
+        //     duration,
+        //     bucket_count,
+        //     bucket_duration,
+        //     wait,
+        // } = &window.kind
+        // else {
+        //     unreachable!("is sliding window")
+        // };
+        let v = if self.stream_parameter(window.target).is_empty() {
+            format!(
+                "self.{}.{}.get_value(self.{})",
+                WindowMemory.argument_name(self),
+                self.window_name(wref),
+                self.time_argument_name()
+            )
+        } else {
+            unimplemented!()
+        };
+        if let Some(default) = default {
+            if window.op.returns_option() {
+                format!("{v}.flatten().unwrap_or_else(||{})", self.expr(default))
+            } else {
+                format!("{v}.unwrap_or_else(||{})", self.expr(default))
+            }
+        } else {
+            format!("{v}.unwrap()")
+        }
     }
 
     fn discrete_window_access(&self, wref: usize, default: Option<Expr>) -> String {

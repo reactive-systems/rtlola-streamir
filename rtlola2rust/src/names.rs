@@ -13,8 +13,12 @@ impl GetStreamName for RustFormatter {
         self.sr2name[&sr].clone()
     }
 
-    fn window_name(&self, _sref: WindowReference) -> String {
-        todo!()
+    fn window_name(&self, wref: WindowReference) -> String {
+        match wref {
+            WindowReference::Sliding(i) => format!("sliding{i}"),
+            WindowReference::Discrete(i) => format!("discrete{i}"),
+            WindowReference::Instance(i) => format!("instance{i}"),
+        }
     }
 }
 
@@ -99,7 +103,10 @@ function_names! {RustFormatter,
     queue_next_function_name(): "next",
 
     /// Constructs a new periodic internal event
-    internal_event_from_deadline_function_name(): "new_periodic_event"
+    internal_event_from_deadline_function_name(): "new_periodic_event",
+
+    /// The name of the windows memory struct
+    windows_memory_struct_name(): "WindowsMemory"
 }
 
 impl RustFormatter {

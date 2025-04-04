@@ -10,6 +10,7 @@ mod names;
 mod schedule;
 mod statements;
 mod types;
+mod windows;
 
 use std::{collections::HashMap, path::PathBuf, sync::Mutex, time::Duration};
 
@@ -31,10 +32,12 @@ use streamir_lib::{
     ir::{
         expressions::Expr,
         memory::{Memory, Parameter, StreamMemory},
-        LocalFreq, LocalFreqRef, StreamIr, StreamReference, Type,
+        windows::Window,
+        LocalFreq, LocalFreqRef, StreamIr, StreamReference, Type, WindowReference,
     },
 };
 use tera::Tera;
+use windows::WindowMemory;
 
 pub struct RustFormatter {
     sr2name: HashMap<StreamReference, String>,
@@ -42,6 +45,7 @@ pub struct RustFormatter {
     sr2parameters: HashMap<StreamReference, Vec<Parameter>>,
     sr2memory: HashMap<StreamReference, StreamMemory>,
     lfreq2lfreq: HashMap<LocalFreqRef, LocalFreq>,
+    wref2window: HashMap<WindowReference, Window>,
     static_deadlines: Vec<Duration>,
     dynamic_deadlines: Vec<Duration>,
     construct_store: ConstructStore<Self>,
@@ -114,6 +118,7 @@ impl RustFormatter {
             .collect();
 
         let lfreq2lfreq = ir.lref2lfreq.clone();
+        let wref2window = ir.wref2window.clone();
 
         Self {
             sr2name,
@@ -123,6 +128,7 @@ impl RustFormatter {
             static_deadlines,
             dynamic_deadlines,
             lfreq2lfreq,
+            wref2window,
             construct_store: ConstructStore::default(),
             output_folder,
             expr_counter: Mutex::new(HashMap::new()),
@@ -184,6 +190,17 @@ impl RustFormatter {
             None
         }
     }
+
+    pub(crate) fn windows(&self) -> impl Iterator<Item = WindowReference> + '_ {
+        self.wref2window.keys().sorted().copied()
+    }
+
+    pub(crate) fn sliding_windows(&self) -> impl Iterator<Item = usize> + '_ {
+        self.windows().filter_map(|w| match w {
+            WindowReference::Sliding(i) => Some(i),
+            _ => None,
+        })
+    }
 }
 
 struct MonitorStruct;
@@ -204,6 +221,7 @@ impl StructDefinition for MonitorStruct {
             Some(StreamMemoryStruct.as_argument(f)),
             (!(f.dynamic_deadlines.is_empty() && f.static_deadlines.is_empty()))
                 .then(|| QueueStruct.as_argument(f)),
+            (!f.wref2window.is_empty()).then(|| WindowMemory.as_argument(f)),
             Some(f.time_argument()),
         ]
         .into_iter()

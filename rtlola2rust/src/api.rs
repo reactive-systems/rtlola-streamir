@@ -6,8 +6,9 @@ use crate::{
     io::{ExternalEventStruct, InternalEventFromExternal, VerdictStruct},
     memory::StreamMemoryConstructor,
     schedule::{QueueConstructor, QueueNextFunction},
+    windows::WindowMemoryConstructor,
     CycleFunction, MonitorStruct, QueueStruct, RustFormatter, RustType, StreamMemoryStruct,
-    StructDefinition,
+    StructDefinition, WindowMemory,
 };
 
 pub(crate) fn verdicts_result_ty(f: &RustFormatter) -> RustType {
@@ -155,7 +156,13 @@ impl FunctionDefinition for MonitorConstructor {
             (!(f.dynamic_deadlines.is_empty() && f.static_deadlines.is_empty())).then(|| {
                 (
                     QueueStruct.argument_name(f),
-                    f.call_function::<_, String>(QueueConstructor, &[f.start_time_argument_name()]),
+                    f.call_function(QueueConstructor, &[f.start_time_argument_name()]),
+                )
+            }),
+            (!f.wref2window.is_empty()).then(|| {
+                (
+                    WindowMemory.argument_name(f),
+                    f.call_function(WindowMemoryConstructor, &[f.start_time_argument_name()]),
                 )
             }),
             Some((f.time_argument_name(), f.start_time_argument_name())),

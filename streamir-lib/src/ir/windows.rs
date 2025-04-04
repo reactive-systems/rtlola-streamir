@@ -27,7 +27,7 @@ pub struct Window {
     pub ty: Type,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
 /// The window operation
 pub enum WindowOperation {
     /// A sum aggregation
@@ -58,6 +58,28 @@ pub enum WindowOperation {
     StandardDeviation,
     /// An nth-percentile aggregation
     NthPercentile(u8),
+}
+
+impl WindowOperation {
+    /// Returns whether the window operation returns a None if no values were aggregated
+    pub fn returns_option(&self) -> bool {
+        match self {
+            WindowOperation::Sum
+            | WindowOperation::Conjunction
+            | WindowOperation::Disjunction
+            | WindowOperation::Integral
+            | WindowOperation::Count
+            | WindowOperation::Product => false,
+            WindowOperation::Average
+            | WindowOperation::Min
+            | WindowOperation::Max
+            | WindowOperation::Last
+            | WindowOperation::Variance
+            | WindowOperation::Covariance
+            | WindowOperation::StandardDeviation
+            | WindowOperation::NthPercentile(_) => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
