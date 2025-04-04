@@ -1,18 +1,24 @@
-use streamir_lib::{formatter::names::GetStreamName, ir::InputReference};
+use itertools::Itertools;
+use streamir_lib::{
+    formatter::names::GetStreamName,
+    ir::{InputReference, StreamReference, WindowReference},
+};
 
-use crate::{constructs::FunctionDefinition, StreamMemoryStruct, StructDefinition};
+use crate::{constructs::FunctionDefinition, StreamMemoryStruct, StructDefinition, WindowMemory};
 
 pub(super) struct InputStatement(pub(crate) InputReference);
 
 impl FunctionDefinition for InputStatement {
     fn name(&self, f: &crate::RustFormatter) -> String {
-        f.input_statement_function_name(streamir_lib::ir::StreamReference::In(self.0))
+        f.input_statement_function_name(StreamReference::In(self.0))
     }
 
     fn body(self, f: &crate::RustFormatter) -> String {
-        let name = f.stream_name(streamir_lib::ir::StreamReference::In(self.0));
+        let name = f.stream_name(StreamReference::In(self.0));
+        let window_updates = f.update_windows(StreamReference::In(self.0));
+
         format!(
-            "self.{}.{name}.update(new_value)",
+            "{window_updates}\nself.{}.{name}.update(new_value)",
             StreamMemoryStruct.argument_name(f)
         )
     }

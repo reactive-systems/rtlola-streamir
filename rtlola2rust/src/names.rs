@@ -33,7 +33,7 @@ function_names! {RustFormatter,
     input_statement_function_name(stream): "eval_{stream}",
 
     /// The function name of the eval statement function
-    eval_statement_function_name(stream): "eval_{stream}",
+    eval_statement_function_name(stream, num): "eval_{stream}_{num}",
 
     /// The function name of the syn access function to a stream
     sync_access_function_name(stream): "{stream}",

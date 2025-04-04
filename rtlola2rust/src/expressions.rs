@@ -250,7 +250,7 @@ impl RustFormatter {
                 )
             }
         };
-        res += &format!(".get({offset})?.copied()");
+        res += &format!(".get({offset})?.cloned()");
         res
     }
 

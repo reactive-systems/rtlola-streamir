@@ -78,7 +78,7 @@ impl FunctionDefinition for WindowMemoryConstructor {
                 format!(
                     "{}: {}",
                     f.window_name(WindowReference::Sliding(w)),
-                    "todo!()"
+                    SlidingWindowBuffer::constructor(w, f)
                 )
             })
             .join(",\n");

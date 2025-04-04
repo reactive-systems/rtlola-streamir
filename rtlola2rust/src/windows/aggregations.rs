@@ -55,7 +55,7 @@ impl AverageAggregation {
 
 impl Requirement<RustFormatter> for AverageAggregation {
     fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
-        RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Sum))
+        RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Average))
     }
 
     fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
@@ -68,6 +68,93 @@ impl Requirement<RustFormatter> for AverageAggregation {
         formatter
             .tera
             .render("windows/average.rs", &Context::new())
+            .unwrap()
+    }
+}
+
+pub(crate) struct CountAggregation;
+
+impl CountAggregation {
+    pub(crate) fn ty(f: &RustFormatter, target_ty: Type, ty: Type) -> String {
+        f.add_requirement(Self);
+        format!("CountAggregation<{}, {}>", f.ty(target_ty), f.ty(ty))
+    }
+}
+
+impl Requirement<RustFormatter> for CountAggregation {
+    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+        RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Count))
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.windows_file()
+    }
+
+    fn format(self, formatter: &RustFormatter) -> String {
+        formatter.add_requirement(AggregationTrait);
+        formatter
+            .tera
+            .render("windows/count.rs", &Context::new())
+            .unwrap()
+    }
+}
+
+pub(crate) struct MinAggregation;
+
+impl MinAggregation {
+    pub(crate) fn ty(f: &RustFormatter, ty: Type) -> String {
+        f.add_requirement(Self);
+        let Type::Option(inner) = ty else {
+            unreachable!("ensured by type checker")
+        };
+        format!("MinAggregation<{}>", f.ty(*inner))
+    }
+}
+
+impl Requirement<RustFormatter> for MinAggregation {
+    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+        RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Min))
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.windows_file()
+    }
+
+    fn format(self, formatter: &RustFormatter) -> String {
+        formatter.add_requirement(AggregationTrait);
+        formatter
+            .tera
+            .render("windows/min.rs", &Context::new())
+            .unwrap()
+    }
+}
+
+pub(crate) struct MaxAggregation;
+
+impl MaxAggregation {
+    pub(crate) fn ty(f: &RustFormatter, ty: Type) -> String {
+        f.add_requirement(Self);
+        let Type::Option(inner) = ty else {
+            unreachable!("ensured by type checker")
+        };
+        format!("MaxAggregation<{}>", f.ty(*inner))
+    }
+}
+
+impl Requirement<RustFormatter> for MaxAggregation {
+    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+        RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Max))
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.windows_file()
+    }
+
+    fn format(self, formatter: &RustFormatter) -> String {
+        formatter.add_requirement(AggregationTrait);
+        formatter
+            .tera
+            .render("windows/max.rs", &Context::new())
             .unwrap()
     }
 }

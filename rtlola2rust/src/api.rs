@@ -100,7 +100,7 @@ impl FunctionDefinition for AcceptTimeFunction {
                 "while let Some(timed_event) = {} {{",
                 f.call_function(
                     QueueNextFunction,
-                    &["self.queue".into(), f.time_argument_name(), "true".into()]
+                    &["self.queue".into(), f.time_argument_name(), "false".into()]
                 )
             ),
             &format!(

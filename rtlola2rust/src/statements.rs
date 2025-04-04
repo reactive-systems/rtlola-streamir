@@ -17,7 +17,7 @@ use streamir_lib::{
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, RustType, StructDefinition},
     io::{ExternalEventStruct, InternalEventStruct, VerdictConstructor, VerdictStruct},
-    MonitorStruct, RustFormatter, StreamMemoryStruct,
+    MonitorStruct, RustFormatter, StreamMemoryStruct, WindowMemory,
 };
 
 mod eval;
@@ -81,7 +81,11 @@ impl DefaultStmtFormatter for RustFormatter {
     }
 
     fn eval(&self, sr: OutputReference, with: Expr) -> String {
-        let eval = EvalStatement { sr, expr: with };
+        let mut eval_counter = self.eval_counter.lock().unwrap();
+        let entry = eval_counter.entry(sr).or_default();
+        let i = *entry;
+        *entry += 1;
+        let eval = EvalStatement { sr, expr: with, i };
         let instance = self
             .stream_parameter(sr.sr())
             .iter()
@@ -252,5 +256,29 @@ impl FunctionDefinition for ClearActivationsFunction {
 
     fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
         _f.main_file()
+    }
+}
+
+impl RustFormatter {
+    fn update_windows(&self, target: StreamReference) -> String {
+        self.sliding_windows()
+            .map(|w| WindowReference::Sliding(w))
+            .filter(|w| self.wref2window[w].target == target)
+            .map(|wref| {
+                if self
+                    .stream_parameter(self.wref2window[&wref].target)
+                    .is_empty()
+                {
+                    format!(
+                        "self.{}.{}.accept_value(self.{}, new_value);",
+                        WindowMemory.argument_name(self),
+                        self.window_name(wref),
+                        self.time_argument_name()
+                    )
+                } else {
+                    unimplemented!()
+                }
+            })
+            .join("\n")
     }
 }

@@ -9,7 +9,7 @@ use tera::Context;
 
 use crate::{
     constructs::{RequirementKey, WindowsKey},
-    windows::aggregations::AverageAggregation,
+    windows::aggregations::{AverageAggregation, CountAggregation, MaxAggregation, MinAggregation},
     RustFormatter,
 };
 
@@ -24,12 +24,16 @@ impl SlidingWindowBuffer {
         let aggregation = match &window.op {
             WindowOperation::Sum => SumAggregation::ty(f, window.ty.clone()),
             WindowOperation::Average => AverageAggregation::ty(f, window.ty.clone()),
+            WindowOperation::Count => CountAggregation::ty(
+                f,
+                f.lola_stream_type(window.target).clone(),
+                window.ty.clone(),
+            ),
+            WindowOperation::Min => MinAggregation::ty(f, window.ty.clone()),
+            WindowOperation::Max => MaxAggregation::ty(f, window.ty.clone()),
             WindowOperation::Conjunction => todo!(),
             WindowOperation::Disjunction => todo!(),
-            WindowOperation::Min => todo!(),
-            WindowOperation::Max => todo!(),
             WindowOperation::Integral => todo!(),
-            WindowOperation::Count => todo!(),
             WindowOperation::Product => todo!(),
             WindowOperation::Last => todo!(),
             WindowOperation::Variance => todo!(),
@@ -49,6 +53,24 @@ impl SlidingWindowBuffer {
         format!(
             "SlidingWindowBuffer<{}, {}, {}>",
             aggregation, bucket_count, wait
+        )
+    }
+
+    pub(crate) fn constructor(w: usize, f: &RustFormatter) -> String {
+        let window = &f.wref2window[&WindowReference::Sliding(w)];
+        let WindowKind::Sliding {
+            duration: _,
+            bucket_count: _,
+            bucket_duration,
+            wait: _,
+        } = &window.kind
+        else {
+            unreachable!("is sliding window")
+        };
+        format!(
+            "SlidingWindowBuffer::new({}, {})",
+            f.start_time_argument_name(),
+            f.format_duration(*bucket_duration)
         )
     }
 }

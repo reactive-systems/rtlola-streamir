@@ -87,7 +87,7 @@ pub enum StreamAccessType {
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
 pub enum StatementType {
     Input(InputReference),
-    Eval(OutputReference),
+    Eval(OutputReference, usize),
 }
 
 impl FilesFormatter for RustFormatter {
