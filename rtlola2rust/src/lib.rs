@@ -29,6 +29,7 @@ use streamir_lib::{
         StreamIrFormatter,
     },
     ir::{
+        expressions::Expr,
         memory::{Memory, Parameter, StreamMemory},
         LocalFreq, LocalFreqRef, StreamIr, StreamReference, Type,
     },
@@ -49,7 +50,8 @@ pub struct RustFormatter {
     overwrite: bool,
     // for each expression we generate a separate function
     // this counter is incremented for each expression that is generated
-    expr_counter: Mutex<usize>,
+    expr_counter: Mutex<HashMap<Expr, usize>>,
+    num_exprs: Mutex<usize>,
     tera: Tera,
     main: MainFunction,
 }
@@ -66,7 +68,6 @@ impl StreamIrFormatter for RustFormatter {
         let accept_event_function = AcceptEventFunction(stmt);
         let _ = self.call_self_function::<_, String>(accept_event_function, &[]);
         self.require_struct(MonitorStruct);
-        self.require_enum(DeadlineEnum);
         self.main.insert_requirement(&self);
         self.generate_files()
     }
@@ -124,7 +125,8 @@ impl RustFormatter {
             lfreq2lfreq,
             construct_store: ConstructStore::default(),
             output_folder,
-            expr_counter: Mutex::new(0),
+            expr_counter: Mutex::new(HashMap::new()),
+            num_exprs: Mutex::new(0),
             tera,
             overwrite,
             main,

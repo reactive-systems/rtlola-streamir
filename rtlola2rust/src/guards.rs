@@ -92,9 +92,15 @@ pub(crate) struct DynamicGuard(Expr, usize);
 impl DynamicGuard {
     pub(crate) fn new(expr: Expr, f: &RustFormatter) -> Self {
         let mut expr_counter = f.expr_counter.lock().unwrap();
-        let i = *expr_counter;
-        *expr_counter += 1;
-        Self(expr, i)
+        if let Some(c) = expr_counter.get(&expr) {
+            Self(expr, *c)
+        } else {
+            let mut num_exprs = f.num_exprs.lock().unwrap();
+            let c = *num_exprs;
+            expr_counter.insert(expr.clone(), c);
+            *num_exprs += 1;
+            Self(expr, c)
+        }
     }
 }
 

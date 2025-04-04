@@ -34,7 +34,7 @@ impl Requirement<RustFormatter> for MonitorError {
     fn format(self, formatter: &RustFormatter) -> String {
         format!(
             "#[derive(Debug, Clone)]
-			enum {} {{
+			pub enum {} {{
 			InstanceNotFound {{ stream: &'static str, instance: String }},
 			OutOfBoundsAccess {{ accessed_offset: usize, buffer_size: usize }}
 		}}",

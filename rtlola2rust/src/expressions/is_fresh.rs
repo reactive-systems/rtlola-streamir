@@ -14,7 +14,7 @@ impl FunctionDefinition for IsFresh {
         let parameter = f.parameter_arguments(self.0);
         let instance: Vec<_> = parameter.iter().map(|(n, _)| n.as_str()).collect();
         let buffer = f.get_stream_buffer_mut(self.0, &instance);
-        format!("{buffer}.is_fresh()")
+        format!("Ok({buffer}.is_fresh())")
     }
 
     fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
@@ -31,8 +31,8 @@ impl FunctionDefinition for IsFresh {
         Some(f.monitor_struct_name())
     }
 
-    fn returns(&self, f: &crate::RustFormatter) -> Option<RustType> {
-        Some(f.stream_type(self.0).optional().result())
+    fn returns(&self, _f: &crate::RustFormatter) -> Option<RustType> {
+        Some(RustType::Bool.result())
     }
 
     fn visibility(&self) -> crate::constructs::FunctionVisibility {

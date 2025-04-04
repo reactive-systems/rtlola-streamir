@@ -65,12 +65,12 @@ impl DefaultExprFormatter for RustFormatter {
         let parameters: Vec<_> = parameters.into_iter().map(|p| self.expr(p)).collect();
         let call = self.call_self_function(GetAccess(sr), &parameters);
         let default = self.expr(default);
-        format!("{call}.unwrap_or({default})")
+        format!("{call}?.unwrap_or({default})")
     }
 
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
         let parameters: Vec<_> = parameters.into_iter().map(|p| self.expr(p)).collect();
-        self.call_self_function(IsFresh(sr), &parameters)
+        format!("{}?", self.call_self_function(IsFresh(sr), &parameters))
     }
 
     fn sliding_window_access(&self, wref: usize, default: Option<Expr>) -> String {
