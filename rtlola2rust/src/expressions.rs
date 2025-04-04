@@ -96,7 +96,13 @@ impl DefaultExprFormatter for RustFormatter {
                 self.time_argument_name()
             )
         } else {
-            unimplemented!()
+            format!(
+                "self.{}.{}.get_window(&{}).get_value(self.{})",
+                WindowMemory.argument_name(self),
+                self.window_name(wref),
+                self.cycle_parameters_variable(window.target),
+                self.time_argument_name()
+            )
         };
         if let Some(default) = default {
             if window.op.returns_option() {

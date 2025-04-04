@@ -276,7 +276,13 @@ impl RustFormatter {
                         self.time_argument_name()
                     )
                 } else {
-                    unimplemented!()
+                    format!(
+                        "self.{}.{}.get_window(&{}).accept_value(self.{}, new_value);",
+                        WindowMemory.argument_name(self),
+                        self.window_name(wref),
+                        self.cycle_parameters_variable(target),
+                        self.time_argument_name()
+                    )
                 }
             })
             .join("\n")

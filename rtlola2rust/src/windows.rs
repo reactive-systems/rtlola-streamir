@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use sliding::SlidingWindowBuffer;
+use sliding::{ParameterizedSlidingWindowBuffer, SlidingWindowBuffer};
 use streamir_lib::{
     formatter::{files::Requirement, names::GetStreamName},
     ir::WindowReference,
@@ -54,9 +54,14 @@ impl StructDefinition for WindowMemory {
     fn fields(&self, f: &RustFormatter) -> Vec<(String, crate::RustType)> {
         f.sliding_windows()
             .map(|w| {
+                let wref = WindowReference::Sliding(w);
                 (
-                    f.window_name(WindowReference::Sliding(w)),
-                    RustType::Other(SlidingWindowBuffer::ty(w, f)),
+                    f.window_name(wref),
+                    if f.stream_parameter(f.wref2window[&wref].target).is_empty() {
+                        RustType::Other(SlidingWindowBuffer::ty(w, f))
+                    } else {
+                        RustType::Other(ParameterizedSlidingWindowBuffer::ty(w, f))
+                    },
                 )
             })
             .collect()
@@ -75,11 +80,20 @@ impl FunctionDefinition for WindowMemoryConstructor {
         let fields = f
             .sliding_windows()
             .map(|w| {
-                format!(
-                    "{}: {}",
-                    f.window_name(WindowReference::Sliding(w)),
-                    SlidingWindowBuffer::constructor(w, f)
-                )
+                let wref = WindowReference::Sliding(w);
+                if f.stream_parameter(f.wref2window[&wref].target).is_empty() {
+                    format!(
+                        "{}: {}",
+                        f.window_name(wref),
+                        SlidingWindowBuffer::constructor(w, f)
+                    )
+                } else {
+                    format!(
+                        "{}: {}",
+                        f.window_name(wref),
+                        ParameterizedSlidingWindowBuffer::constructor(w, f)
+                    )
+                }
             })
             .join(",\n");
         format!("Self {{\n{fields}\n}}")

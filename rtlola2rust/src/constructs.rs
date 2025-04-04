@@ -73,6 +73,7 @@ pub(crate) enum WindowsKey {
     AggregationTrait,
     Aggregation(WindowOperation),
     SlidingBuffer,
+    ParameterizedSlidingBuffer,
 }
 
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
