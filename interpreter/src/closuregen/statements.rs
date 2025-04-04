@@ -113,21 +113,28 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                             .add_stream(ctx.ts + period, period, sr);
                     }),
                     [LocalFreq {
-                        dur: period_1,
+                        dur: _period_1,
                         sr: _,
                         reference: _,
                     }, LocalFreq {
-                        dur: period_2,
+                        dur: _period_2,
                         sr: _,
                         reference: _,
-                    }] => CompiledStmt::new(move |_ev, ctx| {
-                        ctx.schedule
-                            .dynamic_schedule
-                            .add_stream(ctx.ts + period_1, period_1, sr);
-                        ctx.schedule
-                            .dynamic_schedule
-                            .add_stream(ctx.ts + period_2, period_2, sr);
-                    }),
+                    }] => {
+                        unimplemented!("Eval and close must have the same local frequency");
+                        // CompiledStmt::new(move |_ev, ctx| {
+                        //     ctx.schedule.dynamic_schedule.add_stream(
+                        //         ctx.ts + period_1,
+                        //         period_1,
+                        //         sr,
+                        //     );
+                        //     ctx.schedule.dynamic_schedule.add_stream(
+                        //         ctx.ts + period_2,
+                        //         period_2,
+                        //         sr,
+                        //     );
+                        // })
+                    }
                     _ => unreachable!(
                         "Found more than two dynamic deadline {:?} in spawn of {sr:?}",
                         &dynamic_queue_update[..]
@@ -180,27 +187,30 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                         );
                     }),
                     [LocalFreq {
-                        dur: period_1,
+                        dur: _period_1,
                         sr: _,
                         reference: _,
                     }, LocalFreq {
-                        dur: period_2,
+                        dur: _period_2,
                         sr: _,
                         reference: _,
-                    }] => CompiledStmt::new(move |_ev, ctx| {
-                        ctx.schedule.dynamic_schedule.add_instance(
-                            ctx.ts + period_1,
-                            period_1,
-                            sr,
-                            ctx.parameter.as_ref().unwrap().clone(),
-                        );
-                        ctx.schedule.dynamic_schedule.add_instance(
-                            ctx.ts + period_2,
-                            period_2,
-                            sr,
-                            ctx.parameter.as_ref().unwrap().clone(),
-                        );
-                    }),
+                    }] => {
+                        unimplemented!("Eval and close must have the same local frequency");
+                        //     CompiledStmt::new(move |_ev, ctx| {
+                        //     ctx.schedule.dynamic_schedule.add_instance(
+                        //         ctx.ts + period_1,
+                        //         period_1,
+                        //         sr,
+                        //         ctx.parameter.as_ref().unwrap().clone(),
+                        //     );
+                        //     ctx.schedule.dynamic_schedule.add_instance(
+                        //         ctx.ts + period_2,
+                        //         period_2,
+                        //         sr,
+                        //         ctx.parameter.as_ref().unwrap().clone(),
+                        //     );
+                        // })
+                    }
                     _ => unreachable!(),
                 };
                 let windows_activate = windows

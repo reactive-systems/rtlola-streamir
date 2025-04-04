@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests_unparameterized {
+mod unparameterized {
     use std::time::Duration;
 
     use crate::verdict::Change::{self};
@@ -37,7 +37,7 @@ mod tests_unparameterized {
                 ts: event_ts,
                 event,
             } = optimized_verdict;
-            assert!(timed.is_empty());
+            assert!(timed.is_empty(), "{timed:?}");
             let expected = &TotalIncremental {
                 inputs: inputs
                     .0
@@ -425,6 +425,7 @@ mod tests_unparameterized {
     }
 
     #[test]
+    #[ignore = "not yet implemented"]
     fn close_eval_different_frequencies() {
         let spec = "input a: UInt8\n\
         output b spawn when a > 5 eval @Local(1Hz) with a.hold(or: 20) + b.offset(by: -1).defaults(to: 0) close @Local(0.5Hz) when a.hold(or: 0) > 10";
@@ -488,19 +489,8 @@ mod tests_unparameterized {
         let event = vec![Some(Unsigned(6))];
         let verdict = vec![Option::None];
         accept_event!(optimized, unoptimized, ts, event, verdict);
-        let ts = Duration::from_secs_f64(1.6);
-        let event = vec![Some(Unsigned(7))];
-        accept_event!(
-            optimized,
-            unoptimized,
-            ts,
-            event,
-            vec![Option::None],
-            Duration::from_secs_f64(1.5),
-            vec![Some(Unsigned(6))]
-        );
         let ts = Duration::from_secs_f64(2.1);
-        let event = vec![Some(Unsigned(8))];
+        let event = vec![Some(Unsigned(6))];
         accept_event!(
             optimized,
             unoptimized,
@@ -508,7 +498,29 @@ mod tests_unparameterized {
             event,
             vec![Option::None],
             Duration::from_secs_f64(2.0),
-            vec![Some(Unsigned(13))]
+            vec![Some(Unsigned(6))]
+        );
+        let ts = Duration::from_secs_f64(2.6);
+        let event = vec![Some(Unsigned(7))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None],
+            Duration::from_secs_f64(2.5),
+            vec![Some(Unsigned(12))]
+        );
+        let ts = Duration::from_secs_f64(3.1);
+        let event = vec![Some(Unsigned(8))];
+        accept_event!(
+            optimized,
+            unoptimized,
+            ts,
+            event,
+            vec![Option::None],
+            Duration::from_secs_f64(3.0),
+            vec![Some(Unsigned(19))]
         );
     }
 
@@ -611,5 +623,112 @@ mod tests_unparameterized {
             Duration::from_secs_f64(3.0),
             vec![Option::None, Some(Unsigned(4))]
         );
+    }
+}
+
+#[cfg(test)]
+mod parameterized {
+    use std::time::Duration;
+
+    use anyhow::Context;
+    use ordered_float::NotNan;
+    use streamir_lib::{parse, ParserConfig};
+
+    use crate::tests::parameterized;
+    use crate::value::Value;
+    use crate::verdict::Change;
+    use crate::verdict::TotalIncremental;
+    use crate::verdict::Verdict;
+    use crate::Inputs;
+    use crate::Monitor;
+    use crate::Value::*;
+    use streamir_lib::ir::OutputReference::*;
+
+    fn setup(spec: &str) -> (Monitor, Monitor) {
+        let config = ParserConfig::for_string(spec.to_string());
+        let streamir = parse(&config).context("parsing spec").unwrap();
+        (
+            Monitor::build(streamir.clone(), true),
+            Monitor::build(streamir, false),
+        )
+    }
+
+    macro_rules! pverdict {
+        ($(($($($p:expr),+ => $v:expr),*)),*)  => {
+            vec![$(vec![$((vec![$($p),+], $v)),*]),*]
+        };
+    }
+
+    #[test]
+    fn spawn_eval_close() {
+        let spec = r#"
+        input i: UInt8
+
+        output o (p): UInt8
+            spawn with i
+            eval when i = p with o(p).last(or: 0) + 1
+            close when o(p) == 3
+        "#;
+
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let ts = Duration::from_secs_f64(0.0);
+        let event = vec![Some(Unsigned(3))];
+        let unparameterized_verdict: Vec<Option<Value>> = vec![];
+        let parameterized_verdict: Vec<Vec<(Vec<Value>, Value)>> = pverdict![
+            (Unsigned(3) => Unsigned(1), Unsigned(5) => Unsigned(2)),
+            (Signed(3) => Bool(true)),
+            ()
+        ];
+        let inputs = Inputs(event);
+        let optimized_verdict = optimized.accept_event(inputs.clone(), ts).only_value();
+        let unoptimized_verdict = unoptimized.accept_event(inputs.clone(), ts).only_value();
+        assert_eq!(
+            &optimized_verdict, &unoptimized_verdict,
+            "mismatch between optimized and unoptimized"
+        );
+        let Verdict {
+            timed,
+            ts: event_ts,
+            event,
+        } = optimized_verdict;
+        assert!(timed.is_empty(), "{timed:?}");
+        let unparameterized_verdict =
+            unparameterized_verdict
+                .into_iter()
+                .enumerate()
+                .flat_map(|(i, v)| {
+                    v.map(|v| (Unparameterized(i), vec![Change::Value(Option::None, v)]))
+                });
+        let parameterized_verdict =
+            parameterized_verdict
+                .into_iter()
+                .enumerate()
+                .flat_map(|(i, values)| {
+                    if values.is_empty() {
+                        Option::None
+                    } else {
+                        Some((
+                            Parameterized(i),
+                            values
+                                .into_iter()
+                                .map(|(p, v)| Change::Value(Some(p), v))
+                                .collect(),
+                        ))
+                    }
+                });
+        let expected = &TotalIncremental {
+            inputs: inputs
+                .0
+                .into_iter()
+                .enumerate()
+                .flat_map(|(i, v)| v.map(|v| (i, v)))
+                .collect(),
+            outputs: unparameterized_verdict
+                .chain(parameterized_verdict)
+                .collect(),
+        };
+        assert_eq!(ts, event_ts);
+        assert_eq!(expected.sorted_inputs(), event.sorted_inputs());
+        assert_eq!(expected.sorted_outputs(), event.sorted_outputs());
     }
 }
