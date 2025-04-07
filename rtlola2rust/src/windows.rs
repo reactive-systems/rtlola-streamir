@@ -12,6 +12,7 @@ use crate::{
 };
 
 mod aggregations;
+pub(crate) mod instance;
 mod sliding;
 
 struct AggregationTrait;

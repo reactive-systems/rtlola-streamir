@@ -56,6 +56,9 @@ function_names! {RustFormatter,
     /// The name used in the cycle function for the num'th parameter
     cycle_parameter_name(num): "p{num}",
 
+    /// The name used in the cycle function for the parameter of an instance aggregation lambda
+    instance_aggregation_parameter_name(num): "ia{num}",
+
     /// The name of the error
     error_name(): "MonitorError",
 

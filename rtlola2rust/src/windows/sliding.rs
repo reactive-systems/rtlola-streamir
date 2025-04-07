@@ -21,7 +21,7 @@ use super::aggregations::SumAggregation;
 pub(super) struct SlidingWindowBuffer;
 
 impl RustFormatter {
-    fn window_aggregagtion(&self, w: WindowReference) -> String {
+    pub(crate) fn window_aggregation(&self, w: WindowReference) -> String {
         let window = &self.wref2window[&w];
         match &window.op {
             WindowOperation::Sum => SumAggregation::ty(self, window.ty.clone()),
@@ -54,7 +54,7 @@ impl SlidingWindowBuffer {
     pub(crate) fn ty(w: usize, f: &RustFormatter) -> String {
         f.add_requirement(Self);
         let w = WindowReference::Sliding(w);
-        let aggregation = f.window_aggregagtion(w);
+        let aggregation = f.window_aggregation(w);
         let WindowKind::Sliding {
             duration: _,
             bucket_count,
@@ -122,7 +122,7 @@ impl ParameterizedSlidingWindowBuffer {
         else {
             unreachable!("is sliding window")
         };
-        let aggregation = f.window_aggregagtion(wref);
+        let aggregation = f.window_aggregation(wref);
         let parameters = f.parameter_ty(window.target).unwrap();
         format!(
             "ParameterizedSlidingWindowBuffer<{}, {}, {}, {}>",

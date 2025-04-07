@@ -1,3 +1,4 @@
+use crate::windows::instance::ConditionalInstanceAggregationFunction;
 use get::GetAccess;
 use hold::HoldAccess;
 use is_fresh::IsFresh;
@@ -9,13 +10,14 @@ use streamir_lib::{
             DefaultConstantFormatter, DefaultExprFormatter, DefaultFunctionFormatter,
             DefaultOperatorFormatter, ExprFormatter, FunctionFormatter, OperatorFormatter,
         },
+        files::FilesFormatter,
         names::GetStreamName,
         types::TypeFormatter,
     },
     ir::{
         expressions::{Expr, Function, Operator},
         memory::Parameter,
-        windows::WindowKind,
+        windows::{InstanceSelection, WindowKind},
         StreamReference, Type, WindowReference,
     },
 };
@@ -120,7 +122,45 @@ impl DefaultExprFormatter for RustFormatter {
     }
 
     fn instance_aggregation(&self, wref: usize, default: Option<Expr>) -> String {
-        todo!()
+        self.add_requirement(ConditionalInstanceAggregationFunction);
+        let wref = WindowReference::Instance(wref);
+        let window = &self.wref2window[&wref];
+        let WindowKind::Instances { selection } = &window.kind else {
+            unreachable!("is instance window")
+        };
+        let (fresh, filter) = match selection {
+            InstanceSelection::All => (false, None),
+            InstanceSelection::Fresh => (true, None),
+            InstanceSelection::FilteredAll { parameters, cond } => {
+                (false, Some((parameters, cond)))
+            }
+            InstanceSelection::FilteredFresh { parameters, cond } => {
+                (true, Some((parameters, cond)))
+            }
+        };
+        let filter = filter
+            .map(|(param, cond)| {
+                let param_list = param
+                    .iter()
+                    .enumerate()
+                    .map(|(i, _)| self.instance_aggregation_parameter_name(i))
+                    .join(", ");
+                format!("|{param_list}| {}", self.expr(cond.clone()))
+            })
+            .unwrap_or_else(|| "|_| true".into());
+        let op = self.window_aggregation(wref);
+        let mut s = format!(
+            "self.{}.{}.cond_aggregate_instances::<{op}>({fresh}, {filter})",
+            StreamMemoryStruct.argument_name(self),
+            self.stream_name(window.target)
+        );
+        if let Some(default) = default {
+            s.push_str(&format!(
+                ".unwrap_or_else(||self.expr({}))",
+                self.expr(default)
+            ));
+        }
+        s
     }
 
     fn parameter_access(&self, sr: StreamReference, p: usize) -> String {
@@ -130,10 +170,10 @@ impl DefaultExprFormatter for RustFormatter {
 
     fn lambda_parameter_access(
         &self,
-        wref: streamir_lib::ir::WindowReference,
+        _wref: streamir_lib::ir::WindowReference,
         idx: usize,
     ) -> String {
-        todo!()
+        self.instance_aggregation_parameter_name(idx)
     }
 
     fn cast(&self, ty: Type, expr: Expr) -> String {
