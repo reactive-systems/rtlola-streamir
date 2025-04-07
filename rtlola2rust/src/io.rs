@@ -336,7 +336,7 @@ impl FunctionDefinition for VerdictConstructor {
     }
 }
 
-struct VerdictHeaderFunction;
+pub(crate) struct VerdictHeaderFunction;
 
 impl FunctionDefinition for VerdictHeaderFunction {
     fn name(&self, _f: &RustFormatter) -> String {

@@ -25,11 +25,14 @@ impl NewInterpreter {
 /// Runs the rtlola-interpreter on the given specification and trace
 /// and returns the log output.
 impl Runner for NewInterpreter {
-    fn run(&self, trace: &Path) -> Result<RunOutput, Error> {
+    fn run(&self, trace: &Path, streams: Option<&[String]>) -> Result<RunOutput, Error> {
         let mut cmd = Command::new(&self.binary);
         cmd.arg(&self.spec).arg(trace);
         if self.optimized {
             cmd.arg("--optimize");
+        }
+        if let Some(streams) = streams {
+            cmd.arg("--output-streams").arg(streams.join(","));
         }
 
         // run interpeter and capture output

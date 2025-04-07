@@ -21,7 +21,7 @@ fn main() {
     let trace_file = File::open(trace_path).unwrap();
     let mut csv_lines = BufReader::new(trace_file).lines().skip(1); // skip header file
 
-    println!("{% for output in outputs %}{{ output }},{% endfor %}time"); // verdict csv header
+    {{ verdict_header_function }};
 
     let first_line = csv_lines.next().unwrap_or_else(|| exit(0)).unwrap();
     let (first_event, start_time) = Event::from_csv(&first_line);

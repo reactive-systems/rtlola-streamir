@@ -14,11 +14,16 @@ use super::{RunOutput, Runner};
 
 pub(crate) trait Compiler {
     /// Compile lola spec to target language
-    fn lola_compiler(lola_path: &Path, compiler_binary: &Path, to: &Path) -> Command;
+    fn lola_compiler(
+        lola_path: &Path,
+        compiler_binary: &Path,
+        to: &Path,
+        only_output: Option<&[String]>,
+    ) -> Command;
     /// Compile target language to binary
     fn compile_generated(generated_code_path: &Path, binary_path: &Path) -> Command;
     /// Run binary on given trace
-    fn binary_runner(binary_path: &Path, trace: &Path) -> Command;
+    fn binary_runner(binary_path: &Path, trace: &Path, only_output: Option<&[String]>) -> Command;
 }
 
 pub(crate) struct CompilerRunner<C> {
@@ -31,7 +36,11 @@ pub(crate) struct CompilerRunner<C> {
 }
 
 impl<C: Compiler> CompilerRunner<C> {
-    pub(crate) fn new(binary: &Path, spec: &Path) -> Result<Self, Error> {
+    pub(crate) fn new(
+        binary: &Path,
+        spec: &Path,
+        only_output: Option<&[String]>,
+    ) -> Result<Self, Error> {
         let temp_dir = TempDir::new("lola-test").expect("error creating temp dir");
         let temp_dir = temp_dir.into_path(); // this prevents the temp dir from getting deleted after getting out of scope
         let compiled_path = temp_dir.join("compiled_spec");
@@ -47,29 +56,33 @@ impl<C: Compiler> CompilerRunner<C> {
             compiler: PhantomData,
         };
 
-        runner.compile_lola_to_target_language(spec)?;
+        runner.compile_lola_to_target_language(spec, only_output)?;
         runner.compile_target_language_to_binary()?;
         Ok(runner)
     }
 }
 
 impl<C: Compiler> Runner for CompilerRunner<C> {
-    fn run(&self, trace: &Path) -> Result<RunOutput, Error> {
-        let res = self.run_monitor(trace)?;
+    fn run(&self, trace: &Path, only_output: Option<&[String]>) -> Result<RunOutput, Error> {
+        let res = self.run_monitor(trace, only_output)?;
         RunOutput::from_reader(&res[..])
     }
 }
 
 impl<C: Compiler> CompilerRunner<C> {
     /// use the rtlola-compiler to compile the specification to target language
-    fn compile_lola_to_target_language(&self, lola_path: &Path) -> Result<(), Error> {
+    fn compile_lola_to_target_language(
+        &self,
+        lola_path: &Path,
+        only_output: Option<&[String]>,
+    ) -> Result<(), Error> {
         fs::create_dir(&self.compiled_path).map_err(|_| {
             format!(
                 "Error creating target directory: {}",
                 self.compiled_path.display()
             )
         })?;
-        let output = C::lola_compiler(lola_path, &self.binary, &self.compiled_path)
+        let output = C::lola_compiler(lola_path, &self.binary, &self.compiled_path, only_output)
             .output()
             .map_err(|_| format!("compiler binary {} does not exist.", &self.binary.display()))?;
 
@@ -100,8 +113,8 @@ impl<C: Compiler> CompilerRunner<C> {
     }
 
     /// run the compiled monitor on a given trace
-    fn run_monitor(&self, trace: &Path) -> Result<Vec<u8>, Error> {
-        let output = C::binary_runner(&self.binary_path, trace)
+    fn run_monitor(&self, trace: &Path, only_output: Option<&[String]>) -> Result<Vec<u8>, Error> {
+        let output = C::binary_runner(&self.binary_path, trace, only_output)
             .output()
             .map_err(|_| {
                 format!(

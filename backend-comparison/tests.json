@@ -151,6 +151,7 @@
 		"spec": "specs/instance_aggregation.lola",
 		"traces": [
 			"traces/two-ints.csv"
-		]
+		],
+		"streams": ["d", "e"]
 	}
 ]

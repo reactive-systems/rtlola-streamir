@@ -2,18 +2,14 @@ use std::{collections::HashMap, io::Read, path::Path};
 
 use crate::{error::Error, RunnerArg};
 
-mod c_compiler;
 mod compiler_runner;
 mod interpreter;
 mod new_interpreter;
-mod reference;
 mod rust_compiler;
 
-pub(crate) use c_compiler::CCompiler;
 pub(crate) use interpreter::Interpreter;
 use itertools::Itertools;
 use new_interpreter::NewInterpreter;
-pub(crate) use reference::Reference;
 pub(crate) use rust_compiler::RustCompiler;
 use serde::Deserialize;
 
@@ -65,33 +61,30 @@ impl RunOutput {
 /// The log output is used to compare the results of different runners with each other.
 pub(crate) trait Runner {
     /// Run the specification on the given trace and returns the output.
-    fn run(&self, trace: &Path) -> Result<RunOutput, Error>;
+    fn run(&self, trace: &Path, streams: Option<&[String]>) -> Result<RunOutput, Error>;
 }
 
 impl RunnerArg {
-    pub(crate) fn into_runner(self, binary: &Path, spec: &Path) -> Result<Box<dyn Runner>, Error> {
+    pub(crate) fn into_runner(
+        self,
+        binary: &Path,
+        spec: &Path,
+        streams: Option<&[String]>,
+    ) -> Result<Box<dyn Runner>, Error> {
         Ok(match self {
-            RunnerArg::CCompiler => {
-                let runner: Box<dyn Runner> =
-                    Box::new(CompilerRunner::<CCompiler>::new(binary, spec)?);
-                runner
-            }
             RunnerArg::Interpreter => {
                 let runner: Box<dyn Runner> = Box::new(Interpreter::new(binary, spec)?);
                 runner
             }
             RunnerArg::RustCompiler => {
                 let runner: Box<dyn Runner> =
-                    Box::new(CompilerRunner::<RustCompiler>::new(binary, spec)?);
-                runner
-            }
-            RunnerArg::ReferenceOutput => {
-                let runner: Box<dyn Runner> = Box::new(Reference::new(binary, spec)?);
+                    Box::new(CompilerRunner::<RustCompiler>::new(binary, spec, streams)?);
                 runner
             }
             RunnerArg::OptimizedRustCompiler => {
-                let runner: Box<dyn Runner> =
-                    Box::new(CompilerRunner::<OptimizedRustCompiler>::new(binary, spec)?);
+                let runner: Box<dyn Runner> = Box::new(
+                    CompilerRunner::<OptimizedRustCompiler>::new(binary, spec, streams)?,
+                );
                 runner
             }
             RunnerArg::NewInterpreter => {

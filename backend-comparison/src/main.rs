@@ -45,16 +45,12 @@ struct Args {
 
 #[derive(ValueEnum, Clone, Debug, Copy)]
 pub(crate) enum RunnerArg {
-    /// run the trace on a monitor that the rtlola-compiler compiled in C.
-    CCompiler,
     /// run the specification and trace on the rtlola-interpeter.
     Interpreter,
     /// run the trace on a monitor that the rtlola-compiler compiled in Rust.
     RustCompiler,
     /// run the trace on a monitor that the rtlola-compiler compiled in optimized Rust.
     OptimizedRustCompiler,
-    /// returns expected reference output from a file.
-    ReferenceOutput,
     NewInterpreter,
     OptimizedNewInterpreter,
 }

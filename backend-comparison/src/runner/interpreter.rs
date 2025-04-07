@@ -25,7 +25,8 @@ impl Interpreter {
 /// Runs the rtlola-interpreter on the given specification and trace
 /// and returns the log output.
 impl Runner for Interpreter {
-    fn run(&self, trace: &Path) -> Result<RunOutput, Error> {
+    fn run(&self, trace: &Path, only_output: Option<&[String]>) -> Result<RunOutput, Error> {
+        assert!(only_output.is_none());
         let output = Command::new(&self.binary)
             .arg("monitor")
             // absolute timestamp in trace

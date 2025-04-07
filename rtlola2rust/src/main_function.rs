@@ -9,7 +9,7 @@ use streamir_lib::{
 };
 use tera::Context;
 
-use crate::{constructs::RequirementKey, RustFormatter};
+use crate::{constructs::RequirementKey, io::VerdictHeaderFunction, RustFormatter};
 
 #[derive(Clone, Debug, ValueEnum)]
 pub enum MainFunction {
@@ -68,6 +68,10 @@ impl Requirement<RustFormatter> for CsvOffline {
                 .outputs()
                 .map(|o| formatter.stream_name(o))
                 .collect::<Vec<_>>(),
+        );
+        context.insert(
+            "verdict_header_function",
+            &formatter.call_function::<_, String>(VerdictHeaderFunction, &[]),
         );
 
         formatter.import("std::fs::File", self.file(formatter));

@@ -22,6 +22,8 @@ pub(crate) struct TestCase<R> {
     pub spec: PathBuf,
     /// All the traces to test the specification with.
     pub traces: Vec<PathBuf>,
+    /// If given, only compare the specified streams
+    pub streams: Option<Vec<String>>,
     /// The result of the test case
     #[serde(skip)]
     pub result: R,
@@ -52,12 +54,14 @@ impl TestCase<NoResult> {
         let Self {
             spec,
             traces,
+            streams,
             result: _,
         } = self;
 
         TestCase::<TestResult> {
             spec,
             traces,
+            streams,
             result,
         }
     }
@@ -71,7 +75,7 @@ impl TestCase<NoResult> {
 
         let runner = runner
             .iter()
-            .map(|(runner, binary)| runner.into_runner(binary, &self.spec))
+            .map(|(runner, binary)| runner.into_runner(binary, &self.spec, self.streams.as_deref()))
             .collect::<Result<Vec<_>, _>>();
 
         let runner = match runner {
@@ -86,7 +90,7 @@ impl TestCase<NoResult> {
             .map(|trace| {
                 let outputs = runner
                     .iter()
-                    .map(|runner| runner.run(trace))
+                    .map(|runner| runner.run(trace, self.streams.as_deref()))
                     .collect::<Result<_, _>>()?;
                 compare_outputs(outputs)
             })

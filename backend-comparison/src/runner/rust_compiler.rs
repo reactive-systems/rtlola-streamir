@@ -7,8 +7,14 @@ pub(crate) struct RustCompiler;
 pub(crate) struct OptimizedRustCompiler;
 
 impl Compiler for OptimizedRustCompiler {
-    fn lola_compiler(lola_path: &Path, compiler_binary: &Path, compiled_path: &Path) -> Command {
-        let mut cmd = RustCompiler::lola_compiler(lola_path, compiler_binary, compiled_path);
+    fn lola_compiler(
+        lola_path: &Path,
+        compiler_binary: &Path,
+        compiled_path: &Path,
+        only_output: Option<&[String]>,
+    ) -> Command {
+        let mut cmd =
+            RustCompiler::lola_compiler(lola_path, compiler_binary, compiled_path, only_output);
         cmd.arg("--optimize");
         cmd
     }
@@ -17,17 +23,25 @@ impl Compiler for OptimizedRustCompiler {
         RustCompiler::compile_generated(generated_code_path, binary_path)
     }
 
-    fn binary_runner(binary_path: &Path, trace: &Path) -> Command {
-        RustCompiler::binary_runner(binary_path, trace)
+    fn binary_runner(binary_path: &Path, trace: &Path, only_output: Option<&[String]>) -> Command {
+        RustCompiler::binary_runner(binary_path, trace, only_output)
     }
 }
 
 impl Compiler for RustCompiler {
-    fn lola_compiler(lola_path: &Path, compiler_binary: &Path, compiled_path: &Path) -> Command {
+    fn lola_compiler(
+        lola_path: &Path,
+        compiler_binary: &Path,
+        compiled_path: &Path,
+        only_output: Option<&[String]>,
+    ) -> Command {
         let mut cmd = Command::new(compiler_binary);
         cmd.args(["-m", "csv-offline", "--output-dir"])
             .arg(compiled_path)
             .arg(lola_path);
+        if let Some(streams) = only_output {
+            cmd.arg("--output-streams").arg(streams.join(","));
+        }
         cmd
     }
 
@@ -40,7 +54,7 @@ impl Compiler for RustCompiler {
         cmd
     }
 
-    fn binary_runner(binary_path: &Path, trace: &Path) -> Command {
+    fn binary_runner(binary_path: &Path, trace: &Path, _only_output: Option<&[String]>) -> Command {
         let mut cmd = Command::new(binary_path);
         cmd.arg(trace);
         cmd
