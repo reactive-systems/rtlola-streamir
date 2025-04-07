@@ -375,17 +375,16 @@ impl<T: FromValue> Add for Integral<T> {
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self::Output {
-        assert!(
-            rhs.start_time >= self.end_time,
-            "Time does not behave monotonically!"
-        );
         if !rhs.valid {
             return self;
         }
         if !self.valid {
             return rhs;
         }
-
+        assert!(
+            rhs.start_time >= self.end_time,
+            "Time does not behave monotonically!"
+        );
         let time_diff_dur = rhs.start_time - self.end_time;
         let time_diff = (Decimal::from(time_diff_dur.as_secs()))
             + (Decimal::from(time_diff_dur.subsec_nanos()) / Decimal::from(100_000_000));
@@ -406,10 +405,6 @@ impl<T: FromValue> Add for Integral<T> {
 
 impl<T: FromValue> AddAssign for Integral<T> {
     fn add_assign(&mut self, rhs: Self) {
-        assert!(
-            rhs.start_time >= self.end_time,
-            "Time does not behave monotonically!"
-        );
         if !rhs.valid {
             return;
         }
@@ -417,7 +412,10 @@ impl<T: FromValue> AddAssign for Integral<T> {
             *self = rhs;
             return;
         }
-
+        assert!(
+            rhs.start_time >= self.end_time,
+            "Time does not behave monotonically!"
+        );
         let time_diff_dur = rhs.start_time - self.end_time;
         let time_diff = (Decimal::from(time_diff_dur.as_secs()))
             + (Decimal::from(time_diff_dur.subsec_nanos()) / Decimal::from(100_000_000));

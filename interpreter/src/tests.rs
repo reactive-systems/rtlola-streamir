@@ -486,6 +486,135 @@ mod unparameterized {
         let spec = "input a: Float64\n\
         output count @1Hz := a.aggregate(over: 5s, using: integral)";
         let (mut optimized, mut unoptimized) = setup(spec);
+        accept_event!(
+            optimized,
+            unoptimized,
+            Duration::from_secs_f64(0.0),
+            vec![Some(Float(NotNan::from(0)))],
+            vec![]
+        );
+        accept_event!(
+            optimized,
+            unoptimized,
+            Duration::from_secs_f64(1.0),
+            vec![Some(Float(NotNan::from(8)))],
+            vec![]
+        );
+        accept_event!(
+            optimized,
+            unoptimized,
+            Duration::from_secs_f64(1.1),
+            vec![Some(Float(NotNan::from(8)))],
+            vec![],
+            Duration::from_secs_f64(1.0),
+            vec![Some(Float(NotNan::new(4.0).unwrap()))]
+        );
+    }
+
+    #[test]
+    fn integral_over_exactly() {
+        let spec = "input a: Float64\n\
+        output count @0.25Hz := a.aggregate(over_exactly: 40s, using: integral).defaults(to: -3.0)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let mut time = Duration::from_secs_f64(0.1);
+        for i in 1..10 {
+            time += Duration::from_secs(4);
+            accept_event!(
+                optimized,
+                unoptimized,
+                time,
+                vec![Option::None],
+                vec![],
+                Duration::from_secs_f64(4.0) * i,
+                vec![Some(Float(NotNan::from(-3)))]
+            );
+        }
+        time += Duration::from_secs(4);
+        accept_event!(
+            optimized,
+            unoptimized,
+            time,
+            vec![Option::None],
+            vec![],
+            Duration::from_secs_f64(40.0),
+            vec![Some(Float(NotNan::from(0)))]
+        );
+        time = Duration::from_secs_f64(45.0);
+        accept_event!(
+            optimized,
+            unoptimized,
+            time,
+            vec![Some(Float(NotNan::from(1)))],
+            vec![],
+            Duration::from_secs_f64(44.0),
+            vec![Some(Float(NotNan::from(0)))]
+        );
+        time += Duration::from_secs(2);
+        accept_event!(
+            optimized,
+            unoptimized,
+            time,
+            vec![Some(Float(NotNan::from(5)))],
+            vec![]
+        );
+        time += Duration::from_secs(5);
+        accept_event!(
+            optimized,
+            unoptimized,
+            time,
+            vec![Some(Float(NotNan::from(25)))],
+            vec![],
+            Duration::from_secs_f64(48.0),
+            vec![Some(Float(NotNan::from(6)))]
+        );
+        time += Duration::from_secs(1);
+        accept_event!(
+            optimized,
+            unoptimized,
+            time,
+            vec![Some(Float(NotNan::from(0)))],
+            vec![],
+            Duration::from_secs_f64(52.0),
+            vec![Some(Float(NotNan::from(81)))]
+        );
+        time += Duration::from_secs(4);
+        accept_event!(
+            optimized,
+            unoptimized,
+            time,
+            vec![Option::None],
+            vec![],
+            Duration::from_secs_f64(56.0),
+            vec![Some(Float(NotNan::new(93.5).unwrap()))]
+        );
+        time += Duration::from_secs(4);
+        accept_event!(
+            optimized,
+            unoptimized,
+            time,
+            vec![Option::None],
+            vec![],
+            Duration::from_secs_f64(60.0),
+            vec![Some(Float(NotNan::new(93.5).unwrap()))]
+        );
+        time += Duration::from_secs(2);
+        accept_event!(
+            optimized,
+            unoptimized,
+            time,
+            vec![Some(Float(NotNan::from(-40)))],
+            vec![]
+        );
+        time += Duration::from_secs(2);
+        accept_event!(
+            optimized,
+            unoptimized,
+            time,
+            vec![Option::None],
+            vec![],
+            Duration::from_secs_f64(64.0),
+            vec![Some(Float(NotNan::new(-106.5).unwrap()))]
+        );
     }
 
     #[test]
