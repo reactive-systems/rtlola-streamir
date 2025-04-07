@@ -27,6 +27,7 @@ impl<const WAIT: bool, Inner: Aggregation> SlidingWindow<WAIT, Inner> {
 
 impl<const WAIT: bool, Inner: Aggregation> SlidingWindow<WAIT, Inner> {
     pub(crate) fn get_value(&self, ts: Time) -> Value {
+        println!("{ts:?}: get value: {:?}", self.buckets);
         if WAIT && ts < self.start_time + (self.bucket_duration * self.buckets.len() as u32) {
             return Value::None;
         }
@@ -44,13 +45,12 @@ impl<const WAIT: bool, Inner: Aggregation> SlidingWindow<WAIT, Inner> {
     }
 
     pub(crate) fn accept_value(&mut self, v: Value, ts: Time) {
+        println!("{ts:?}: accept_value: ");
         let index = self.index(ts);
         if index == -1 {
-            if self.buckets.len() > 1 {
-                self.buckets
-                    .back_mut()
-                    .map(|bucket| *bucket += Inner::from_value(v, ts));
-            }
+            self.buckets
+                .get_mut(1)
+                .map(|bucket| *bucket += Inner::from_value(v, ts));
             return;
         }
         self.shift(index as usize, ts);

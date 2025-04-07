@@ -151,11 +151,11 @@ impl TotalIncremental {
     }
 
     /// Returns the output vector with sorted outputreferences
-    pub fn sorted_outputs(&self) -> Vec<(OutputReference, &Vec<Change>)> {
+    pub fn sorted_outputs(&self) -> Vec<(OutputReference, Vec<&Change>)> {
         self.outputs
             .iter()
             .sorted_by(|lhs, rhs| lhs.0.cmp(&rhs.0))
-            .map(|(i, v)| (*i, v))
+            .map(|(i, v)| (*i, v.iter().sorted().collect::<Vec<_>>()))
             .collect::<Vec<_>>()
     }
 
