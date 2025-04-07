@@ -3,6 +3,8 @@ use std::marker::PhantomData;
 use std::ops::{Add, AddAssign};
 
 use ordered_float::NotNan;
+use rust_decimal::prelude::{FromPrimitive, ToPrimitive, Zero};
+use rust_decimal::Decimal;
 
 use crate::value::Value;
 use crate::Time;
@@ -318,6 +320,114 @@ impl Add for Disjunction {
 impl AddAssign for Disjunction {
     fn add_assign(&mut self, rhs: Self) {
         self.0 |= rhs.0
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Integral<T: FromValue> {
+    volume: Decimal,
+    end_value: Decimal,
+    end_time: Time,
+    start_value: Decimal,
+    start_time: Time,
+    valid: bool,
+    _phantom: PhantomData<T>,
+}
+
+impl<T: FromValue> Aggregation for Integral<T> {
+    fn default(ts: Time) -> Self {
+        Self {
+            volume: Decimal::zero(),
+            end_value: Decimal::zero(),
+            end_time: ts,
+            start_value: Decimal::zero(),
+            start_time: ts,
+            valid: false,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value(v: Value, ts: Time) -> Self {
+        let f = match v {
+            Value::Signed(i) => Decimal::from(i),
+            Value::Unsigned(u) => Decimal::from(u),
+            Value::Float(f) => Decimal::from_f64(f.into()).unwrap(),
+            _ => unreachable!("Type error."),
+        };
+        Self {
+            volume: Decimal::zero(),
+            end_value: f,
+            end_time: ts,
+            start_value: f,
+            start_time: ts,
+            valid: true,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        let f = self.volume.to_f64().unwrap();
+        T::from_value(Value::Float(NotNan::new(f).unwrap()))
+    }
+}
+
+impl<T: FromValue> Add for Integral<T> {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        assert!(
+            rhs.start_time >= self.end_time,
+            "Time does not behave monotonically!"
+        );
+        if !rhs.valid {
+            return self;
+        }
+        if !self.valid {
+            return rhs;
+        }
+
+        let time_diff_dur = rhs.start_time - self.end_time;
+        let time_diff = (Decimal::from(time_diff_dur.as_secs()))
+            + (Decimal::from(time_diff_dur.subsec_nanos()) / Decimal::from(100_000_000));
+        let value_sum = rhs.start_value + self.end_value;
+
+        let additional_volume = value_sum * time_diff / Decimal::from(2);
+        Self {
+            volume: self.volume + additional_volume + rhs.volume,
+            end_value: rhs.end_value,
+            end_time: rhs.end_time,
+            start_value: self.start_value,
+            start_time: self.start_time,
+            valid: true,
+            _phantom: PhantomData,
+        }
+    }
+}
+
+impl<T: FromValue> AddAssign for Integral<T> {
+    fn add_assign(&mut self, rhs: Self) {
+        assert!(
+            rhs.start_time >= self.end_time,
+            "Time does not behave monotonically!"
+        );
+        if !rhs.valid {
+            return;
+        }
+        if !self.valid {
+            *self = rhs;
+            return;
+        }
+
+        let time_diff_dur = rhs.start_time - self.end_time;
+        let time_diff = (Decimal::from(time_diff_dur.as_secs()))
+            + (Decimal::from(time_diff_dur.subsec_nanos()) / Decimal::from(100_000_000));
+        let value_sum = rhs.start_value + self.end_value;
+
+        let additional_volume = value_sum * time_diff / Decimal::from(2);
+
+        self.volume += additional_volume + rhs.volume;
+        self.end_value = rhs.end_value;
+        self.end_time = rhs.end_time;
     }
 }
 

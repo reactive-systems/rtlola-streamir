@@ -482,6 +482,13 @@ mod unparameterized {
     }
 
     #[test]
+    fn integral() {
+        let spec = "input a: Float64\n\
+        output count @1Hz := a.aggregate(over: 5s, using: integral)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+    }
+
+    #[test]
     fn spawn_eval_close() {
         let spec = "input a: UInt8\n\
         output b spawn when a > 5 eval with a + b.offset(by: -1).defaults(to: 0) close when b > 10\n\

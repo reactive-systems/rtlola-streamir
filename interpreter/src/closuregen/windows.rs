@@ -51,6 +51,9 @@ macro_rules! construct_window1 {
             WindowOperation::Max => {
                 construct_window2!(Max, $ty, $wait, $bucket_count, $ts, $bucket_duration)
             }
+            WindowOperation::Integral => {
+                construct_window2!(Integral, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+            }
             op => unimplemented!("window operation not supported: {:?}", op),
         }
     };
