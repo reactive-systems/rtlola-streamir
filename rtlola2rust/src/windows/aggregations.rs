@@ -19,7 +19,7 @@ pub(crate) struct SumAggregation;
 impl SumAggregation {
     pub(crate) fn ty(f: &RustFormatter, ty: Type) -> String {
         f.add_requirement(Self);
-        format!("SumAggregation<{}>", f.ty(ty))
+        format!("SumAggregation<{}>", f.ty(ty.inner_ty().clone()))
     }
 }
 
@@ -77,7 +77,11 @@ pub(crate) struct CountAggregation;
 impl CountAggregation {
     pub(crate) fn ty(f: &RustFormatter, target_ty: Type, ty: Type) -> String {
         f.add_requirement(Self);
-        format!("CountAggregation<{}, {}>", f.ty(target_ty), f.ty(ty))
+        format!(
+            "CountAggregation<{}, {}>",
+            f.ty(target_ty),
+            f.ty(ty.inner_ty().clone())
+        )
     }
 }
 
@@ -249,7 +253,11 @@ pub(crate) struct IntegralAggregation;
 impl IntegralAggregation {
     pub(crate) fn ty(f: &RustFormatter, target_type: Type, ty: Type) -> String {
         f.add_requirement(Self);
-        format!("IntegralAggregation<{}, {}>", f.ty(target_type), f.ty(ty))
+        format!(
+            "IntegralAggregation<{}, {}>",
+            f.ty(target_type),
+            f.ty(ty.inner_ty().clone())
+        )
     }
 }
 

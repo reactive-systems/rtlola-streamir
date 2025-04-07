@@ -166,6 +166,8 @@ impl FunctionDefinition for MonitorConstructor {
                 )
             }),
             Some((f.time_argument_name(), f.start_time_argument_name())),
+            Some((f.spawned_argument_name(), "Vec::new()".into())),
+            Some((f.closed_argument_name(), "Vec::new()".into())),
         ]
         .into_iter()
         .flatten()

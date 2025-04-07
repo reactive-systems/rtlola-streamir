@@ -2,14 +2,18 @@ use std::time::Duration;
 
 use itertools::Itertools;
 use streamir_lib::{
-    formatter::files::{FilesFormatter, Requirement},
-    ir::{Guard, LocalFreq},
+    formatter::{
+        files::{FilesFormatter, Requirement},
+        names::GetStreamName,
+    },
+    ir::{memory::StreamMemory, Guard, LocalFreq},
 };
 
 use crate::{
     constructs::{EnumDefinition, RequirementKey, ScheduleKey},
     io::{InternalEventEmpty, InternalEventStruct},
-    FunctionDefinition, RustFormatter, RustType, StructDefinition,
+    FunctionDefinition, MonitorStruct, RustFormatter, RustType, StreamMemoryStruct,
+    StructDefinition,
 };
 
 pub(crate) struct DeadlineEnum;
@@ -67,7 +71,7 @@ impl EnumDefinition for DeadlineEnum {
     }
 
     fn decorator(&self, _f: &RustFormatter) -> Option<String> {
-        Some("#[derive(Debug, Clone, PartialEq, Eq)]".into())
+        Some("#[derive(Debug, Clone, PartialEq, Eq, Ord, PartialOrd)]".into())
     }
 }
 
@@ -100,7 +104,7 @@ impl EnumDefinition for StreamReferenceEnum {
     }
 
     fn decorator(&self, _f: &RustFormatter) -> Option<String> {
-        Some("#[derive(Debug, Clone, Copy, PartialEq, Eq)]".into())
+        Some("#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]".into())
     }
 }
 
@@ -370,20 +374,46 @@ impl FunctionDefinition for QueueCollectAndAddFunction {
         _f.queue_collect_and_add_function_name()
     }
 
-    fn body(self, _f: &RustFormatter) -> String {
-        "spawned_streams.sort();
-        let deadlines = spawned_streams.into_iter().fold(Vec::new(), |mut acc, deadline| {
-            if let Some(last) = acc.last_mut() {
-                match (last, deadline) {
-                    (Deadline::Dynamic1000(last), Deadline::Dynamic1000(deadline)) => last.extend(deadline),
-                };
-            } else {
-                acc.push(deadline);
-            }
-            acc
-        });
-        self.0
-            .extend(deadlines.into_iter().map(|deadline| State::new_after(deadline, time)))".into()
+    fn body(self, f: &RustFormatter) -> String {
+        /*
+                           {%- for deadline in deadlines %}{% if deadline.2 %}
+                    {% if not loop.first %}| {% endif %}(Deadline::{{ deadline.1 }}(ref mut last), Deadline::{{ deadline.1 }}(deadline))
+                    {%- endif %}{% endfor %} => last.extend(deadline),
+                    (_, _) => {}
+        k */
+        let match_cases = f
+            .dynamic_deadlines
+            .iter()
+            .map(|dl| {
+                format!(
+                    "({}, {}) => last.extend(deadline)",
+                    DeadlineEnum::dynamic_variant(*dl, "ref mut last", f),
+                    DeadlineEnum::dynamic_variant(*dl, "deadline", f)
+                )
+            })
+            .chain(
+                (!f.static_deadlines.is_empty() || (f.dynamic_deadlines.len() > 1))
+                    .then(|| "(_, _) => {}".into()),
+            )
+            .join(",\n");
+        vec![
+            "spawned_streams.sort();",
+            "let deadlines = spawned_streams.into_iter().fold(Vec::new(), |mut acc, deadline| {",
+            "if let Some(last) = acc.last_mut() {",
+                "match (last, deadline) {",
+                    &match_cases,
+                "};",
+            "} else {",
+                "acc.push(deadline);",
+            "}",
+            "acc",
+            "});",
+            "self.heap.extend(deadlines.into_iter().map(|deadline| State::new_after(deadline, time)))"
+            ].join("\n")
+    }
+
+    fn mut_self(&self) -> bool {
+        true
     }
 
     fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
@@ -416,29 +446,45 @@ impl FunctionDefinition for QueueRemoveFunction {
         _f.queue_remove_function_name()
     }
 
-    fn body(self, _f: &RustFormatter) -> String {
-        "if !closed_streams.is_empty() {
-            self.0 = self
-                .0
-                .drain()
-                .filter_map(|State { time, deadline }| {
-                    match deadline {
-                        Deadline::Dynamic1000(mut streams) => {
-                            streams.retain(|sr| !closed_streams.contains(sr));
-                            if streams.is_empty() {
-                                None
-                            } else {
-                                Some(State {
-                                    time,
-                                    deadline: Deadline::Dynamic1000(streams),
-                                })
-                            }
-                        },
-                    }
-                })
-                .collect();
-        }"
-        .into()
+    fn body(self, f: &RustFormatter) -> String {
+        let match_cases = f
+            .dynamic_deadlines
+            .iter()
+            .map(|d| {
+                format!(
+                    "{} => {{
+                    streams.retain(|sr| !closed_streams.contains(sr));
+                    if streams.is_empty() {{
+                        None
+                    }} else {{
+                        Some(State {{
+                            time,
+                            deadline: {}
+                        }}) 
+                    }}
+    }}",
+                    DeadlineEnum::dynamic_variant(*d, "mut streams", f),
+                    DeadlineEnum::dynamic_variant(*d, "streams", f)
+                )
+            })
+            .chain(
+                (!f.static_deadlines.is_empty()).then(|| "_ => Some(State{time, deadline})".into()),
+            )
+            .join(",\n");
+
+        vec![
+            "if !closed_streams.is_empty() {",
+            "self.heap = self",
+            ".heap",
+            ".drain()",
+            ".filter_map(|State { time, deadline }| {",
+            "match deadline {",
+            &match_cases,
+            "}",
+            "}).collect()",
+            "}",
+        ]
+        .join("\n")
     }
 
     fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
@@ -557,6 +603,110 @@ impl FunctionDefinition for QueueNextFunction {
 
     fn key(&self) -> RequirementKey {
         RequirementKey::Schedule(ScheduleKey::QueueNext)
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        QueueStruct.file(_f)
+    }
+}
+
+pub(crate) struct ScheduleClearFunction;
+
+impl FunctionDefinition for ScheduleClearFunction {
+    fn name(&self, f: &RustFormatter) -> String {
+        f.schedule_clear_function()
+    }
+
+    fn body(self, f: &RustFormatter) -> String {
+        f.require_enum(StreamReferenceEnum);
+        let mut fallback_required = false;
+        let mut match_cases = f
+            .streams()
+            .filter_map(|sr| {
+                let mem = f.stream_memory(sr);
+                match mem {
+                    StreamMemory::NoMemory | StreamMemory::Static(_) => {
+                        fallback_required = true;
+                        None
+                    }
+                    StreamMemory::Dynamic { .. } => Some(format!(
+                        "StreamReference::{} => {{self.{}.{}.close()?;}}",
+                        f.stream_reference_variant(sr),
+                        StreamMemoryStruct.argument_name(f),
+                        f.stream_name(sr)
+                    )),
+                    StreamMemory::Instances { .. } => Some(format!(
+                        "StreamReference::{}(p) => {{self.{}.{}.close(p)?;}}",
+                        f.stream_reference_variant(sr),
+                        StreamMemoryStruct.argument_name(f),
+                        f.stream_name(sr)
+                    )),
+                }
+            })
+            .collect::<Vec<_>>();
+        if fallback_required {
+            match_cases.push("_ => unreachable!()".into())
+        };
+        let match_cases = match_cases.join(",\n");
+        let mut r = vec![
+            format!(
+                "let spawned: Vec<_> = std::mem::take(self.{}.as_mut());",
+                f.spawned_argument_name()
+            ),
+            format!(
+                "let closed: Vec<StreamReference> = std::mem::take(self.{}.as_mut());",
+                f.closed_argument_name()
+            ),
+            "for &sr in closed.iter() {".into(),
+            "match sr {".into(),
+            match_cases,
+            "}".into(),
+            "}".into(),
+        ];
+        if !f.dynamic_deadlines.is_empty() || !f.static_deadlines.is_empty() {
+            r.extend([
+                format!(
+                    "self.{};",
+                    f.call_function(
+                        QueueCollectAndAddFunction,
+                        &[
+                            QueueStruct.argument_name(f),
+                            "spawned".into(),
+                            format!("self.{}", f.time_argument_name())
+                        ]
+                    )
+                ),
+                format!(
+                    "self.{};",
+                    f.call_function(
+                        QueueRemoveFunction,
+                        &[QueueStruct.argument_name(f), "closed".into()]
+                    )
+                ),
+            ]);
+        }
+        r.extend(["Ok(())".into()]);
+        r.join("\n")
+    }
+
+    fn method_of(&self, _f: &RustFormatter) -> Option<String> {
+        Some(MonitorStruct.struct_name(_f))
+    }
+
+    fn mut_self(&self) -> bool {
+        true
+    }
+
+    fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
+        vec![]
+    }
+
+    fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
+        Some(RustType::Unit.result())
+    }
+
+    fn key(&self) -> RequirementKey {
+        RequirementKey::Schedule(ScheduleKey::Clear)
     }
 
     fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {

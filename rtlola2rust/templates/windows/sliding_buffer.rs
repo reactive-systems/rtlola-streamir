@@ -1,10 +1,14 @@
 #[derive(Debug, Clone)]
-struct SlidingWindowBuffer<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAIT: bool> {
+struct SlidingWindowBuffer<
+    AggregationFunction: WindowAggregation,
+    const NUM_BUCKETS: usize,
+    const WAIT: bool,
+> {
     buckets: [AggregationFunction::BucketType; NUM_BUCKETS],
     current: usize,
     current_bucket_end: Duration,
     bucket_size: Duration,
-    num_buckets: usize,
+    start_time: Duration,
     _phantom: PhantomData<AggregationFunction>,
 }
 
@@ -20,13 +24,14 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
             current_bucket_end: start_time + bucket_size,
             _phantom: PhantomData,
             bucket_size,
-            num_buckets: 0,
+            start_time,
         }
     }
 }
 
 impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAIT: bool>
-    Window<AggregationFunction, NUM_BUCKETS, WAIT> for SlidingWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>
+    Window<AggregationFunction, NUM_BUCKETS, WAIT>
+    for SlidingWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>
 {
     fn index(&self, ts: Duration) -> i32 {
         let diff = ts - (self.current_bucket_end - self.bucket_size);
@@ -46,7 +51,7 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
                 .for_each(|bucket| *bucket = AggregationFunction::initial_value(time));
             return;
         }
-        self.current = (self.current + index) % NUM_BUCKETS;
+        self.current = (self.current + NUM_BUCKETS - index) % NUM_BUCKETS;
         let (second_half, first_half) = self.buckets.split_at_mut(self.current);
         first_half
             .iter_mut()
@@ -58,8 +63,10 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
     fn accept_value(&mut self, time: Duration, new_value: AggregationFunction::ValueType) {
         let index = self.index(time);
         if index == -1 {
-            assert_eq!(self.current, 0);
-            *self.buckets.last_mut().unwrap() = AggregationFunction::map(new_value, time);
+            debug_assert_eq!(self.current, 0);
+            self.buckets
+                .get_mut(1)
+                .map(|v| *v = AggregationFunction::map(new_value, time));
             return;
         }
         self.shift(index as usize, time);
@@ -73,11 +80,14 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
         &self.buckets
     }
 
-    fn num_buckets(&self) -> usize {
-        self.num_buckets
-    }
-
     fn current_bucket(&self) -> usize {
         self.current
+    }
+
+    fn start_time(&self) -> Duration {
+        self.start_time
+    }
+    fn bucket_duration(&self) -> Duration {
+        self.bucket_size
     }
 }

@@ -39,6 +39,7 @@ pub enum RequirementKey {
     VerdictStruct,
     VerdictConstructor,
     VerdictDisplay,
+    VerdictHeader,
     ExprFunction(usize),
     ClearActivations,
     Cycle,
@@ -64,6 +65,7 @@ pub(crate) enum ScheduleKey {
     QueueCollectAndAdd,
     QueueRemove,
     QueueNext,
+    Clear,
 }
 
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]

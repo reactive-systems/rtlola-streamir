@@ -117,8 +117,15 @@ fn run(
         }
         last_ts = ts;
     }
-    monitor.finish(last_ts);
-    if benchmark {
+    let verdicts = monitor.finish(last_ts);
+    if !benchmark {
+        for (ts, timed_verdict) in verdicts {
+            csv_writer.accept_verdict(ts, timed_verdict).unwrap();
+        }
+    } else {
+        unsafe {
+            std::mem::forget(ptr::read_volatile(&verdicts));
+        }
         println!("{}", start.elapsed().as_secs_f64());
     }
     Ok(())

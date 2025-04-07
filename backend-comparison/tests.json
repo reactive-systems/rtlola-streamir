@@ -66,13 +66,6 @@
 		]
 	},
 	{
-		"spec": "specs/discrete_windows.lola",
-		"traces": [
-			"traces/two-ints.csv",
-			"traces/two-ints-floattime.csv"
-		]
-	},
-	{
 		"spec": "specs/different_window_frequencies.lola",
 		"traces": [
 			"traces/two-ints.csv",

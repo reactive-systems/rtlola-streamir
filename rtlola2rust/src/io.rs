@@ -200,10 +200,10 @@ impl StructDefinition for VerdictStruct {
 
     fn fields(&self, f: &crate::RustFormatter) -> Vec<(String, RustType)> {
         f.add_requirement(VerdictDisplay);
-        f.sr2name
+        f.verdict_streams
             .iter()
-            .filter(|(sr, _)| matches!(sr, StreamReference::Out(_)))
-            .map(|(sr, name)| {
+            .map(|sr| {
+                let name = f.stream_name(*sr);
                 let parameters = f.stream_parameter(*sr);
                 if parameters.is_empty() {
                     (name.clone(), RustType::from(f.sr2ty[sr].clone()).optional())
@@ -240,10 +240,10 @@ impl Requirement<RustFormatter> for VerdictDisplay {
     fn format(self, formatter: &RustFormatter) -> String {
         formatter.import("std::fmt::Display", self.file(formatter));
         let fields = formatter
-            .outputs()
+            .verdict_streams.iter()
             .map(|sr| {
-                let name = &formatter.stream_name(sr);
-                let memory = formatter.stream_memory(sr);
+                let name = &formatter.stream_name(*sr);
+                let memory = formatter.stream_memory(*sr);
                 if memory.parameters().is_some() {
                     // TODO: we can't display parameterized streams in csv
                     // for now, simply display a symbol indicating if any instance was updated
@@ -252,7 +252,7 @@ impl Requirement<RustFormatter> for VerdictDisplay {
                     format!(
                         "write!(f, \"{{}},\", self.{}.as_ref().map(|v|{}).unwrap_or_else(||\"#\".into()))?;",
                         name,
-                        if *formatter.lola_stream_type(sr) == Type::String {
+                        if *formatter.lola_stream_type(*sr) == Type::String {
                             r#"format!("\"{v}\"")"#
                         } else {
                             "v.to_string()".into()
@@ -286,12 +286,13 @@ impl FunctionDefinition for VerdictConstructor {
 
     fn body(self, f: &RustFormatter) -> String {
         let fields = f
-            .outputs()
+            .verdict_streams
+            .iter()
             .map(|sr| {
-                let name = f.stream_name(sr);
-                if f.stream_parameter(sr).is_empty() {
+                let name = f.stream_name(*sr);
+                if f.stream_parameter(*sr).is_empty() {
                     let get_access =
-                        f.call_function(GetAccess(sr), &[MonitorStruct.argument_name(f)]);
+                        f.call_function(GetAccess(*sr), &[MonitorStruct.argument_name(f)]);
                     format!("{name}: {get_access}?")
                 } else {
                     format!(
@@ -332,5 +333,39 @@ impl FunctionDefinition for VerdictConstructor {
 
     fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
         _f.main_file()
+    }
+}
+
+struct VerdictHeaderFunction;
+
+impl FunctionDefinition for VerdictHeaderFunction {
+    fn name(&self, _f: &RustFormatter) -> String {
+        _f.verdict_header_function()
+    }
+
+    fn body(self, f: &RustFormatter) -> String {
+        let s = f
+            .verdict_streams
+            .iter()
+            .map(|sr| f.stream_name(*sr))
+            .chain(Some("time".into()))
+            .join(",");
+        format!("println!(\"{s}\");")
+    }
+
+    fn method_of(&self, _f: &RustFormatter) -> Option<String> {
+        Some(VerdictStruct.struct_name(_f))
+    }
+
+    fn self_argument(&self, _f: &RustFormatter) -> bool {
+        false
+    }
+
+    fn key(&self) -> RequirementKey {
+        RequirementKey::VerdictHeader
+    }
+
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
+        VerdictStruct.file(_f)
     }
 }

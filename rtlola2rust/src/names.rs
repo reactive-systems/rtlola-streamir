@@ -109,7 +109,16 @@ function_names! {RustFormatter,
     internal_event_from_deadline_function_name(): "new_periodic_event",
 
     /// The name of the windows memory struct
-    windows_memory_struct_name(): "WindowsMemory"
+    windows_memory_struct_name(): "WindowsMemory",
+
+    /// The name of the function printing the csv header for the verdicts
+    verdict_header_function(): "header",
+
+    spawned_argument_name(): "spawned",
+
+    closed_argument_name(): "closed",
+
+    schedule_clear_function(): "clear"
 }
 
 impl RustFormatter {

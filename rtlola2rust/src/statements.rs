@@ -9,15 +9,16 @@ use streamir_lib::{
         statements::{DefaultStmtFormatter, StmtFormatter},
     },
     ir::{
-        expressions::Expr, Guard, InputReference, LocalFreqRef, OutputReference, Stmt,
-        StreamReference, WindowReference,
+        expressions::Expr, Deadline, Guard, InputReference, LocalFreq, LocalFreqRef,
+        OutputReference, Stmt, StreamReference, WindowReference,
     },
 };
 
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, RustType, StructDefinition},
     io::{ExternalEventStruct, InternalEventStruct, VerdictConstructor, VerdictStruct},
-    MonitorStruct, RustFormatter, StreamMemoryStruct, WindowMemory,
+    schedule::{ScheduleClearFunction, StreamReferenceEnum},
+    DeadlineEnum, MonitorStruct, RustFormatter, StreamMemoryStruct, WindowMemory,
 };
 
 mod eval;
@@ -50,7 +51,7 @@ impl DefaultStmtFormatter for RustFormatter {
         &self,
         sr: OutputReference,
         with: Option<Vec<Expr>>,
-        _local_frequencies: Vec<LocalFreqRef>,
+        local_frequencies: Vec<LocalFreqRef>,
         _windows: Vec<WindowReference>,
     ) -> String {
         if let Some(with) = with {
@@ -72,17 +73,66 @@ impl DefaultStmtFormatter for RustFormatter {
                 self.cycle_parameters_variable(sr.sr())
             )
         } else {
+            let dynamic_queue_update: Vec<_> = local_frequencies
+                .into_iter()
+                .map(|r| self.lfreq2lfreq[&r])
+                .unique_by(
+                    |LocalFreq {
+                         dur,
+                         sr: lsr,
+                         reference: _,
+                     }| {
+                        debug_assert_eq!(*lsr, sr);
+                        *dur
+                    },
+                )
+                .collect();
+            let spawn_deadlines = match dynamic_queue_update[..] {
+                [] => "".into(),
+                [LocalFreq {
+                    dur: period,
+                    sr: _,
+                    reference: _,
+                }] => format!(
+                    "\nself.spawned.push({});",
+                    DeadlineEnum::dynamic_variant(
+                        period,
+                        &format!(
+                            "vec![StreamReference::{}]",
+                            self.stream_reference_variant(sr.sr())
+                        ),
+                        self
+                    )
+                ),
+                [LocalFreq {
+                    dur: _period_1,
+                    sr: _,
+                    reference: _,
+                }, LocalFreq {
+                    dur: _period_2,
+                    sr: _,
+                    reference: _,
+                }] => {
+                    unimplemented!("Eval and close must have the same local frequency");
+                }
+                _ => unreachable!(
+                    "Found more than two dynamic deadline {:?} in spawn of {sr:?}",
+                    &dynamic_queue_update[..]
+                ),
+            };
             format!(
-                "self.{}.{}.spawn()?;",
-                StreamMemoryStruct.argument_name(self),
-                self.output_name(sr)
+                "if !self.{argname}.{sname}.is_alive() {{
+                    self.{argname}.{sname}.spawn()?;{spawn_deadlines}
+                }}",
+                argname = StreamMemoryStruct.argument_name(self),
+                sname = self.output_name(sr)
             )
         }
     }
 
     fn eval(&self, sr: OutputReference, with: Expr) -> String {
         let mut eval_counter = self.eval_counter.lock().unwrap();
-        let entry = eval_counter.entry(sr).or_default();
+        let entry = eval_counter.entry((sr, with.clone())).or_default();
         let i = *entry;
         *entry += 1;
         let eval = EvalStatement { sr, expr: with, i };
@@ -185,6 +235,10 @@ impl FunctionDefinition for CycleFunction {
             &format!(
                 "let verdict = {}?;",
                 f.call_self_function::<_, String>(VerdictConstructor, &[])
+            ),
+            &format!(
+                "{};",
+                f.call_self_function::<_, String>(ScheduleClearFunction, &[])
             ),
             &format!(
                 "{};",

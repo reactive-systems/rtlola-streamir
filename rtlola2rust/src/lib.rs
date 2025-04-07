@@ -16,13 +16,14 @@ use std::{collections::HashMap, path::PathBuf, sync::Mutex, time::Duration};
 
 use api::{AcceptEventFunction, MonitorConstructor};
 use constructs::{
-    FunctionDefinition, FunctionVisibility, RequirementKey, RustType, StructDefinition,
+    EnumDefinition, FunctionDefinition, FunctionVisibility, RequirementKey, RustType,
+    StructDefinition,
 };
 use include_dir::{include_dir, Dir, DirEntry};
 use itertools::Itertools;
 pub use main_function::MainFunction;
 use memory::StreamMemoryStruct;
-use schedule::{DeadlineEnum, QueueStruct};
+use schedule::{DeadlineEnum, QueueStruct, StreamReferenceEnum};
 use statements::CycleFunction;
 use streamir_lib::{
     formatter::{
@@ -55,10 +56,11 @@ pub struct RustFormatter {
     // for each expression we generate a separate function
     // this counter is incremented for each expression that is generated
     expr_counter: Mutex<HashMap<Expr, usize>>,
-    eval_counter: Mutex<HashMap<OutputReference, usize>>,
+    eval_counter: Mutex<HashMap<(OutputReference, Expr), usize>>,
     num_exprs: Mutex<usize>,
     tera: Tera,
     main: MainFunction,
+    verdict_streams: Vec<StreamReference>,
 }
 
 impl StreamIrFormatter for RustFormatter {
@@ -84,6 +86,7 @@ impl RustFormatter {
         output_folder: PathBuf,
         overwrite: bool,
         main: MainFunction,
+        verdict_streams: Vec<StreamReference>,
     ) -> Self {
         let (sr2name, sr2ty, sr2parameters, sr2memory) = ir
             .sr2memory
@@ -138,6 +141,7 @@ impl RustFormatter {
             tera,
             overwrite,
             main,
+            verdict_streams,
         }
     }
 
@@ -218,6 +222,7 @@ impl StructDefinition for MonitorStruct {
 
     fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.require_struct(StreamMemoryStruct);
+        f.require_enum(DeadlineEnum);
         f.call_function::<_, String>(MonitorConstructor, &[]);
         [
             Some(StreamMemoryStruct.as_argument(f)),
@@ -225,6 +230,14 @@ impl StructDefinition for MonitorStruct {
                 .then(|| QueueStruct.as_argument(f)),
             (!f.wref2window.is_empty()).then(|| WindowMemory.as_argument(f)),
             Some(f.time_argument()),
+            Some((
+                f.spawned_argument_name(),
+                RustType::Vec(Box::new(DeadlineEnum.as_ty(f))),
+            )),
+            Some((
+                f.closed_argument_name(),
+                RustType::Vec(Box::new(StreamReferenceEnum.as_ty(f))),
+            )),
         ]
         .into_iter()
         .flatten()
