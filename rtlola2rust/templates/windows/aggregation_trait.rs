@@ -36,7 +36,7 @@ trait Window<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, c
                     .skip(self.current_bucket())
                     .take(NUM_BUCKETS - index)
                     .cloned()
-                    .reduce(|b1, b2| AggregationFunction::aggregate(b1, b2))
+                    .reduce(|b1, b2| AggregationFunction::aggregate(b2, b1))
                     .unwrap(),
             ))
         }

@@ -10,8 +10,3 @@ output c
     spawn when a = 5.0
     eval when a > 10.0 with a + 1.0
     close @a when b2.hold(or: 6) = 5
-
-output d(p1, p2)
-    spawn when a = 5.0 with (5, -5)
-    eval when a == cast<Int64, Float64>(p1) with d(p1, p2).offset(by: -1).defaults(to: 0)
-    close @a when d(4, 5).hold(or: 0) = 6

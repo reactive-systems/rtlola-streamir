@@ -211,7 +211,7 @@ impl RustFormatter {
         if self.stream_parameter(sr).len() == 1 {
             parameter_names
         } else {
-            format!("({parameter_names}")
+            format!("({parameter_names})")
         }
     }
 }

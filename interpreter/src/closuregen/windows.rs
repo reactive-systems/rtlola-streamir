@@ -27,49 +27,62 @@ pub(crate) trait SlidingWindowTrait: DynClone + Debug {
 }
 dyn_clone::clone_trait_object!(SlidingWindowTrait);
 
-macro_rules! construct_window1 {
+macro_rules! construct_sliding_window1 {
     ($op:expr, $ty:expr, $wait:expr, $bucket_count:expr, $ts:expr, $bucket_duration:expr) => {
         match $op {
             WindowOperation::Sum => {
-                construct_window2!(Sum, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window2!(Sum, $ty, $wait, $bucket_count, $ts, $bucket_duration)
             }
             WindowOperation::Count => {
-                construct_window3!(Count, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window3!(Count, $wait, $bucket_count, $ts, $bucket_duration)
             }
             WindowOperation::Average => {
-                construct_window2!(Avg, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window2!(Avg, $ty, $wait, $bucket_count, $ts, $bucket_duration)
             }
             WindowOperation::Conjunction => {
-                construct_window3!(Conjunction, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window3!(Conjunction, $wait, $bucket_count, $ts, $bucket_duration)
             }
             WindowOperation::Disjunction => {
-                construct_window3!(Disjunction, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window3!(Disjunction, $wait, $bucket_count, $ts, $bucket_duration)
             }
             WindowOperation::Min => {
-                construct_window2!(Min, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window2!(Min, $ty, $wait, $bucket_count, $ts, $bucket_duration)
             }
             WindowOperation::Max => {
-                construct_window2!(Max, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window2!(Max, $ty, $wait, $bucket_count, $ts, $bucket_duration)
             }
             WindowOperation::Integral => {
-                construct_window2!(Integral, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window2!(
+                    Integral,
+                    $ty,
+                    $wait,
+                    $bucket_count,
+                    $ts,
+                    $bucket_duration
+                )
             }
             op => unimplemented!("window operation not supported: {:?}", op),
         }
     };
 }
 
-macro_rules! construct_window2 {
+macro_rules! construct_sliding_window2 {
     ($op:ident, $ty:expr, $wait:expr, $bucket_count:expr, $ts:expr, $bucket_duration:expr) => {
         match $ty.inner_ty() {
             Type::UInt(_) => {
-                construct_window3!($op<Unsigned>, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window3!(
+                    $op<Unsigned>,
+                    $wait,
+                    $bucket_count,
+                    $ts,
+                    $bucket_duration
+                )
             }
             Type::Int(_) => {
-                construct_window3!($op<Signed>, $wait, $bucket_count, $ts, $bucket_duration)
+                construct_sliding_window3!($op<Signed>, $wait, $bucket_count, $ts, $bucket_duration)
             }
             Type::Float32 | Type::Float64 => {
-                construct_window3!(
+                construct_sliding_window3!(
                     aggregations::$op<Float>,
                     $wait,
                     $bucket_count,
@@ -82,7 +95,7 @@ macro_rules! construct_window2 {
     };
 }
 
-macro_rules! construct_window3 {
+macro_rules! construct_sliding_window3 {
     ($op:ty, $wait:expr, $bucket_count:expr, $ts:expr, $bucket_duration:expr) => {
         match $wait {
             true => Box::new(SlidingWindow::<true, $op>::new(
@@ -111,7 +124,7 @@ impl<E: Event> Closuregen<E> {
             unreachable!()
         };
         debug_assert_eq!(duration, bucket_duration * (bucket_count as u32));
-        construct_window1!(
+        construct_sliding_window1!(
             window.op.clone(),
             window.ty.clone(),
             wait,
@@ -120,6 +133,69 @@ impl<E: Event> Closuregen<E> {
             bucket_duration
         )
     }
+}
+
+macro_rules! construct_instance_aggregation1 {
+    ($op:expr, $ty:expr, $selection:expr, $idx:expr, $s:expr) => {
+        match $op {
+            WindowOperation::Sum => {
+                construct_instance_aggregation2!(Sum, $ty, $selection, $idx, $s)
+            }
+            WindowOperation::Count => {
+                construct_instance_aggregation3!(Count, $selection, $idx, $s)
+            }
+            WindowOperation::Average => {
+                construct_instance_aggregation2!(Avg, $ty, $selection, $idx, $s)
+            }
+            WindowOperation::Conjunction => {
+                construct_instance_aggregation3!(Conjunction, $selection, $idx, $s)
+            }
+            WindowOperation::Disjunction => {
+                construct_instance_aggregation3!(Disjunction, $selection, $idx, $s)
+            }
+            WindowOperation::Min => {
+                construct_instance_aggregation2!(Min, $ty, $selection, $idx, $s)
+            }
+            WindowOperation::Max => {
+                construct_instance_aggregation2!(Max, $ty, $selection, $idx, $s)
+            }
+            other => unimplemented!("unsupported instance aggregation function: {other:?}"),
+        }
+    };
+}
+
+macro_rules! construct_instance_aggregation2 {
+    ($op:ident, $ty:expr, $selection:expr, $idx:expr, $s:expr) => {
+        match $ty {
+            Type::UInt(_) => construct_instance_aggregation3!($op<Unsigned>, $selection, $idx, $s),
+            Type::Int(_) => construct_instance_aggregation3!($op<Signed>, $selection, $idx, $s),
+            Type::Float32 | Type::Float64 => {
+                construct_instance_aggregation3!($op<Float>, $selection, $idx, $s)
+            }
+            other => unimplemented!("unsupported type for instance aggregation: {other:?}"),
+        }
+    };
+}
+
+macro_rules! construct_instance_aggregation3 {
+    ($agg:ty, $selection:expr, $idx:expr, $s:expr) => {
+        match $selection {
+            InstanceSelection::All => Box::new(InstanceWindow::<$agg, false>::new($idx)),
+            InstanceSelection::Fresh => Box::new(InstanceWindow::<$agg, true>::new($idx)),
+            InstanceSelection::FilteredAll { cond, .. } => {
+                Box::new(ConditionalInstanceWindow::<$agg, false>::new(
+                    $s.expr(cond),
+                    $idx,
+                ))
+            }
+            InstanceSelection::FilteredFresh { cond, .. } => {
+                Box::new(ConditionalInstanceWindow::<$agg, true>::new(
+                    $s.expr(cond),
+                    $idx,
+                ))
+            }
+        }
+    };
 }
 
 pub(crate) trait InstanceWindowTrait: Debug {
@@ -142,59 +218,66 @@ impl<E: Event + 'static> Closuregen<E> {
             unreachable!()
         };
 
-        match (window.op, ty, selection) {
-            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::All) => {
-                Box::new(InstanceWindow::<aggregations::Sum<Unsigned>, false>::new(
-                    target.out_idx().parameterized_idx(),
-                ))
-            }
-            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::Fresh) => {
-                Box::new(InstanceWindow::<aggregations::Sum<Unsigned>, true>::new(
-                    target.out_idx().parameterized_idx(),
-                ))
-            }
-            (WindowOperation::Sum, Type::UInt(_), InstanceSelection::FilteredAll { cond, .. }) => {
-                Box::new(ConditionalInstanceWindow::<
-                    aggregations::Sum<Unsigned>,
-                    false,
-                >::new(
-                    self.expr(cond), target.out_idx().parameterized_idx()
-                ))
-            }
-            (
-                WindowOperation::Sum,
-                Type::UInt(_),
-                InstanceSelection::FilteredFresh { cond, .. },
-            ) => Box::new(
-                ConditionalInstanceWindow::<aggregations::Sum<Unsigned>, true>::new(
-                    self.expr(cond),
-                    target.out_idx().parameterized_idx(),
-                ),
-            ),
-            (WindowOperation::Count, _, InstanceSelection::All) => {
-                Box::new(InstanceWindow::<aggregations::Count, false>::new(
-                    target.out_idx().parameterized_idx(),
-                ))
-            }
-            (WindowOperation::Count, _, InstanceSelection::Fresh) => {
-                Box::new(InstanceWindow::<aggregations::Count, true>::new(
-                    target.out_idx().parameterized_idx(),
-                ))
-            }
-            (WindowOperation::Count, _, InstanceSelection::FilteredAll { cond, .. }) => Box::new(
-                ConditionalInstanceWindow::<aggregations::Count, false>::new(
-                    self.expr(cond),
-                    target.out_idx().parameterized_idx(),
-                ),
-            ),
-            (WindowOperation::Count, _, InstanceSelection::FilteredFresh { cond, .. }) => {
-                Box::new(ConditionalInstanceWindow::<aggregations::Count, true>::new(
-                    self.expr(cond),
-                    target.out_idx().parameterized_idx(),
-                ))
-            }
-            op => unimplemented!("{:?}", op),
-        }
+        construct_instance_aggregation1!(
+            window.op,
+            ty,
+            selection,
+            target.out_idx().parameterized_idx(),
+            self
+        )
+        // match (window.op, ty, selection) {
+        //     (WindowOperation::Sum, Type::UInt(_), InstanceSelection::All) => {
+        //         Box::new(InstanceWindow::<aggregations::Sum<Unsigned>, false>::new(
+        //             target.out_idx().parameterized_idx(),
+        //         ))
+        //     }
+        //     (WindowOperation::Sum, Type::UInt(_), InstanceSelection::Fresh) => {
+        //         Box::new(InstanceWindow::<aggregations::Sum<Unsigned>, true>::new(
+        //             target.out_idx().parameterized_idx(),
+        //         ))
+        //     }
+        //     (WindowOperation::Sum, Type::UInt(_), InstanceSelection::FilteredAll { cond, .. }) => {
+        //         Box::new(ConditionalInstanceWindow::<
+        //             aggregations::Sum<Unsigned>,
+        //             false,
+        //         >::new(
+        //             self.expr(cond), target.out_idx().parameterized_idx()
+        //         ))
+        //     }
+        //     (
+        //         WindowOperation::Sum,
+        //         Type::UInt(_),
+        //         InstanceSelection::FilteredFresh { cond, .. },
+        //     ) => Box::new(
+        //         ConditionalInstanceWindow::<aggregations::Sum<Unsigned>, true>::new(
+        //             self.expr(cond),
+        //             target.out_idx().parameterized_idx(),
+        //         ),
+        //     ),
+        //     (WindowOperation::Count, _, InstanceSelection::All) => {
+        //         Box::new(InstanceWindow::<aggregations::Count, false>::new(
+        //             target.out_idx().parameterized_idx(),
+        //         ))
+        //     }
+        //     (WindowOperation::Count, _, InstanceSelection::Fresh) => {
+        //         Box::new(InstanceWindow::<aggregations::Count, true>::new(
+        //             target.out_idx().parameterized_idx(),
+        //         ))
+        //     }
+        //     (WindowOperation::Count, _, InstanceSelection::FilteredAll { cond, .. }) => Box::new(
+        //         ConditionalInstanceWindow::<aggregations::Count, false>::new(
+        //             self.expr(cond),
+        //             target.out_idx().parameterized_idx(),
+        //         ),
+        //     ),
+        //     (WindowOperation::Count, _, InstanceSelection::FilteredFresh { cond, .. }) => {
+        //         Box::new(ConditionalInstanceWindow::<aggregations::Count, true>::new(
+        //             self.expr(cond),
+        //             target.out_idx().parameterized_idx(),
+        //         ))
+        //     }
+        //     op => unimplemented!("{:?}", op),
+        // }
     }
 }
 

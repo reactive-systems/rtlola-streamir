@@ -37,7 +37,7 @@ impl<const WAIT: bool, Inner: Aggregation> SlidingWindow<WAIT, Inner> {
             self.buckets
                 .range(0..(self.buckets.len() - index))
                 .cloned()
-                .reduce(|lhs, rhs| lhs + rhs)
+                .reduce(|lhs, rhs| rhs + lhs)
                 .unwrap()
                 .lower()
         }
