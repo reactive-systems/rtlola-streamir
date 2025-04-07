@@ -127,7 +127,9 @@
 		"spec": "specs/parameterized_periodic.lola",
 		"traces": [
 			"traces/two-ints.csv"
-		]
+		],
+		"streams": ["c_0", "c_1", "c_2", "c_3", "c_4", "c_5"]
+	  
 	},
 	{
 		"spec": "specs/spawn_and_close.lola",

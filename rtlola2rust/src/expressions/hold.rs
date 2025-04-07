@@ -11,7 +11,7 @@ impl FunctionDefinition for HoldAccess {
 
     fn body(self, f: &crate::RustFormatter) -> String {
         f.require_struct(crate::memory::StreamMemoryStruct);
-        let get = f.get_stream_value(self.0, "0");
+        let get = f.get_stream_value_async(self.0, "0");
         format!("Ok({get})")
     }
 

@@ -300,6 +300,28 @@ impl RustFormatter {
         res
     }
 
+    pub(crate) fn get_stream_value_async(&self, sr: StreamReference, offset: &str) -> String {
+        let stream = self.stream_name(sr);
+        let mut res = format!("self.{}.{}", StreamMemoryStruct.argument_name(self), stream);
+        res += &match self.stream_parameter(sr) {
+            [] => format!(".get({offset})?"),
+            [p] => {
+                let instance = &p.name;
+                format!(
+                    ".get_instance(&{instance}).map(|i| i.get({offset})).transpose()?.flatten()"
+                )
+            }
+            p => {
+                let instance = p.iter().map(|Parameter { name, ty: _ }| name).join(",");
+                format!(
+                    ".get_instance(&({instance})).map(|i| i.get({offset})).transpose()?.flatten()"
+                )
+            }
+        };
+        res += &format!(".cloned()");
+        res
+    }
+
     pub(crate) fn get_stream_buffer_mut(&self, sr: StreamReference, parameter: &[&str]) -> String {
         let stream = self.stream_name(sr);
         let mut res = format!("self.{}.{}", StreamMemoryStruct.argument_name(self), stream);

@@ -14,7 +14,7 @@ impl FunctionDefinition for GetAccess {
         let parameter = f.parameter_arguments(self.0);
         let instance: Vec<_> = parameter.iter().map(|(n, _)| n.as_str()).collect();
         let buffer = f.get_stream_buffer_mut(self.0, &instance);
-        let sync = f.get_stream_value(self.0, "0");
+        let sync = f.get_stream_value_async(self.0, "0");
         format!("Ok(if {buffer}.is_fresh() {{\n{sync}\n}} else {{ None }})")
     }
 
