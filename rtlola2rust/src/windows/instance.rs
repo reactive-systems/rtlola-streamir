@@ -36,18 +36,13 @@ impl Requirement<RustFormatter> for ConditionalInstanceAggregationFunction {
                 .iter()
                 .filter(|(_, buffer)| !fresh || buffer.is_fresh())
                 .filter(|(param, _)| filter((*param).clone()))
-                .fold(
-                    Aggregation::initial_value(Duration::new(0, 0)),
-                    |a, buffer| {
-                        Aggregation::aggregate(
-                            a,
-                            Aggregation::map(
-                                buffer.1.get(0).unwrap().unwrap().clone().into(),
-                                Duration::new(0, 0),
-                            ),
-                        )
-                    },
-                ),
+                .filter_map(|(_, buffer)| buffer.get(0).unwrap())
+                .fold(Aggregation::initial_value(Duration::new(0, 0)), |a, value| {
+                    Aggregation::aggregate(
+                        a,
+                        Aggregation::map(value.clone().into(), Duration::new(0, 0)),
+                    )
+                }),
         )
     }
 }"#.into()
