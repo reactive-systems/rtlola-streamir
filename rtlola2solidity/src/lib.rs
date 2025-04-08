@@ -29,6 +29,7 @@ pub struct SolidityFormatter {
     output_idx: Mutex<HashMap<StreamReference, usize>>,
     sr2name: HashMap<StreamReference, String>,
     sr2memory: HashMap<StreamReference, StreamMemory>,
+    sr2ty: HashMap<StreamReference, Type>,
     file: PathBuf,
     construct_store: Mutex<ConstructStore<Self>>,
 }
@@ -48,7 +49,7 @@ pub enum RequirementKey {
     TriggerEvent,
     TriggerFunction(String),
     UnpartialCycle,
-    Cycle,
+    Cycle(String),
     CloseContract,
 }
 

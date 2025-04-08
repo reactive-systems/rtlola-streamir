@@ -48,7 +48,7 @@ pub(crate) trait FunctionDefinition {
 
     fn header(&self, f: &SolidityFormatter) -> String;
 
-    fn body(&self, f: &SolidityFormatter) -> String;
+    fn body(self, f: &SolidityFormatter) -> String;
 
     fn key(&self) -> RequirementKey;
 

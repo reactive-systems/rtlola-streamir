@@ -3,10 +3,13 @@ use std::collections::HashMap;
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use streamir_lib::{
+    formatter::{files::FilesFormatter, statements::StmtFormatter},
     ir::{InputReference, OutputReference, Stmt, StreamIr, StreamReference},
     optimize,
     rewrite_rules::EvaluateGuards,
 };
+
+use crate::{functions::FunctionDefinition, RequirementKey, SolidityFormatter};
 
 pub fn partial_evaluation(
     config: &InterfaceConfig,
@@ -30,12 +33,49 @@ pub fn partial_evaluation(
     Ok(functions_with_stmts)
 }
 
-fn format_functions(config: &InterfaceConfig, lir: StreamIr) -> Result<String, String> {
-    let functions = partial_evaluation(config, &lir)?;
-    Ok(functions
-        .into_iter()
-        .map(|(function, stmt)| todo!())
-        .join("\n"))
+impl FunctionDefinition for (InterfaceFunction, Stmt) {
+    fn name(&self, _f: &SolidityFormatter) -> String {
+        self.0.name.clone()
+    }
+
+    fn header(&self, f: &SolidityFormatter) -> String {
+        format!(
+            "public {}({})",
+            self.name(f),
+            self.0
+                .arguments
+                .iter()
+                .filter(|arg| arg.parameter)
+                .map(|arg| format!(
+                    "{} {}",
+                    f.ty(f.sr2ty[&StreamReference::In(arg.stream_ref)]),
+                    arg.name,
+                ))
+                .join(", ")
+        )
+    }
+
+    fn body(self, f: &SolidityFormatter) -> String {
+        f.stmt(self.1.clone())
+    }
+
+    fn key(&self) -> crate::RequirementKey {
+        RequirementKey::Cycle(self.0.name.clone())
+    }
+}
+
+impl SolidityFormatter {
+    fn format_cycle_functions(
+        &self,
+        config: &InterfaceConfig,
+        lir: StreamIr,
+    ) -> Result<(), String> {
+        let functions = partial_evaluation(config, &lir)?;
+        for function in functions {
+            self.add_requirement((function,));
+        }
+        Ok(())
+    }
 }
 
 /// The configuration of the function interface.
@@ -62,9 +102,6 @@ pub struct FunctionConfig {
     /// A list of additional inputs that are sent in addition to the arguments
     #[serde(default = "Vec::new")]
     additional_input: Vec<AdditionalInput>,
-    /// A list of output stream values to return from the function.
-    #[serde(default = "Vec::new")]
-    returns: Vec<ParameterConfig>,
     /// A list of tags usable in the template
     #[serde(default)]
     tags: Vec<String>,
@@ -103,8 +140,6 @@ pub struct InterfaceFunction {
     pub name: String,
     /// The arguments of the function.
     pub arguments: Vec<InputSource>,
-    /// The return values of the function.
-    pub returns: Vec<OutputSource>,
     /// Arbitary tags copied from the config to use in the template.
     pub tags: Vec<String>,
 }
@@ -122,15 +157,6 @@ pub struct InputSource {
     pub name: String,
     /// Whether this value comes from a function parameter
     pub parameter: bool,
-}
-
-/// The target where new values of output streams are provided to.
-#[derive(Debug, Clone)]
-pub struct OutputSource {
-    /// The variable name where the new value is assigned to.
-    pub variable: String,
-    /// The output streams' reference.
-    pub stream_ref: OutputReference,
 }
 
 impl InterfaceConfig {
@@ -178,7 +204,6 @@ impl FunctionConfig {
             stream_name,
             argument,
             additional_input,
-            returns,
             tags,
         } = self;
 
@@ -194,11 +219,6 @@ impl FunctionConfig {
             .collect::<Result<Vec<InputSource>, String>>()?;
 
         let inputs: Vec<_> = arguments.iter().cloned().chain(additional_inputs).collect();
-
-        let returns: Vec<_> = returns
-            .into_iter()
-            .map(|argument| argument.to_output(&name, ir))
-            .collect::<Result<Vec<OutputSource>, String>>()?;
 
         let mut inputs = inputs.iter().fold(HashMap::new(), |mut inputs, argument| {
             inputs.insert(argument.stream_ref, argument.source.clone());
@@ -217,7 +237,6 @@ impl FunctionConfig {
         Ok(InterfaceFunction {
             name: name.into(),
             arguments,
-            returns,
             tags: tags.clone(),
         })
     }
@@ -237,37 +256,6 @@ impl ParameterConfig {
             parameter: code.is_none(),
         }
         .check(lir)
-    }
-}
-
-impl ParameterConfig {
-    fn to_output(&self, function_name: &str, lir: &StreamIr) -> Result<OutputSource, String> {
-        let ParameterConfig {
-            name,
-            stream_name,
-            code,
-        } = self;
-        assert!(code.is_none(), "code is not supported for output streams");
-        let stream_name = stream_name.as_ref().unwrap_or(name).clone();
-        let sr = match lir.stream_by_name(&stream_name) {
-            Some(StreamReference::In(_)) => {
-                return Err(format!(
-                    "Function {}: The stream \"{}\" is expected to be an output stream, but is input stream instead.",
-                    function_name, stream_name
-                ))
-            },
-            Some(StreamReference::Out(idx)) => idx,
-            None => {
-                return Err(format!(
-                    "Function {}: The stream \"{}\" does not exist in specification.",
-                    function_name, stream_name
-                ))
-            },
-        };
-        Ok(OutputSource {
-            variable: name.clone(),
-            stream_ref: sr,
-        })
     }
 }
 
