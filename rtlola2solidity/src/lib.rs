@@ -1,8 +1,11 @@
+mod expressions;
 mod functions;
 mod guards;
+mod statements;
 
 use std::{
     collections::{HashMap, HashSet},
+    path::PathBuf,
     sync::Mutex,
 };
 
@@ -10,6 +13,7 @@ use functions::{CloseFunction, EvalInputFunction, ShiftFunction, SpawnFunction};
 use include_dir::{include_dir, Dir, DirEntry};
 use streamir_lib::{
     formatter::{
+        files::ConstructStore,
         guards::GuardFormatter,
         statements::{DefaultStmtFormatter, StmtFormatter},
         StreamIrFormatter,
@@ -22,15 +26,16 @@ use streamir_lib::{
 use tera::Tera;
 
 pub struct SolidityFormatter {
-    // config: InterfaceConfig,
     tera: Tera,
     contract_name: String,
-    streams_with_iteration: HashSet<StreamReference>,
+    streams_with_iteration: Mutex<HashSet<StreamReference>>,
     revert_trigger: bool,
     required_outputs: Mutex<HashSet<StreamReference>>,
     output_idx: Mutex<HashMap<StreamReference, usize>>,
     sr2name: HashMap<StreamReference, String>,
     sr2memory: HashMap<StreamReference, StreamMemory>,
+    file: PathBuf,
+    construct_store: Mutex<ConstructStore<Self>>,
 }
 
 #[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
@@ -55,9 +60,9 @@ pub enum RequirementKey {
 impl SolidityFormatter {
     pub fn new(
         streamir: &StreamIr,
-        // config: InterfaceConfig,
         contract_name: String,
         revert_trigger: bool,
+        file: PathBuf,
     ) -> Self {
         let mut tera = Tera::default();
         static TEMPLATE_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/templates");
@@ -71,7 +76,7 @@ impl SolidityFormatter {
                 .unwrap();
             }
         }
-        let streams_with_iteration = todo!();
+        let streams_with_iteration = Mutex::new(HashSet::new());
         let sr2name = streamir
             .sr2memory
             .iter()
@@ -83,7 +88,7 @@ impl SolidityFormatter {
             .iter()
             .map(|(sr, m)| (*sr, m.buffer.clone()))
             .collect();
-
+        let construct_store = Mutex::new(ConstructStore::default());
         Self {
             // config,
             tera,
@@ -94,6 +99,8 @@ impl SolidityFormatter {
             output_idx: Mutex::new(HashMap::new()),
             sr2name,
             sr2memory,
+            file,
+            construct_store,
         }
     }
 
@@ -103,6 +110,10 @@ impl SolidityFormatter {
 
     fn stream_memory(&self, sr: StreamReference) -> &StreamMemory {
         &self.sr2memory[&sr]
+    }
+
+    fn file(&self) -> &PathBuf {
+        &self.file
     }
 }
 
@@ -114,13 +125,15 @@ impl StreamIrFormatter for SolidityFormatter {
     }
 
     fn format(self, ir: StreamIr) -> Self::Return {
+        // first statemente then memory
+
         todo!() // function interface
     }
 }
 
 impl DefaultStmtFormatter for SolidityFormatter {
     fn shift(&self, sr: StreamReference) -> String {
-        self.call_function(ShiftFunction(sr))
+        self.call_function(ShiftFunction(sr), vec![])
     }
 
     fn input(&self, sr: InputReference) -> String {
@@ -128,7 +141,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         let name = self.name(sref);
         match self.stream_memory(sref) {
             StreamMemory::NoMemory => "".into(),
-            StreamMemory::Static(_) => self.call_function(EvalInputFunction(sref)),
+            StreamMemory::Static(_) => self.call_function(EvalInputFunction(sref), vec![]),
             _ => unreachable!("for inputs"),
         }
     }
@@ -140,7 +153,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         _local_frequencies: Vec<streamir_lib::ir::LocalFreqRef>,
         _windows: Vec<streamir_lib::ir::WindowReference>,
     ) -> String {
-        self.call_function(SpawnFunction(sr, with))
+        self.call_function(SpawnFunction(sr, with), vec![])
     }
 
     fn eval(
@@ -157,7 +170,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         _local_frequencies: Vec<streamir_lib::ir::LocalFreqRef>,
         _windows: Vec<streamir_lib::ir::WindowReference>,
     ) -> String {
-        self.call_function(CloseFunction(sr))
+        self.call_function(CloseFunction(sr), vec![])
     }
 
     fn r#if(
