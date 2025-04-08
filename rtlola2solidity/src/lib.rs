@@ -1,6 +1,7 @@
 mod expressions;
 mod functions;
 mod guards;
+mod interface;
 mod statements;
 
 use std::{

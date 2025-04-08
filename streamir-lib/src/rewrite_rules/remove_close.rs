@@ -5,7 +5,7 @@ use crate::ir::{
     LivetimeEquivalences, Stmt, StreamReference,
 };
 
-use super::{ChangeSet, RewriteError, RewriteRule, SimplifyGuard};
+use super::{ChangeSet, RewriteError, RewriteRule};
 
 #[derive(Copy, Clone, Debug)]
 /// Remove spawn statements when the stream lives for the whole runtime of the monitor

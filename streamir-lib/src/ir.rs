@@ -54,6 +54,15 @@ impl StreamIr {
         &self.stream_memory(sr).name
     }
 
+    /// Returns the stream reference of the stream with the given name
+    pub fn stream_by_name(&self, name: &str) -> Option<StreamReference> {
+        self.sr2memory
+            .iter()
+            .find(|(_, m)| m.name == name)
+            .map(|(sr, _)| sr)
+            .copied()
+    }
+
     /// Returns an iterator over all streams in the specification UNSORTED
     pub fn streams(&self) -> impl Iterator<Item = StreamReference> + '_ {
         self.sr2memory.keys().copied()
