@@ -5,11 +5,13 @@ use closuregen::{statements::CompiledStmt, Closuregen, EvaluationContext, Instan
 use memory::Memory;
 use schedule::{DeadlineEvent, Schedule};
 use streamir_lib::{
-    formatter::statements::StmtFormatter, ir::StreamIr, optimize, optimize_all,
-    rewrite_rules::EvaluateGuards,
+    formatter::statements::StmtFormatter,
+    ir::StreamIr,
+    optimize, optimize_all,
+    rewrite_rules::{EvaluateGuards, FastGuards},
 };
 use value::Value;
-use verdict::{TotalIncremental, Verdict, VerdictFacotory};
+use verdict::{TotalIncremental, Verdict, VerdictFactory};
 
 mod closuregen;
 pub mod csv;
@@ -37,13 +39,13 @@ pub struct Monitor {
     closing_param_local: BitSet,
     instances: Vec<InstanceCollection>,
     schedule: Schedule,
-    verdict_factory: VerdictFacotory,
+    verdict_factory: VerdictFactory,
 }
 
 impl Monitor {
     pub fn build(ir: StreamIr, optimized: bool) -> Self {
         let schedule = Schedule::new(&ir);
-        let verdict_factory = VerdictFacotory::new(&ir);
+        let verdict_factory = VerdictFactory::new(&ir);
         let num_inputs = ir.num_inputs();
         let num_outputs = ir.num_outputs();
 
@@ -55,7 +57,8 @@ impl Monitor {
         let event_based = if optimized {
             optimize_all(event_based).unwrap()
         } else {
-            event_based
+            // To be able to compare to the old interpreter, we always want fast guards
+            optimize(event_based, vec![Box::new(FastGuards)]).unwrap()
         };
 
         let StreamIr {
@@ -78,7 +81,8 @@ impl Monitor {
         let time_based = if optimized {
             optimize_all(time_based).unwrap()
         } else {
-            time_based
+            // To be able to compare to the old interpreter, we always want fast guards
+            optimize(time_based, vec![Box::new(FastGuards)]).unwrap()
         };
 
         let StreamIr {

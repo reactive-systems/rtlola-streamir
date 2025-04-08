@@ -49,7 +49,7 @@ pub enum ParseError {
 pub fn parse<'a>(config: impl Into<FrontendConfig<'a>>) -> Result<StreamIr, ParseError> {
     let mir = rtlola_frontend::parse(config)?;
     let streamir: StreamIr = mir.try_into()?;
-    Ok(streamir)
+    Ok(optimize(streamir, vec![Box::new(RemoveSkip)]).unwrap())
 }
 
 /// Applies all general optimizations to the given StreamIR.

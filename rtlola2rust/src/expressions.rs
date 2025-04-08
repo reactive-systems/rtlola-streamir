@@ -102,7 +102,7 @@ impl DefaultExprFormatter for RustFormatter {
                 "self.{}.{}.get_window(&{}).get_value(self.{})",
                 WindowMemory.argument_name(self),
                 self.window_name(wref),
-                self.cycle_parameters_variable(window.target),
+                self.method_parameters_variable(window.caller),
                 self.time_argument_name()
             )
         };
@@ -145,6 +145,11 @@ impl DefaultExprFormatter for RustFormatter {
                     .enumerate()
                     .map(|(i, _)| self.instance_aggregation_parameter_name(i))
                     .join(", ");
+                let param_list = if param.len() == 1 {
+                    param_list
+                } else {
+                    format!("({param_list})")
+                };
                 format!("|{param_list}| {}", self.expr(cond.clone()))
             })
             .unwrap_or_else(|| "|_| true".into());

@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::stderr;
+use std::io::{stderr, Stderr};
 use std::path::PathBuf;
 use std::ptr;
 use std::time::{Duration, Instant};
@@ -44,31 +44,15 @@ enum Verbosity {
 //     Ok(hashed_mir.check(config).ok())
 // }
 
-fn run(
+fn build(
     config: &ParserConfig,
     trace: PathBuf,
     verbosity: Verbosity,
     output_streams: Vec<String>,
     optimize: bool,
-    benchmark: bool,
-    // cache: Option<PathBuf>,
-) -> anyhow::Result<()> {
-    // let mir = if let Some(cache) = cache {
-    //     cache
-    //         .is_file()
-    //         .then(|| load_cache(config, &cache))
-    //         .transpose()?
-    //         .flatten()
-    //         .map(anyhow::Ok)
-    //         .unwrap_or_else(|| {
-    //             let mir = parse(config).context("parsing spec")?;
-    //             let file = File::create(cache)?;
-    //             serde_json::to_writer_pretty(file, &mir.clone().hash(config))?;
-    //             Ok(mir)
-    //         })?
-
+) -> anyhow::Result<(Monitor, CsvEventSource<File>, CsvVerdictSink<Stderr>)> {
     let streamir = parse(config).context("parsing spec")?;
-    let mut csv_source = CsvEventSource::new(File::open(trace)?, &streamir);
+    let csv_source = CsvEventSource::new(File::open(trace)?, &streamir);
 
     let csv_fields: Vec<StreamReference> = if !output_streams.is_empty() {
         output_streams
@@ -94,11 +78,20 @@ fn run(
         }
     };
 
-    let mut csv_writer = CsvVerdictSink::new(stderr(), &streamir, &csv_fields)
+    let csv_writer = CsvVerdictSink::new(stderr(), &streamir, &csv_fields)
         .context("building csv output writer")?;
 
-    let mut monitor = Monitor::build(streamir, optimize);
+    let monitor = Monitor::build(streamir, optimize);
 
+    Ok((monitor, csv_source, csv_writer))
+}
+
+fn run(
+    mut monitor: Monitor,
+    mut csv_source: CsvEventSource<File>,
+    mut csv_writer: CsvVerdictSink<Stderr>,
+    benchmark: bool,
+) {
     let start = Instant::now();
     let mut last_ts = Duration::new(0, 0);
     while let Some((inputs, ts)) = csv_source.next_event().unwrap() {
@@ -128,7 +121,6 @@ fn run(
         }
         println!("{}", start.elapsed().as_secs_f64());
     }
-    Ok(())
 }
 
 fn main() -> anyhow::Result<()> {
@@ -150,13 +142,7 @@ fn main() -> anyhow::Result<()> {
         }
     };
 
-    run(
-        &config,
-        trace,
-        verbosity,
-        output_streams,
-        optimize,
-        benchmark,
-        // cache,
-    )
+    let (monitor, source, sink) = build(&config, trace, verbosity, output_streams, optimize)?;
+    run(monitor, source, sink, benchmark);
+    Ok(())
 }

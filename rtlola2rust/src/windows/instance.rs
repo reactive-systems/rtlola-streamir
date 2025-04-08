@@ -26,7 +26,7 @@ impl Requirement<RustFormatter> for ConditionalInstanceAggregationFunction {
     pub(crate) fn cond_aggregate_instances<'a, Aggregation: WindowAggregation>(
         &'a self,
         fresh: bool,
-        filter: impl Fn(&'a Parameter) -> bool,
+        filter: impl Fn(Parameter) -> bool,
     ) -> Aggregation::ResultType
     where
         StreamType: Into<Aggregation::ValueType>,
@@ -35,7 +35,7 @@ impl Requirement<RustFormatter> for ConditionalInstanceAggregationFunction {
             self.stream_buffer
                 .iter()
                 .filter(|(_, buffer)| !fresh || buffer.is_fresh())
-                .filter(|(param, _)| filter(param))
+                .filter(|(param, _)| filter((*param).clone()))
                 .fold(
                     Aggregation::initial_value(Duration::new(0, 0)),
                     |a, buffer| {

@@ -40,20 +40,29 @@ impl Display for Change {
 }
 
 #[derive(Debug, Clone)]
-pub struct VerdictFacotory {
+pub struct VerdictFactory {
     num_outputs: usize,
-    static_outputs: Vec<OutputReference>,
-    dynamic_outputs: Vec<OutputReference>,
-    parameterized_outputs: Vec<OutputReference>,
+    static_outputs: Vec<usize>,
+    dynamic_outputs: Vec<usize>,
+    parameterized_outputs: Vec<usize>,
 }
 
-impl VerdictFacotory {
+impl VerdictFactory {
     pub(crate) fn new(ir: &StreamIr) -> Self {
         Self {
             num_outputs: ir.num_outputs(),
-            static_outputs: ir.static_outputs().collect(),
-            dynamic_outputs: ir.dynamic_outputs().collect(),
-            parameterized_outputs: ir.parameterized_outputs().collect(),
+            static_outputs: ir
+                .static_outputs()
+                .map(|sr| sr.unparameterized_idx())
+                .collect(),
+            dynamic_outputs: ir
+                .dynamic_outputs()
+                .map(|sr| sr.unparameterized_idx())
+                .collect(),
+            parameterized_outputs: ir
+                .parameterized_outputs()
+                .map(|sr| sr.parameterized_idx())
+                .collect(),
         }
     }
 }
@@ -76,7 +85,7 @@ impl PartialEq for TotalIncremental {
 impl Eq for TotalIncremental {}
 
 impl TotalIncremental {
-    pub(crate) fn create(data: &EvaluationContext<'_>, factory: &VerdictFacotory) -> Self {
+    pub(crate) fn create(data: &EvaluationContext<'_>, factory: &VerdictFactory) -> Self {
         let inputs = data
             .fresh_inputs
             .iter()
@@ -86,38 +95,41 @@ impl TotalIncremental {
         let mut outputs = Vec::with_capacity(factory.num_outputs);
 
         for &output_ref in &factory.static_outputs {
-            let output = output_ref.unparameterized_idx();
-            if data.fresh_outputs.contains(output) {
+            if data.fresh_outputs.contains(output_ref) {
                 outputs.push((
-                    output_ref,
-                    vec![Change::Value(None, data.memory.get_output_value(output, 0))],
+                    OutputReference::Unparameterized(output_ref),
+                    vec![Change::Value(
+                        None,
+                        data.memory.get_output_value(output_ref, 0),
+                    )],
                 ));
             }
         }
 
         for &output_ref in &factory.dynamic_outputs {
-            let output = output_ref.unparameterized_idx();
             let mut res = Vec::with_capacity(data.fresh_outputs.len());
-            if data.fresh_outputs.contains(output) {
-                res.push(Change::Value(None, data.memory.get_output_value(output, 0)));
+            if data.fresh_outputs.contains(output_ref) {
+                res.push(Change::Value(
+                    None,
+                    data.memory.get_output_value(output_ref, 0),
+                ));
             }
-            if data.spawned_streams.contains(output) {
+            if data.spawned_streams.contains(output_ref) {
                 res.push(Change::Spawn(None));
             }
-            if data.closing_streams.contains(output) {
+            if data.closing_streams.contains(output_ref) {
                 res.push(Change::Close(None));
             }
             if !res.is_empty() {
-                outputs.push((output_ref, res))
+                outputs.push((OutputReference::Unparameterized(output_ref), res))
             }
         }
         for &output_ref in &factory.parameterized_outputs {
-            let output = output_ref.parameterized_idx();
             let InstanceCollection {
                 spawned,
                 eval,
                 closed,
-            } = &data.instances[output];
+            } = &data.instances[output_ref];
 
             let mut res = Vec::with_capacity(eval.len() + 2);
 
@@ -126,7 +138,7 @@ impl TotalIncremental {
                 res.push(Change::Spawn(Some(spawned)))
             }
             for eval in eval {
-                let v = data.memory.get_output_instance_value(output, &eval, 0);
+                let v = data.memory.get_output_instance_value(output_ref, &eval, 0);
                 let instance = (**eval).clone();
                 res.push(Change::Value(Some(instance), v));
             }
@@ -135,7 +147,7 @@ impl TotalIncremental {
                 res.push(Change::Close(Some(close)));
             }
             if !res.is_empty() {
-                outputs.push((output_ref, res))
+                outputs.push((OutputReference::Parameterized(output_ref), res))
             }
         }
         TotalIncremental { inputs, outputs }

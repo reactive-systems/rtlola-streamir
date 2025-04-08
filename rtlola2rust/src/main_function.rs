@@ -73,6 +73,7 @@ impl Requirement<RustFormatter> for CsvOffline {
             "verdict_header_function",
             &formatter.call_function::<_, String>(VerdictHeaderFunction, &[]),
         );
+        context.insert("silent", &formatter.verdict_streams.is_empty());
 
         formatter.import("std::fs::File", self.file(formatter));
         formatter.import("std::time::Duration", self.file(formatter));

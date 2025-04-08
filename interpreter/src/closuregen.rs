@@ -146,12 +146,12 @@ impl<'a> EvaluationContext<'a> {
         self.fresh_inputs.clear();
         self.fresh_outputs.clear();
         self.closing_streams.iter().for_each(|o| {
-            if self.closing_unparam_local.contains(o) {
-                self.schedule
-                    .dynamic_schedule
-                    .remove_stream(OutputReference::Unparameterized(o));
-            }
             self.memory.close_stream(o);
+        });
+        self.closing_unparam_local.iter().for_each(|s| {
+            self.schedule
+                .dynamic_schedule
+                .remove_stream(OutputReference::Unparameterized(s));
         });
         self.closing_streams.clear();
         self.closing_unparam_local.clear();

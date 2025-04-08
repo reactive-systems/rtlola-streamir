@@ -92,12 +92,13 @@ pub(crate) struct DynamicGuard(Expr, usize);
 impl DynamicGuard {
     pub(crate) fn new(expr: Expr, f: &RustFormatter) -> Self {
         let mut expr_counter = f.expr_counter.lock().unwrap();
-        if let Some(c) = expr_counter.get(&expr) {
+        let params = expr.contains_parameter_access();
+        if let Some(c) = expr_counter.get(&(expr.clone(), params)) {
             Self(expr, *c)
         } else {
             let mut num_exprs = f.num_exprs.lock().unwrap();
             let c = *num_exprs;
-            expr_counter.insert(expr.clone(), c);
+            expr_counter.insert((expr.clone(), params), c);
             *num_exprs += 1;
             Self(expr, c)
         }
@@ -113,6 +114,10 @@ impl FunctionDefinition for DynamicGuard {
         Some(MonitorStruct.struct_name(_f))
     }
 
+    fn mut_self(&self) -> bool {
+        true
+    }
+
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         if let Some(sr) = self.0.contains_parameter_access() {
             f.parameter_arguments(sr)
@@ -122,7 +127,7 @@ impl FunctionDefinition for DynamicGuard {
     }
 
     fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
-        Some(RustType::from(self.0.ty.clone()).result())
+        Some(RustType::Bool.result())
     }
 
     fn body(self, f: &RustFormatter) -> String {

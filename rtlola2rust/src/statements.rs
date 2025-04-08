@@ -18,6 +18,7 @@ use crate::{
     constructs::{FunctionDefinition, RequirementKey, RustType, StructDefinition},
     io::{ExternalEventStruct, InternalEventStruct, VerdictConstructor, VerdictStruct},
     schedule::{ScheduleClearFunction, StreamReferenceEnum},
+    windows::WindowMemoryConstructor,
     DeadlineEnum, MonitorStruct, RustFormatter, StreamMemoryStruct, WindowMemory,
 };
 
@@ -52,9 +53,77 @@ impl DefaultStmtFormatter for RustFormatter {
         sr: OutputReference,
         with: Option<Vec<Expr>>,
         local_frequencies: Vec<LocalFreqRef>,
-        _windows: Vec<WindowReference>,
+        windows: Vec<WindowReference>,
     ) -> String {
+        let dynamic_queue_update: Vec<_> = local_frequencies
+            .into_iter()
+            .map(|r| self.lfreq2lfreq[&r])
+            .unique_by(
+                |LocalFreq {
+                     dur,
+                     sr: lsr,
+                     reference: _,
+                 }| {
+                    debug_assert_eq!(*lsr, sr);
+                    *dur
+                },
+            )
+            .collect();
+        let spawn_deadlines = match dynamic_queue_update[..] {
+            [] => "".into(),
+            [LocalFreq {
+                dur: period,
+                sr: _,
+                reference: _,
+            }] => format!(
+                "\nself.spawned.push({});",
+                DeadlineEnum::dynamic_variant(
+                    period,
+                    &if with.is_some() {
+                        format!(
+                            "vec![StreamReference::{}({})]",
+                            self.stream_reference_variant(sr.sr()),
+                            self.cycle_parameters_variable(sr.sr())
+                        )
+                    } else {
+                        format!(
+                            "vec![StreamReference::{}]",
+                            self.stream_reference_variant(sr.sr())
+                        )
+                    },
+                    self
+                )
+            ),
+            [LocalFreq {
+                dur: _period_1,
+                sr: _,
+                reference: _,
+            }, LocalFreq {
+                dur: _period_2,
+                sr: _,
+                reference: _,
+            }] => {
+                unimplemented!("Eval and close must have the same local frequency");
+            }
+            _ => unreachable!(
+                "Found more than two dynamic deadline {:?} in spawn of {sr:?}",
+                &dynamic_queue_update[..]
+            ),
+        };
         if let Some(with) = with {
+            let spawn_windows = windows
+                .into_iter()
+                .filter(|w| matches!(w, WindowReference::Sliding(_)))
+                .map(|w| {
+                    format!(
+                        "self.{}.{}.spawn_window({},self.time);",
+                        WindowMemory.argument_name(self),
+                        self.window_name(w),
+                        self.cycle_parameters_variable(sr.sr())
+                    )
+                })
+                .join("\n");
+
             let parameter_assignment = with
                 .into_iter()
                 .enumerate()
@@ -67,59 +136,26 @@ impl DefaultStmtFormatter for RustFormatter {
                 })
                 .join("\n");
             format!(
-                "{parameter_assignment}\nself.{}.{}.spawn({})?;",
-                StreamMemoryStruct.argument_name(self),
-                self.output_name(sr),
-                self.cycle_parameters_variable(sr.sr())
+                "{parameter_assignment}
+                if !self.{argname}.{sname}.is_alive(&{params}) {{
+                    self.{argname}.{sname}.spawn({params})?;{spawn_deadlines}{spawn_windows}
+                }}",
+                argname = StreamMemoryStruct.argument_name(self),
+                sname = self.output_name(sr),
+                params = self.cycle_parameters_variable(sr.sr())
             )
         } else {
-            let dynamic_queue_update: Vec<_> = local_frequencies
+            // TODO: spawn windows
+            let spawn_windows = windows
                 .into_iter()
-                .map(|r| self.lfreq2lfreq[&r])
-                .unique_by(
-                    |LocalFreq {
-                         dur,
-                         sr: lsr,
-                         reference: _,
-                     }| {
-                        debug_assert_eq!(*lsr, sr);
-                        *dur
-                    },
-                )
-                .collect();
-            let spawn_deadlines = match dynamic_queue_update[..] {
-                [] => "".into(),
-                [LocalFreq {
-                    dur: period,
-                    sr: _,
-                    reference: _,
-                }] => format!(
-                    "\nself.spawned.push({});",
-                    DeadlineEnum::dynamic_variant(
-                        period,
-                        &format!(
-                            "vec![StreamReference::{}]",
-                            self.stream_reference_variant(sr.sr())
-                        ),
-                        self
+                .map(|w| {
+                    format!(
+                        "self.{}.{}.spawn_window(self.time);",
+                        WindowMemory.argument_name(self),
+                        self.window_name(w),
                     )
-                ),
-                [LocalFreq {
-                    dur: _period_1,
-                    sr: _,
-                    reference: _,
-                }, LocalFreq {
-                    dur: _period_2,
-                    sr: _,
-                    reference: _,
-                }] => {
-                    unimplemented!("Eval and close must have the same local frequency");
-                }
-                _ => unreachable!(
-                    "Found more than two dynamic deadline {:?} in spawn of {sr:?}",
-                    &dynamic_queue_update[..]
-                ),
-            };
+                })
+                .join("\n");
             format!(
                 "if !self.{argname}.{sname}.is_alive() {{
                     self.{argname}.{sname}.spawn()?;{spawn_deadlines}
@@ -189,13 +225,19 @@ impl DefaultStmtFormatter for RustFormatter {
         )
     }
 
-    fn assign(
-        &self,
-        _sr: Vec<OutputReference>,
-        _parameter_expr: Vec<Expr>,
-        _inner: Stmt,
-    ) -> String {
-        todo!()
+    fn assign(&self, _sr: Vec<OutputReference>, parameter_expr: Vec<Expr>, inner: Stmt) -> String {
+        let s = parameter_expr
+            .into_iter()
+            .enumerate()
+            .map(|(i, expr)| {
+                format!(
+                    "let {} = {};",
+                    self.cycle_parameter_name(i),
+                    self.expr(expr)
+                )
+            })
+            .join("\n");
+        format!("{s}\n{}", self.stmt(inner))
     }
 }
 
@@ -208,6 +250,15 @@ impl RustFormatter {
             // we purposely don't use the actual name of the parameter because it is hard to keep track of the stream in inner statements
             .map(|(p, _)| self.cycle_parameter_name(p).to_string())
             .join(",");
+        if self.stream_parameter(sr).len() == 1 {
+            parameter_names
+        } else {
+            format!("({parameter_names})")
+        }
+    }
+
+    pub(crate) fn method_parameters_variable(&self, sr: StreamReference) -> String {
+        let parameter_names = self.stream_parameter(sr).iter().map(|p| &p.name).join(",");
         if self.stream_parameter(sr).len() == 1 {
             parameter_names
         } else {
@@ -334,7 +385,7 @@ impl RustFormatter {
                         "self.{}.{}.get_window(&{}).accept_value(self.{}, new_value);",
                         WindowMemory.argument_name(self),
                         self.window_name(wref),
-                        self.cycle_parameters_variable(target),
+                        self.method_parameters_variable(target),
                         self.time_argument_name()
                     )
                 }

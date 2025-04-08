@@ -155,5 +155,11 @@
 			"traces/two-ints.csv"
 		],
 		"streams": ["d", "e"]
+	},
+	{
+		"spec": "specs/geofence.lola",
+		"traces": [
+			"traces/geofence.csv"
+		]
 	}
 ]

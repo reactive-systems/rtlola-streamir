@@ -55,7 +55,7 @@ pub struct RustFormatter {
     overwrite: bool,
     // for each expression we generate a separate function
     // this counter is incremented for each expression that is generated
-    expr_counter: Mutex<HashMap<Expr, usize>>,
+    expr_counter: Mutex<HashMap<(Expr, Option<StreamReference>), usize>>,
     eval_counter: Mutex<HashMap<OutputReference, usize>>,
     num_exprs: Mutex<usize>,
     tera: Tera,

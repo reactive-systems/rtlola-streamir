@@ -7,7 +7,6 @@ use std::{
 };
 
 use expressions::Expr;
-use itertools::Itertools;
 pub use lowering::livetime_equivalences::LivetimeEquivalences;
 use memory::{Memory, StreamMemory};
 use rtlola_frontend::mir;

@@ -205,6 +205,10 @@ impl StreamIr {
         sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<(Memory, [(MyLayer, Stmt); 4]), LoweringError> {
+        let has_spawn = output.is_spawned();
+        let has_close = output.is_closed();
+        let is_dynamic = has_spawn || has_close;
+
         let mir::OutputStream {
             name,
             kind: _,
@@ -224,8 +228,7 @@ impl StreamIr {
         } = output;
         let sr = sr2sr[&reference];
         let parameter = params.into_iter().map(|p| p.into()).collect::<Vec<_>>();
-        let has_spawn = spawn.condition.is_some(); //???
-        let has_close = close.condition.is_some(); //???
+
         let spawned_and_closed_windows = aggregates
             .iter()
             .filter_map(|(_target, origin, wref)| match origin {
@@ -236,8 +239,8 @@ impl StreamIr {
             })
             .collect::<Vec<_>>();
         let (shift, eval, mut eval_freq) = StreamIr::lower_eval(sr, eval, sr2sr, lref2lfreq)?;
-        let shift = shift.iterate(sr, &parameter);
-        let eval = eval.iterate(sr, &parameter);
+        let shift = shift.iterate(sr, &parameter, is_dynamic);
+        let eval = eval.iterate(sr, &parameter, is_dynamic);
         let (close, close_freq) = StreamIr::lower_close(
             sr,
             close,
@@ -246,28 +249,41 @@ impl StreamIr {
             eval_freq.clone(),
             spawned_and_closed_windows.clone(),
         )?;
-        let close = close.iterate(sr, &parameter);
+        let close = if has_close {
+            close.iterate(sr, &parameter, is_dynamic)
+        } else {
+            Stmt::Skip
+        };
         eval_freq.extend(close_freq);
-        let spawn = StreamIr::lower_spawn(
-            sr,
-            spawn,
-            sr2sr,
-            lref2lfreq,
-            eval_freq,
-            spawned_and_closed_windows,
-        )?;
+        let spawn = if has_spawn {
+            StreamIr::lower_spawn(
+                sr,
+                spawn,
+                sr2sr,
+                lref2lfreq,
+                eval_freq,
+                spawned_and_closed_windows,
+            )?
+        } else {
+            Stmt::Skip
+        };
+
+        let buffer = match (parameter.is_empty(), is_dynamic) {
+            (true, false) => StreamMemory::Static(memory_bound.into()),
+            (true, true) => StreamMemory::Dynamic {
+                buffer: memory_bound.into(),
+                has_spawn,
+                has_close,
+            },
+            (false, true) => StreamMemory::Instances {
+                buffer: memory_bound.into(),
+                parameter,
+            },
+            (false, false) => unreachable!("parameterized always has spawn"),
+        };
+
         let mem = Memory {
-            buffer: parameter
-                .is_empty()
-                .then(|| StreamMemory::Dynamic {
-                    buffer: memory_bound.into(),
-                    has_spawn,
-                    has_close,
-                })
-                .unwrap_or_else(|| StreamMemory::Instances {
-                    buffer: memory_bound.into(),
-                    parameter,
-                }),
+            buffer,
             ty: ty.into(),
             name,
         };
@@ -553,14 +569,15 @@ impl Stmt {
         }
     }
 
-    fn iterate(self, sr: StreamReference, parameter: &[Parameter]) -> Self {
-        if parameter.is_empty() {
-            self.filter(Guard::Alive(sr))
-        } else {
-            Stmt::Iterate {
+    fn iterate(self, sr: StreamReference, parameter: &[Parameter], is_dynamic: bool) -> Self {
+        match (is_dynamic, parameter.is_empty()) {
+            (false, true) => self,
+            (true, true) => self.filter(Guard::Alive(sr)),
+            (true, false) => Stmt::Iterate {
                 sr: vec![sr.out_idx()],
                 stmt: Box::new(self),
-            }
+            },
+            (false, false) => unreachable!(),
         }
     }
 }
