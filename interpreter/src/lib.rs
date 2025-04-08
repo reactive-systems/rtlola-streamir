@@ -1,14 +1,17 @@
-use std::time::Duration;
+use std::{fs::File, time::Duration};
 
 use bit_set::BitSet;
 use closuregen::{statements::CompiledStmt, Closuregen, EvaluationContext, InstanceCollection};
 use memory::Memory;
 use schedule::{DeadlineEvent, Schedule};
+use std::io::Write;
 use streamir_lib::{
     formatter::statements::StmtFormatter,
     ir::StreamIr,
     optimize, optimize_all,
-    rewrite_rules::{EvaluateGuards, FastGuards},
+    rewrite_rules::{
+        EvaluateGuards, FastGuards, RemoveIfs, RemoveShift, RemoveSkip, SimplifyGuard,
+    },
 };
 use value::Value;
 use verdict::{TotalIncremental, Verdict, VerdictFactory};
@@ -51,7 +54,12 @@ impl Monitor {
 
         let event_based = optimize(
             ir.clone(),
-            vec![Box::new(EvaluateGuards::only_event_based())],
+            vec![
+                Box::new(EvaluateGuards::only_event_based()),
+                Box::new(SimplifyGuard),
+                Box::new(RemoveIfs),
+                Box::new(RemoveSkip),
+            ],
         )
         .unwrap();
         let event_based = if optimized {
@@ -77,7 +85,16 @@ impl Monitor {
         );
         let event_prog = event_clouregen.stmt(stmt);
 
-        let time_based = optimize(ir, vec![Box::new(EvaluateGuards::only_time_based())]).unwrap();
+        let time_based = optimize(
+            ir,
+            vec![
+                Box::new(EvaluateGuards::only_time_based()),
+                Box::new(SimplifyGuard),
+                Box::new(RemoveIfs),
+                Box::new(RemoveSkip),
+            ],
+        )
+        .unwrap();
         let time_based = if optimized {
             optimize_all(time_based).unwrap()
         } else {

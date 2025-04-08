@@ -99,7 +99,7 @@ impl DefaultExprFormatter for RustFormatter {
             )
         } else {
             format!(
-                "self.{}.{}.get_window(&{}).get_value(self.{})",
+                "self.{}.{}.get_window(&{}).unwrap().get_value(self.{})",
                 WindowMemory.argument_name(self),
                 self.window_name(wref),
                 self.method_parameters_variable(window.caller),

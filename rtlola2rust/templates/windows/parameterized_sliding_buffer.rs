@@ -8,14 +8,18 @@ struct ParameterizedSlidingWindowBuffer<
     bucket_size: Duration,
 }
 
-impl<AggregationFunction: WindowAggregation, Parameter: Hash + Eq, const NUM_BUCKETS: usize, const WAIT: bool>
-    ParameterizedSlidingWindowBuffer<AggregationFunction, Parameter, NUM_BUCKETS, WAIT>
+impl<
+        AggregationFunction: WindowAggregation,
+        Parameter: Hash + Eq,
+        const NUM_BUCKETS: usize,
+        const WAIT: bool,
+    > ParameterizedSlidingWindowBuffer<AggregationFunction, Parameter, NUM_BUCKETS, WAIT>
 {
     fn get_window(
         &mut self,
         parameter: &Parameter,
-    ) -> &mut SlidingWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT> {
-        self.windows.get_mut(parameter).unwrap()
+    ) -> Option<&mut SlidingWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>> {
+        self.windows.get_mut(parameter)
     }
 
     fn new(bucket_size: Duration) -> Self {
@@ -26,7 +30,9 @@ impl<AggregationFunction: WindowAggregation, Parameter: Hash + Eq, const NUM_BUC
     }
 
     fn spawn_window(&mut self, parameter: Parameter, start_time: Duration) {
-        self.windows
-            .insert(parameter, SlidingWindowBuffer::new(start_time, self.bucket_size));
+        self.windows.insert(
+            parameter,
+            SlidingWindowBuffer::new(start_time, self.bucket_size),
+        );
     }
 }

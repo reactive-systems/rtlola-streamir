@@ -382,7 +382,7 @@ impl RustFormatter {
                     )
                 } else {
                     format!(
-                        "self.{}.{}.get_window(&{}).accept_value(self.{}, new_value);",
+                        "self.{}.{}.get_window(&{}).map(|w| w.accept_value(self.{}, new_value));",
                         WindowMemory.argument_name(self),
                         self.window_name(wref),
                         self.method_parameters_variable(target),
