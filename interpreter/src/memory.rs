@@ -373,11 +373,9 @@ impl Memory {
         instance: &Instance,
         ts: Time,
     ) {
-        if let Some(window) = self.instanced_sliding_windows[wref.idx()].get_mut(instance) {
-            window.accept_value(v, ts);
-        } else {
-            unreachable!()
-        }
+        self.instanced_sliding_windows[wref.idx()]
+            .get_mut(instance)
+            .map(|window| window.accept_value(v, ts));
     }
 
     pub(crate) fn sliding_window_get_value(&self, idx: usize, ts: Time) -> Value {
