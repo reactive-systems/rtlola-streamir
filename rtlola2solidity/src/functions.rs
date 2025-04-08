@@ -28,7 +28,7 @@ impl<F: FunctionDefinition> Requirement<SolidityFormatter> for (F,) {
     }
 
     fn format(self, formatter: &SolidityFormatter) -> String {
-        let mut res = format!("{} {{", self.0.header(formatter));
+        let mut res = format!("{} {} {{", self.0.header(formatter), self.0.visibility());
         writeln!(&mut res, "{}", self.0.body(formatter)).unwrap();
         writeln!(&mut res, "}}").unwrap();
         res
@@ -51,84 +51,21 @@ pub(crate) trait FunctionDefinition {
     fn body(&self, f: &SolidityFormatter) -> String;
 
     fn key(&self) -> RequirementKey;
-}
 
-pub(crate) struct EvalInputFunction(pub(crate) StreamReference);
-
-impl FunctionDefinition for EvalInputFunction {
-    fn header(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
-
-    fn body(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
-
-    fn key(&self) -> RequirementKey {
-        todo!()
-    }
-
-    fn name(&self, f: &SolidityFormatter) -> String {
-        todo!()
+    fn visibility(&self) -> Visibility {
+        Visibility::Private
     }
 }
 
-pub(crate) struct ShiftFunction(pub(crate) StreamReference);
-
-impl FunctionDefinition for ShiftFunction {
-    fn header(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
-
-    fn body(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
-
-    fn key(&self) -> RequirementKey {
-        todo!()
-    }
-
-    fn name(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
+pub(crate) enum Visibility {
+    Private,
 }
 
-pub(crate) struct SpawnFunction(pub(crate) OutputReference, pub(crate) Option<Vec<Expr>>);
-
-impl FunctionDefinition for SpawnFunction {
-    fn header(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
-
-    fn body(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
-
-    fn key(&self) -> RequirementKey {
-        todo!()
-    }
-
-    fn name(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
-}
-
-pub(crate) struct CloseFunction(pub(crate) OutputReference);
-
-impl FunctionDefinition for CloseFunction {
-    fn header(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
-
-    fn body(&self, f: &SolidityFormatter) -> String {
-        todo!()
-    }
-
-    fn key(&self) -> RequirementKey {
-        todo!()
-    }
-
-    fn name(&self, f: &SolidityFormatter) -> String {
-        todo!()
+impl std::fmt::Display for Visibility {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let s = match self {
+            Visibility::Private => "private",
+        };
+        write!(f, "{}", s)
     }
 }

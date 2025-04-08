@@ -108,7 +108,8 @@ impl StreamMemory {
 }
 
 impl StreamMemory {
-    pub(crate) fn buffer(&self) -> Option<&StreamBuffer> {
+    /// Returns the [Streambuffer] of the memory. Returns [None] if no memory is required
+    pub fn buffer(&self) -> Option<&StreamBuffer> {
         match self {
             StreamMemory::NoMemory => None,
             StreamMemory::Static(buffer)
