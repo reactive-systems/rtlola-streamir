@@ -114,6 +114,7 @@ pub(crate) struct EvaluationContext<'e> {
 }
 
 impl<'a> EvaluationContext<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         ts: Time,
         memory: &'a mut Memory,

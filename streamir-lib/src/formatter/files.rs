@@ -100,7 +100,7 @@ where
         let mut is_first = true;
         for construct in constructs {
             if !is_first {
-                write!(w, "\n")?;
+                writeln!(w)?;
             }
             write!(w, "{construct}")?;
             is_first = false;

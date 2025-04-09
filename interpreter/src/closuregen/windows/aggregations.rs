@@ -1,3 +1,6 @@
+#![allow(clippy::suspicious_arithmetic_impl)]
+#![allow(clippy::suspicious_op_assign_impl)]
+
 use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::ops::{Add, AddAssign};

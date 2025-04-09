@@ -25,7 +25,7 @@ pub trait GetStreamName {
 /// Mapping of argument names to references
 macro_rules! arg_ty {
     (window) => {
-        &crate::ir::WindowReference
+        $crate::ir::WindowReference
     };
     (stream) => {
         $crate::ir::StreamReference

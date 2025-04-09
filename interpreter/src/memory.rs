@@ -147,7 +147,7 @@ impl ParameterizedStreamBuffer {
 
     #[inline]
     fn spawn_instance(&mut self, instance: Rc<Instance>) -> bool {
-        if self.instances.get(&instance).is_none() {
+        if self.instances.contains_key(&instance) {
             self.instances
                 .insert(instance.clone(), InstanceBuffer::new(self.memory_bound));
             self.alive_instances.insert(instance);
@@ -159,7 +159,7 @@ impl ParameterizedStreamBuffer {
 
     #[inline]
     fn close_instance(&mut self, instance: &Rc<Instance>) {
-        debug_assert!(self.instances.get(instance).is_some());
+        debug_assert!(self.instances.contains_key(instance));
         self.instances.remove(instance);
         self.alive_instances.remove(instance);
     }
@@ -373,9 +373,9 @@ impl Memory {
         instance: &Instance,
         ts: Time,
     ) {
-        self.instanced_sliding_windows[wref.idx()]
-            .get_mut(instance)
-            .map(|window| window.accept_value(v, ts));
+        if let Some(window) = self.instanced_sliding_windows[wref.idx()].get_mut(instance) {
+            window.accept_value(v, ts);
+        }
     }
 
     pub(crate) fn sliding_window_get_value(&self, idx: usize, ts: Time) -> Value {

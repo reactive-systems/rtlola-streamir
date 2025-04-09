@@ -129,7 +129,7 @@ impl RewriteRule for MoveCommonGuardsOutside {
 
                 let mut inner = inner;
                 let combination = stmts
-                    .into_iter()
+                    .iter()
                     .sorted()
                     .rev()
                     .map(|stmt_idx| inner.remove(*stmt_idx))

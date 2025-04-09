@@ -12,7 +12,8 @@ use streamir_lib::{
 
 use super::{Closuregen, EvaluationContext, Event};
 
-pub(crate) struct CompiledStmt<Event>(Box<dyn Fn(&Event, &mut EvaluationContext)>);
+type CompiledStmtFn<Event> = Box<dyn Fn(&Event, &mut EvaluationContext)>;
+pub(crate) struct CompiledStmt<Event>(CompiledStmtFn<Event>);
 
 impl<Event> CompiledStmt<Event> {
     pub(crate) fn new(f: impl Fn(&Event, &mut EvaluationContext) + 'static) -> Self {

@@ -138,7 +138,7 @@ impl TotalIncremental {
                 res.push(Change::Spawn(Some(spawned)))
             }
             for eval in eval {
-                let v = data.memory.get_output_instance_value(output_ref, &eval, 0);
+                let v = data.memory.get_output_instance_value(output_ref, eval, 0);
                 let instance = (**eval).clone();
                 res.push(Change::Value(Some(instance), v));
             }

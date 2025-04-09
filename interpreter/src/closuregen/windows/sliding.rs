@@ -46,15 +46,15 @@ impl<const WAIT: bool, Inner: Aggregation> SlidingWindow<WAIT, Inner> {
     pub(crate) fn accept_value(&mut self, v: Value, ts: Time) {
         let index = self.index(ts);
         if index == -1 {
-            self.buckets
-                .get_mut(1)
-                .map(|bucket| *bucket += Inner::from_value(v, ts));
+            if let Some(bucket) = self.buckets.get_mut(1) {
+                *bucket += Inner::from_value(v, ts);
+            }
             return;
         }
         self.shift(index as usize, ts);
-        self.buckets
-            .front_mut()
-            .map(|inner| *inner += Inner::from_value(v, ts));
+        if let Some(inner) = self.buckets.front_mut() {
+            *inner += Inner::from_value(v, ts);
+        }
     }
 
     fn shift(&mut self, index: usize, ts: Time) {

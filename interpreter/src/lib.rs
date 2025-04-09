@@ -199,7 +199,7 @@ impl Monitor {
             }
         }
         self.event_prog.execute(&ev, &mut ctx);
-        let event_verdict = TotalIncremental::create(&mut ctx, &self.verdict_factory);
+        let event_verdict = TotalIncremental::create(&ctx, &self.verdict_factory);
         let verdict = Verdict {
             timed: timed_verdicts,
             ts,
@@ -235,7 +235,7 @@ impl Monitor {
             self.timed_prog.execute(&deadline, &mut ctx);
             verdicts.push((
                 deadline.ts,
-                TotalIncremental::create(&mut ctx, &self.verdict_factory),
+                TotalIncremental::create(&ctx, &self.verdict_factory),
             ));
             ctx.clear();
         }

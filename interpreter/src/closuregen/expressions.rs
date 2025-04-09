@@ -276,8 +276,7 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                             if instance
                                 .eval
                                 .iter()
-                                .find(|instance| (***instance) == parameters)
-                                .is_some()
+                                .any(|instance| (***instance) == parameters)
                             {
                                 ctx.memory.get_output_instance_value(sr, &parameters, 0)
                             } else {
@@ -314,8 +313,7 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                                 instance
                                     .eval
                                     .iter()
-                                    .find(|instance| (***instance) == parameters)
-                                    .is_some(),
+                                    .any(|instance| (***instance) == parameters),
                             )
                         } else {
                             Value::Bool(false)

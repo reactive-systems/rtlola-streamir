@@ -482,7 +482,7 @@ impl TypeFormatter for StreamIrPrinter<'_> {
     }
 
     fn type_bytes(&self) -> Self::Return {
-        format!("Bytes")
+        "Bytes".into()
     }
 }
 

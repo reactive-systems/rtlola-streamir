@@ -12,10 +12,12 @@ use crate::value::{Value, ValueConvertError};
 use crate::verdict::{Change, TotalIncremental};
 use crate::Inputs;
 
+pub(crate) type ParseValueFn = Box<dyn Fn(&[u8]) -> Result<Option<Value>, ValueConvertError>>;
+
 /// Contains a csv file and can produce new values according to the rows in the file.
 pub struct CsvEventSource<R: Read> {
     reader: csv::ByteRecordsIntoIter<R>,
-    parser: Vec<Box<dyn Fn(&[u8]) -> Result<Option<Value>, ValueConvertError>>>,
+    parser: Vec<ParseValueFn>,
 }
 
 impl<R: Read> std::fmt::Debug for CsvEventSource<R> {

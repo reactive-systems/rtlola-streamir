@@ -10,6 +10,8 @@ use streamir_lib::ir::Type;
 use thiserror::Error;
 use Value::*;
 
+use crate::csv::ParseValueFn;
+
 #[derive(Clone, Eq, PartialEq, Hash, Debug)]
 pub enum Value {
     Bool(bool),
@@ -488,9 +490,7 @@ impl Value {
     /// # Arguments
     /// * 'source' - A byte slice that holds the value
     /// * 'ty' - the type of the interpretation
-    pub fn bytes_parser(
-        ty: Type,
-    ) -> Box<dyn Fn(&[u8]) -> Result<Option<Value>, ValueConvertError>> {
+    pub fn bytes_parser(ty: Type) -> ParseValueFn {
         macro_rules! str {
             ($s:expr) => {{
                 let s = match std::str::from_utf8($s) {

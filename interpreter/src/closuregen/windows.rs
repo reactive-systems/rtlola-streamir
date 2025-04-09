@@ -125,7 +125,7 @@ impl<E: Event> Closuregen<E> {
         };
         debug_assert_eq!(duration, bucket_duration * (bucket_count as u32));
         construct_sliding_window1!(
-            window.op.clone(),
+            window.op,
             window.ty.clone(),
             wait,
             bucket_count,
@@ -281,7 +281,8 @@ impl<E: Event + 'static> Closuregen<E> {
     }
 }
 
-pub(crate) struct CompiledAcceptValues(Box<dyn Fn(&Value, &mut EvaluationContext)>);
+type CompiledAcceptValuesFn = Box<dyn Fn(&Value, &mut EvaluationContext)>;
+pub(crate) struct CompiledAcceptValues(CompiledAcceptValuesFn);
 
 impl CompiledAcceptValues {
     pub(crate) fn new(f: impl Fn(&Value, &mut EvaluationContext) + 'static) -> Self {

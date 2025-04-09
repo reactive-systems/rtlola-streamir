@@ -102,6 +102,7 @@ impl Add<ChangeSet> for ChangeSet {
 }
 
 impl AddAssign for ChangeSet {
+    #[allow(clippy::suspicious_op_assign_impl)]
     fn add_assign(&mut self, rhs: Self) {
         let ChangeSet {
             local_change,

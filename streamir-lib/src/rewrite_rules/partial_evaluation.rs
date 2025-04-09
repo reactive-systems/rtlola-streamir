@@ -7,8 +7,10 @@ use crate::{
 
 use super::{ChangeSet, RewriteRule};
 
+type GuardPredicate = Box<dyn Fn(&Guard) -> Option<bool>>;
+
 /// Allows for partially evaluating the guard conditions.
-pub struct EvaluateGuards(Box<dyn Fn(&Guard) -> Option<bool>>);
+pub struct EvaluateGuards(GuardPredicate);
 
 impl std::fmt::Debug for EvaluateGuards {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

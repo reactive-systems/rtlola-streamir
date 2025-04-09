@@ -89,7 +89,7 @@ impl<OP: Aggregation, const FRESH: bool> ConditionalInstanceWindow<OP, FRESH> {
             self.condition
                 .execute(ctx)
                 .as_bool()
-                .then(|| ctx.memory.get_output_instance_value(sr, &instance, 0))
+                .then(|| ctx.memory.get_output_instance_value(sr, instance, 0))
         })
         .filter(|v| !matches!(v, Value::None))
         .map(|v| OP::from_value(v, ts))
