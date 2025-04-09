@@ -1,5 +1,6 @@
 use close::CloseFunction;
 use input::EvalInputFunction;
+use itertools::Itertools;
 use shift::ShiftFunction;
 use spawn::SpawnFunction;
 use std::fmt::Write;
@@ -34,7 +35,9 @@ impl DefaultStmtFormatter for SolidityFormatter {
         let name = self.name(sref);
         match self.stream_memory(sref) {
             StreamMemory::NoMemory => "".into(),
-            StreamMemory::Static(_) => self.call_function(EvalInputFunction(sref), vec![]),
+            StreamMemory::Static(_) => {
+                format!("{};", self.call_function(EvalInputFunction(sref), vec![]))
+            }
             _ => unreachable!("for inputs"),
         }
     }
@@ -61,7 +64,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
                     .collect()
             })
             .unwrap_or_else(|| Vec::new());
-        self.call_function(SpawnFunction { sr }, parameter)
+        format!("{};", self.call_function(SpawnFunction { sr }, parameter))
     }
 
     fn eval(
@@ -78,7 +81,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         _local_frequencies: Vec<streamir_lib::ir::LocalFreqRef>,
         _windows: Vec<streamir_lib::ir::WindowReference>,
     ) -> String {
-        self.call_function(CloseFunction(sr), vec![])
+        format!("{};", self.call_function(CloseFunction(sr), vec![]))
     }
 
     fn r#if(
@@ -111,6 +114,24 @@ impl DefaultStmtFormatter for SolidityFormatter {
         parameter_expr: Vec<streamir_lib::ir::expressions::Expr>,
         inner: streamir_lib::ir::Stmt,
     ) -> String {
-        todo!()
+        let param_access = self.cycle_param_access(sr[0].sr());
+        let assignments = parameter_expr
+            .into_iter()
+            .enumerate()
+            .map(|(i, expr)| {
+                format!(
+                    "{} param{i} = {};",
+                    self.ty(expr.ty.clone()),
+                    self.expr(expr)
+                )
+            })
+            .join("\n");
+        let name = self.name(sr[0].sr());
+        format!(
+            "{{
+            {assignments}\nif ({name}_buffer{param_access}.{name}_spawned) {{\n{}\n}}
+        }}",
+            self.stmt(inner)
+        )
     }
 }

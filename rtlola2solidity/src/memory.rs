@@ -41,6 +41,16 @@ impl SolidityFormatter {
             .collect()
     }
 
+    pub(crate) fn cycle_param_access(&self, sr: StreamReference) -> String {
+        self.sr2memory[&sr]
+            .parameters()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, _)| format!("[param{i}]"))
+            .collect()
+    }
+
     pub(crate) fn set_buffer_value(&self, sr: StreamReference, value: &str) -> String {
         let memory = self.stream_memory(sr);
         let name = self.name(sr);
