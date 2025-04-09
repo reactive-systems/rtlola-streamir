@@ -5,8 +5,10 @@ use spawn::SpawnFunction;
 use std::fmt::Write;
 use streamir_lib::{
     formatter::{
+        expressions::ExprFormatter,
         guards::GuardFormatter,
         statements::{DefaultStmtFormatter, StmtFormatter},
+        types::TypeFormatter,
     },
     ir::{
         expressions::Expr,
@@ -41,10 +43,25 @@ impl DefaultStmtFormatter for SolidityFormatter {
         &self,
         sr: OutputReference,
         with: Option<Vec<Expr>>,
-        _local_frequencies: Vec<streamir_lib::ir::LocalFreqRef>,
-        _windows: Vec<streamir_lib::ir::WindowReference>,
+        local_frequencies: Vec<streamir_lib::ir::LocalFreqRef>,
+        windows: Vec<streamir_lib::ir::WindowReference>,
     ) -> String {
-        self.call_function(SpawnFunction { sr, with }, vec![])
+        assert!(windows.is_empty());
+        assert!(local_frequencies.is_empty());
+        let parameter = with
+            .map(|expr| {
+                let parameter = self
+                    .stream_parameter(StreamReference::Out(sr))
+                    .expect("With clause without parameters");
+                expr.into_iter()
+                    .zip(parameter.iter())
+                    .map(|(expr, Parameter { name, ty })| {
+                        format!("{} {} = {}", self.ty(ty.clone()), name, self.expr(expr))
+                    })
+                    .collect()
+            })
+            .unwrap_or_else(|| Vec::new());
+        self.call_function(SpawnFunction { sr }, parameter)
     }
 
     fn eval(

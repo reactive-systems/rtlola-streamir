@@ -32,7 +32,7 @@ impl SolidityFormatter {
         }
     }
 
-    fn param_access(&self, sr: StreamReference) -> String {
+    pub(crate) fn param_access(&self, sr: StreamReference) -> String {
         self.sr2memory[&sr]
             .parameters()
             .unwrap()
@@ -41,7 +41,7 @@ impl SolidityFormatter {
             .collect()
     }
 
-    fn set_buffer_value(&self, sr: StreamReference, value: &str) -> String {
+    pub(crate) fn set_buffer_value(&self, sr: StreamReference, value: &str) -> String {
         let memory = self.stream_memory(sr);
         let name = self.name(sr);
         match memory {
@@ -72,7 +72,7 @@ impl SolidityFormatter {
         }
     }
 
-    fn access_buffer_value(&self, sr: StreamReference, offset: &str) -> String {
+    pub(crate) fn access_buffer_value(&self, sr: StreamReference, offset: &str) -> String {
         let memory = self.stream_memory(sr);
         let name = self.name(sr);
         match memory {

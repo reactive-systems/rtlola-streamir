@@ -9,7 +9,6 @@ use crate::{functions::FunctionDefinition, RequirementKey, SolidityFormatter};
 
 pub(super) struct SpawnFunction {
     pub(super) sr: OutputReference,
-    pub(super) with: Option<Vec<Expr>>,
 }
 
 impl FunctionDefinition for SpawnFunction {
