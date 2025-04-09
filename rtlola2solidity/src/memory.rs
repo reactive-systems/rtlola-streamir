@@ -1,10 +1,13 @@
 use std::fmt::Write;
-use streamir_lib::ir::{
-    memory::{Parameter, StreamBuffer, StreamMemory},
-    StreamReference,
+use streamir_lib::{
+    formatter::files::Requirement,
+    ir::{
+        memory::{Parameter, StreamBuffer, StreamMemory},
+        StreamReference,
+    },
 };
 
-use crate::SolidityFormatter;
+use crate::{RequirementKey, SolidityFormatter};
 
 impl SolidityFormatter {
     pub(crate) fn check_buffer_value(&self, sr: StreamReference, offset: &str) -> String {
@@ -86,7 +89,40 @@ impl SolidityFormatter {
         let memory = self.stream_memory(sr);
         let name = self.name(sr);
         match memory {
-            StreamMemory::NoMemory => todo!(),
+            StreamMemory::NoMemory => name.into(),
+            StreamMemory::Static(buffer) | StreamMemory::Dynamic { buffer, .. } => match buffer {
+                StreamBuffer::SingleValue => format!("{name}_buffer"),
+                StreamBuffer::Bounded(bound) => {
+                    format!("{name}_buffer[({name}_current + {offset}) % {bound}]")
+                }
+                StreamBuffer::UnBounded => panic!("unsupported"),
+            },
+            StreamMemory::Instances { buffer, .. } => {
+                let param_access = self.param_access(sr);
+                match buffer {
+                StreamBuffer::SingleValue => format!("{name}_buffer{param_access}.{name}_buffer"),
+                StreamBuffer::Bounded(bound) => format!("{name}_buffer{param_access}.{name}_buffer[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]"),
+                StreamBuffer::UnBounded => panic!("unsupported")
+            }
+            }
+        }
+    }
+}
+
+pub(crate) struct Memory(StreamReference);
+
+impl Requirement<SolidityFormatter> for Memory {
+    fn key(&self) -> <SolidityFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+        RequirementKey::Memory(self.0)
+    }
+
+    fn file(&self, formatter: &SolidityFormatter) -> std::path::PathBuf {
+        formatter.file().into()
+    }
+
+    fn format(self, formatter: &SolidityFormatter) -> String {
+        match formatter.stream_memory(self.0) {
+            StreamMemory::NoMemory => "".into(),
             StreamMemory::Static(stream_buffer) => todo!(),
             StreamMemory::Dynamic {
                 buffer,
@@ -96,32 +132,4 @@ impl SolidityFormatter {
             StreamMemory::Instances { buffer, parameter } => todo!(),
         }
     }
-
-    // pub(crate) fn access_buffer_value(&self, sr: StreamReference, offset: &str) -> ProgramCode<Self> {
-    //     let memory = self.lir().stream_memory(sr);
-    //     let name = self.lir().name(sr);
-    //     match &memory.kind {
-    //         rtlola_compiler::lir::StreamMemoryKind::NoMemory => code_format!("{name}"), //look in stack memory
-    //         rtlola_compiler::lir::StreamMemoryKind::StaticBuffer(k)
-    //         | rtlola_compiler::lir::StreamMemoryKind::DynamicBuffer { kind: k, .. } => {
-    //             match k {
-    //                 BufferMemoryKind::LastValue => code_format!("{name}_buffer"),
-    //                 BufferMemoryKind::Bounded { bound } => {
-    //                     code_format!("{name}_buffer[({name}_current + {offset}) % {bound}]")
-    //                 },
-    //                 BufferMemoryKind::Unbounded => panic!("unsupported"),
-    //             }
-    //         },
-    //         rtlola_compiler::lir::StreamMemoryKind::Instances { instance_buffer: k, .. } => {
-    //             let param_access = self.param_access(sr);
-    //             match k {
-    //                 BufferMemoryKind::LastValue => code_format!("{name}_buffer{param_access}.{name}_buffer"),
-    //                 BufferMemoryKind::Bounded { bound } => {
-    //                     code_format!("{name}_buffer{param_access}.{name}_buffer[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]")
-    //                 },
-    //                 BufferMemoryKind::Unbounded => panic!("unsupported"),
-    //             }
-    //         },
-    //     }
-    // }
 }

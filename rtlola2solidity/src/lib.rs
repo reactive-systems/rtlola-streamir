@@ -47,7 +47,7 @@ pub struct SolidityFormatter {
 pub enum RequirementKey {
     SolidityHeader,
     TupleDefinition(Vec<Type>),
-    Memory,
+    Memory(StreamReference),
     SpawnFunction(StreamReference),
     CloseFunction(StreamReference),
     EvalFunction(StreamReference, usize),
