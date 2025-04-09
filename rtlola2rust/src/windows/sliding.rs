@@ -18,7 +18,7 @@ use crate::{
 
 use super::aggregations::SumAggregation;
 
-pub(super) struct SlidingWindowBuffer;
+pub(crate) struct SlidingWindowBuffer;
 
 impl RustFormatter {
     pub(crate) fn window_aggregation(&self, w: WindowReference) -> String {
@@ -70,7 +70,7 @@ impl SlidingWindowBuffer {
         )
     }
 
-    pub(crate) fn constructor(w: usize, f: &RustFormatter) -> String {
+    pub(crate) fn constructor(w: usize, f: &RustFormatter, time: &str) -> String {
         let window = &f.wref2window[&WindowReference::Sliding(w)];
         let WindowKind::Sliding {
             duration: _,
@@ -82,8 +82,7 @@ impl SlidingWindowBuffer {
             unreachable!("is sliding window")
         };
         format!(
-            "SlidingWindowBuffer::new({}, {})",
-            f.start_time_argument_name(),
+            "SlidingWindowBuffer::new({time}, {})",
             f.format_duration(*bucket_duration)
         )
     }

@@ -169,5 +169,11 @@
 			"traces/fairness.csv"
 		],
 		"streams": ["fp_ratio_0", "fp_ratio_2", "tp_ratio_0", "tp_ratio_2"]
+	},
+	{
+		"spec": "specs/spawned_unparameterized_window.lola",
+		"traces": [
+		  "traces/two-ints.csv"
+		]
 	}
 ]

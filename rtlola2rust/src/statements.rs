@@ -19,7 +19,7 @@ use crate::{
     expressions::{is_fresh::IsFresh, sync::SyncAccess},
     io::{ExternalEventStruct, InternalEventStruct, VerdictConstructor, VerdictStruct},
     schedule::{ScheduleClearFunction, StreamReferenceEnum},
-    windows::WindowMemoryConstructor,
+    windows::{sliding::SlidingWindowBuffer, WindowMemoryConstructor},
     DeadlineEnum, MonitorStruct, RustFormatter, StreamMemoryStruct, WindowMemory,
 };
 
@@ -123,8 +123,13 @@ impl DefaultStmtFormatter for RustFormatter {
                         .enumerate()
                         .map(|(i, _)| self.cycle_parameter_name(i))
                         .collect::<Vec<_>>();
+                    let time = match self.wref2window[&w].origin_pacing {
+                        Guard::LocalFreq(_) => "self.time",
+                        Guard::GlobalFreq(_) => "Duration::new(0,0)",
+                        _ => unreachable!(),
+                    };
                     format!(
-                        "self.{}.{}.spawn_window({},self.time);
+                        "self.{}.{}.spawn_window({}, {time});
                         if {fresh_check}? {{
                             let new_value = {new_value}?;
                             {window_update}
@@ -160,21 +165,34 @@ impl DefaultStmtFormatter for RustFormatter {
                 params = self.cycle_parameters_variable(sr.sr())
             )
         } else {
-            // TODO: spawn windows
             let spawn_windows = windows
                 .into_iter()
+                .filter(|w| matches!(w, WindowReference::Sliding(_)))
                 .map(|w| {
+                    let target = self.wref2window[&w].target;
+                    let time = match self.wref2window[&w].origin_pacing {
+                        Guard::LocalFreq(_) => "self.time",
+                        Guard::GlobalFreq(_) => "Duration::new(0,0)",
+                        _ => unreachable!(),
+                    };
                     format!(
-                        "self.{}.{}.spawn_window(self.time);",
+                        "self.{}.{} = {};
+                        if {fresh_check}? {{
+                            let new_value = {new_value}?;
+                            {window_update}
+                        }}",
                         WindowMemory.argument_name(self),
                         self.window_name(w),
+                        SlidingWindowBuffer::constructor(w.idx(), self, time),
+                        new_value = self.call_self_function::<_, String>(SyncAccess(target), &[]),
+                        fresh_check = self.call_self_function::<_, String>(IsFresh(target), &[]),
+                        window_update = self.update_window(w, true)
                     )
                 })
                 .join("\n");
-            assert!(spawn_windows.is_empty());
             format!(
                 "if !self.{argname}.{sname}.is_alive() {{
-                    self.{argname}.{sname}.spawn()?;{spawn_deadlines}
+                    self.{argname}.{sname}.spawn()?;{spawn_deadlines}{spawn_windows}
                 }}",
                 argname = StreamMemoryStruct.argument_name(self),
                 sname = self.output_name(sr)

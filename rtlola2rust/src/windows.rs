@@ -13,7 +13,7 @@ use crate::{
 
 mod aggregations;
 pub(crate) mod instance;
-mod sliding;
+pub(crate) mod sliding;
 
 struct AggregationTrait;
 
@@ -86,7 +86,7 @@ impl FunctionDefinition for WindowMemoryConstructor {
                     format!(
                         "{}: {}",
                         f.window_name(wref),
-                        SlidingWindowBuffer::constructor(w, f)
+                        SlidingWindowBuffer::constructor(w, f, &f.start_time_argument_name())
                     )
                 } else {
                     format!(
