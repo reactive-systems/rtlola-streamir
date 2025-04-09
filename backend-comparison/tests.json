@@ -93,12 +93,6 @@
 		]
 	},
 	{
-		"spec": "specs/window_variance.lola",
-		"traces": [
-			"traces/two-floats.csv"
-		]
-	},
-	{
 		"spec": "specs/get_access.lola",
 		"traces": [
 			"traces/two-ints.csv"

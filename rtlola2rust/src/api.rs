@@ -15,7 +15,7 @@ pub(crate) fn verdicts_result_ty(f: &RustFormatter) -> RustType {
     RustType::Other(format!("Vec<{}>", VerdictStruct.struct_name(f))).result()
 }
 
-pub(crate) struct AcceptEventFunction(pub Stmt);
+pub(crate) struct AcceptEventFunction;
 
 impl FunctionDefinition for AcceptEventFunction {
     fn name(&self, _f: &crate::RustFormatter) -> String {
@@ -38,15 +38,9 @@ impl FunctionDefinition for AcceptEventFunction {
             ),
             &format!(
                 "let mut verdicts = {}?;",
-                f.call_self_function(
-                    AcceptTimeFunction(self.0.clone()),
-                    &[f.time_argument_name()]
-                )
+                f.call_self_function(AcceptTimeFunction, &[f.time_argument_name()])
             ),
-            &format!(
-                "verdicts.push({}?);",
-                f.call_self_function(CycleFunction(self.0), &["event"])
-            ),
+            &format!("verdicts.push(self.{}(event)?);", f.cycle_function_name()),
             "Ok(verdicts)",
         ]
         .join("\n")
@@ -78,7 +72,7 @@ impl FunctionDefinition for AcceptEventFunction {
     }
 }
 
-pub(crate) struct AcceptTimeFunction(pub Stmt);
+pub(crate) struct AcceptTimeFunction;
 
 impl FunctionDefinition for AcceptTimeFunction {
     fn name(&self, _f: &crate::RustFormatter) -> String {
@@ -104,8 +98,8 @@ impl FunctionDefinition for AcceptTimeFunction {
                 )
             ),
             &format!(
-                "let verdict = {}?;",
-                f.call_self_function(CycleFunction(self.0), &["timed_event"])
+                "let verdict = self.{}(timed_event)?;",
+                f.cycle_function_name()
             ),
             "verdicts.push(verdict)",
             "}",

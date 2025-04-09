@@ -72,8 +72,8 @@ impl StreamIrFormatter for RustFormatter {
 
     fn format(self, ir: streamir_lib::ir::StreamIr) -> Self::Return {
         let StreamIr { stmt, .. } = ir;
-        let accept_event_function = AcceptEventFunction(stmt);
-        let _ = self.call_self_function::<_, String>(accept_event_function, &[]);
+        let _ = self.call_self_function::<_, String>(CycleFunction(stmt), &[]);
+        let _ = self.call_self_function::<_, String>(AcceptEventFunction, &[]);
         self.require_struct(MonitorStruct);
         self.main.insert_requirement(&self);
         self.generate_files()
