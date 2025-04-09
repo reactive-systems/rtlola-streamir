@@ -2,7 +2,7 @@ use itertools::Itertools;
 use std::fmt::Write;
 use streamir_lib::{
     formatter::types::TypeFormatter,
-    ir::{expressions::Expr, memory::Parameter, OutputReference},
+    ir::{memory::Parameter, OutputReference},
 };
 
 use crate::{functions::FunctionDefinition, RequirementKey, SolidityFormatter};

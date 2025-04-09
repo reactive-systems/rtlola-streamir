@@ -22,7 +22,7 @@ use streamir_lib::{
     },
     ir::{
         memory::{Parameter, StreamMemory},
-        OutputReference, StreamIr, StreamReference, Type,
+        Accesses, OutputReference, StreamIr, StreamReference, Type,
     },
 };
 use tera::Tera;
@@ -41,6 +41,8 @@ pub struct SolidityFormatter {
     file: PathBuf,
     construct_store: ConstructStore<Self>,
     overwrite: bool,
+    accesses: HashMap<StreamReference, Accesses>,
+    accessed_by: HashMap<StreamReference, Accesses>,
 }
 
 #[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
@@ -110,6 +112,8 @@ impl SolidityFormatter {
             file,
             construct_store,
             overwrite,
+            accesses: streamir.accesses.clone(),
+            accessed_by: streamir.accessed_by.clone(),
         }
     }
 

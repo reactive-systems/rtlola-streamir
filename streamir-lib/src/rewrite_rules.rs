@@ -387,6 +387,8 @@ impl Rewriter {
                 livetime_equivalences,
                 static_schedule,
                 triggers,
+                accesses,
+                accessed_by,
             } = ir;
 
             let (sr2memory, cs_memory) = rule.apply_memory(sr2memory, &livetime_equivalences)?;
@@ -400,6 +402,8 @@ impl Rewriter {
                 livetime_equivalences,
                 static_schedule,
                 triggers,
+                accesses,
+                accessed_by,
             };
             let ChangeSet {
                 local_change,

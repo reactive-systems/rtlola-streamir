@@ -9,7 +9,7 @@ use std::{
 use expressions::Expr;
 pub use lowering::livetime_equivalences::LivetimeEquivalences;
 use memory::{Memory, StreamMemory};
-use rtlola_frontend::mir;
+use rtlola_frontend::mir::{self};
 use windows::Window;
 mod display;
 pub mod expressions;
@@ -41,6 +41,10 @@ pub struct StreamIr {
     pub static_schedule: Option<StaticSchedule>,
     /// The set of all output references, that represent triggers
     pub triggers: HashSet<OutputReference>,
+    /// The collection of streams this stream accesses non-transitively.  Includes this stream's spawn, evaluation condition, and close expressions.
+    pub accesses: HashMap<StreamReference, Accesses>,
+    /// The collection of streams that access the current stream non-transitively
+    pub accessed_by: HashMap<StreamReference, Accesses>,
 }
 
 impl StreamIr {
@@ -571,6 +575,67 @@ impl Guard {
             | Guard::Dynamic(_)
             | Guard::FastAnd(_)
             | Guard::FastOr(_) => HashSet::new(),
+        }
+    }
+}
+
+/// Represent the accesses to other streams
+pub type Accesses = Vec<(StreamReference, Vec<(Origin, StreamAccessKind)>)>;
+
+/// Representation of the different stream accesses
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+pub enum StreamAccessKind {
+    /// Represents the synchronous access
+    Sync,
+    /// Represents the access to a (discrete window)[DiscreteWindow]
+    ///
+    /// The argument contains the reference to the (discrete window)[DiscreteWindow] whose value is used in the [Expression].
+    DiscreteWindow(WindowReference),
+    /// Represents the access to a (sliding window)[SlidingWindow]
+    ///
+    /// The argument contains the reference to the (sliding window)[SlidingWindow] whose value is used in the [Expression].
+    SlidingWindow(WindowReference),
+    /// Represents the access to a (instance aggregation)[InstanceAggregation]
+    ///
+    /// The argument contains the reference to the (instance aggregation)[InstanceAggregation] whose value is used in the [Expression].
+    InstanceAggregation(WindowReference),
+    /// Representation of sample and hold accesses
+    Hold,
+    /// Representation of offset accesses
+    ///
+    /// The argument contains the [Offset] of the stream access.
+    Offset(Offset),
+    /// Represents the optional `get` access.
+    Get,
+    /// Represents the update check of a stream, if the target received a new value at this timestamp.
+    Fresh,
+}
+
+/// Offset used in the lookup expression
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+pub enum Offset {
+    /// A strictly positive discrete offset, e.g., `4`, or `42`
+    Future(u32),
+    /// A non-negative discrete offset, e.g., `0`, `-4`, or `-42`
+    Past(u32),
+}
+
+impl PartialOrd for Offset {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Offset {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+
+        use Offset::*;
+        match (self, other) {
+            (Past(_), Future(_)) => Ordering::Less,
+            (Future(_), Past(_)) => Ordering::Greater,
+            (Future(a), Future(b)) => a.cmp(b),
+            (Past(a), Past(b)) => b.cmp(a),
         }
     }
 }

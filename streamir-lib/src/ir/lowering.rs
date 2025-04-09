@@ -16,13 +16,13 @@ use rtlola_frontend::mir::{self, Expression, ExpressionKind, PacingType, Stream}
 
 use super::schedule::StaticSchedule;
 use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
-use super::OutputReference;
 use super::{
     expressions::Expr,
     memory::{Memory, Parameter, StreamBuffer, StreamMemory},
     Guard, IfStmt, Stmt, StreamIr, StreamReference, Type, WindowReference,
 };
-use super::{LocalFreq, LocalFreqRef};
+use super::{LocalFreq, LocalFreqRef, Offset, Origin};
+use super::{OutputReference, StreamAccessKind};
 
 impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
     type Error = LoweringError;
@@ -62,6 +62,47 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
                     }),
                 )
             }))
+            .collect();
+        let (accesses, accessed_by) = inputs
+            .iter()
+            .map(|i| (i.as_stream_ref(), (vec![], &i.accessed_by)))
+            .chain(
+                outputs
+                    .iter()
+                    .map(|o| (o.as_stream_ref(), (o.accesses.clone(), &o.accessed_by))),
+            )
+            .map(|(sr, (accesses, accessed_by))| {
+                (
+                    (
+                        sr2sr[&sr],
+                        accesses
+                            .iter()
+                            .map(|(sr, a)| {
+                                (
+                                    sr2sr[sr],
+                                    a.iter()
+                                        .map(|(o, a)| {
+                                            (Origin::from(*o), StreamAccessKind::from(*a))
+                                        })
+                                        .collect(),
+                                )
+                            })
+                            .collect::<Vec<(StreamReference, Vec<(Origin, StreamAccessKind)>)>>(),
+                    ),
+                    (
+                        sr2sr[&sr],
+                        accessed_by
+                            .iter()
+                            .map(|(sr, a)| {
+                                (
+                                    sr2sr[sr],
+                                    a.iter().map(|(o, a)| ((*o).into(), (*a).into())).collect(),
+                                )
+                            })
+                            .collect::<Vec<(StreamReference, _)>>(),
+                    ),
+                )
+            })
             .collect();
         let mut lref2lfreq: HashMap<LocalFreqRef, LocalFreq> = HashMap::new();
 
@@ -150,6 +191,8 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             livetime_equivalences,
             static_schedule,
             triggers,
+            accesses,
+            accessed_by,
         })
     }
 }
@@ -756,6 +799,36 @@ impl From<mir::InstanceOperation> for WindowOperation {
             mir::InstanceOperation::Covariance => WindowOperation::Covariance,
             mir::InstanceOperation::StandardDeviation => WindowOperation::StandardDeviation,
             mir::InstanceOperation::NthPercentile(n) => WindowOperation::NthPercentile(n),
+        }
+    }
+}
+
+impl From<mir::StreamAccessKind> for StreamAccessKind {
+    fn from(value: mir::StreamAccessKind) -> Self {
+        match value {
+            mir::StreamAccessKind::Sync => Self::Sync,
+            mir::StreamAccessKind::DiscreteWindow(window_reference) => {
+                Self::DiscreteWindow(window_reference.into())
+            }
+            mir::StreamAccessKind::SlidingWindow(window_reference) => {
+                Self::SlidingWindow(window_reference.into())
+            }
+            mir::StreamAccessKind::InstanceAggregation(window_reference) => {
+                Self::InstanceAggregation(window_reference.into())
+            }
+            mir::StreamAccessKind::Hold => Self::Hold,
+            mir::StreamAccessKind::Offset(offset) => Self::Offset(offset.into()),
+            mir::StreamAccessKind::Get => Self::Get,
+            mir::StreamAccessKind::Fresh => Self::Fresh,
+        }
+    }
+}
+
+impl From<mir::Offset> for Offset {
+    fn from(value: mir::Offset) -> Self {
+        match value {
+            mir::Offset::Future(o) => Self::Future(o),
+            mir::Offset::Past(o) => Self::Past(o),
         }
     }
 }

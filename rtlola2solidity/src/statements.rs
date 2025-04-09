@@ -1,9 +1,9 @@
 use close::CloseFunction;
+use eval::EvalFunction;
 use input::EvalInputFunction;
 use itertools::Itertools;
 use shift::ShiftFunction;
 use spawn::SpawnFunction;
-use std::fmt::Write;
 use streamir_lib::{
     formatter::{
         expressions::ExprFormatter,
@@ -14,7 +14,7 @@ use streamir_lib::{
     ir::{
         expressions::Expr,
         memory::{Parameter, StreamMemory},
-        InputReference, OutputReference, StreamReference,
+        InputReference, Origin, OutputReference, StreamAccessKind, StreamReference,
     },
 };
 mod close;
@@ -27,17 +27,21 @@ use crate::SolidityFormatter;
 
 impl DefaultStmtFormatter for SolidityFormatter {
     fn shift(&self, sr: StreamReference) -> String {
-        self.call_function(ShiftFunction(sr), vec![])
+        let parameter = self.get_parameter_from_iterator(sr);
+        self.call_function(ShiftFunction(sr), parameter)
     }
 
     fn input(&self, sr: InputReference) -> String {
-        let sref = StreamReference::In(sr);
-        let name = self.name(sref);
-        match self.stream_memory(sref) {
+        match self.stream_memory(StreamReference::In(sr)) {
             StreamMemory::NoMemory => "".into(),
-            StreamMemory::Static(_) => {
-                format!("{};", self.call_function(EvalInputFunction(sref), vec![]))
-            }
+            StreamMemory::Static(_) => format!(
+                "{};",
+                self.call_function(
+                    EvalInputFunction(sr),
+                    vec![self.name(StreamReference::In(sr)).to_string()],
+                )
+            ),
+
             _ => unreachable!("for inputs"),
         }
     }
@@ -67,21 +71,53 @@ impl DefaultStmtFormatter for SolidityFormatter {
         format!("{};", self.call_function(SpawnFunction { sr }, parameter))
     }
 
-    fn eval(
-        &self,
-        sr: streamir_lib::ir::OutputReference,
-        with: streamir_lib::ir::expressions::Expr,
-    ) -> String {
-        "TODO: eval".into()
+    fn eval(&self, sr: OutputReference, with: Expr) -> String {
+        let mut binding = self.output_idx.lock().unwrap();
+        let idx_counter = binding.get_mut(&sr.sr()).unwrap();
+        let idx = *idx_counter;
+        *idx_counter += 1;
+        let parameter = self.get_parameter_from_iterator(StreamReference::Out(sr));
+        let syn_accesses = self
+            .accesses(StreamReference::Out(sr))
+            .iter()
+            .filter_map(|(sr, accesses)| {
+                let sync_accesses = accesses
+                    .iter()
+                    .filter(|(o, a)| matches!(o, Origin::EvalWith(i) if *i == idx))
+                    .filter(|(o, a)| matches!(a, StreamAccessKind::Sync))
+                    .collect::<Vec<_>>();
+                sync_accesses.is_empty().then(|| sr)
+            })
+            .copied()
+            .collect::<Vec<_>>();
+
+        let parameter = parameter
+            .into_iter()
+            .chain(syn_accesses.iter().map(|sr| self.name(*sr).to_string()))
+            .collect();
+
+        self.call_function(
+            EvalFunction {
+                sr: sr,
+                with,
+                idx,
+                is_syn_accessed: syn_accesses.is_empty(),
+                syn_accesses,
+            },
+            parameter,
+        )
     }
 
     fn close(
         &self,
         sr: OutputReference,
-        _local_frequencies: Vec<streamir_lib::ir::LocalFreqRef>,
-        _windows: Vec<streamir_lib::ir::WindowReference>,
+        local_frequencies: Vec<streamir_lib::ir::LocalFreqRef>,
+        windows: Vec<streamir_lib::ir::WindowReference>,
     ) -> String {
-        format!("{};", self.call_function(CloseFunction(sr), vec![]))
+        assert!(local_frequencies.is_empty());
+        assert!(windows.is_empty());
+        let parameter = self.get_parameter_from_iterator(StreamReference::Out(sr));
+        format!("{};", self.call_function(CloseFunction(sr), parameter))
     }
 
     fn r#if(

@@ -251,5 +251,7 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
         },
         static_schedule: None,
         triggers: HashSet::new(),
+        accessed_by: HashMap::new(),
+        accesses: HashMap::new(),
     }
 }

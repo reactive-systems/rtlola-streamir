@@ -1,10 +1,8 @@
 use std::fmt::Write;
-use streamir_lib::{
-    formatter::{files::Requirement, types::TypeFormatter},
-    ir::{
-        memory::{Parameter, StreamBuffer, StreamMemory},
-        StreamReference,
-    },
+use streamir_lib::formatter::{files::Requirement, types::TypeFormatter};
+use streamir_lib::ir::{
+    memory::{Parameter, StreamBuffer, StreamMemory},
+    Accesses, StreamReference,
 };
 
 use crate::{RequirementKey, SolidityFormatter};
@@ -151,4 +149,51 @@ impl SolidityFormatter {
             StreamBuffer::UnBounded => panic!("unsupported"),
         }
     }
+
+    pub(crate) fn get_parameter_from_iterator(&self, sr: StreamReference) -> Vec<String> {
+        self.stream_parameter(sr)
+            .map(|p| {
+                p.iter()
+                    .enumerate()
+                    .map(|(i, _)| format!("p_{i}"))
+                    .collect()
+            })
+            .unwrap_or_else(|| Vec::new())
+    }
+
+    pub(crate) fn accesses(&self, sr: StreamReference) -> &Accesses {
+        &self.accesses[&sr]
+    }
+
+    pub(crate) fn accessed_by(&self, sr: StreamReference) -> &Accesses {
+        &self.accessed_by[&sr]
+    }
+
+    // pub(crate) fn access_buffer_value(&self, sr: StreamReference, offset: &str) -> ProgramCode<Self> {
+    //     let memory = self.lir().stream_memory(sr);
+    //     let name = self.lir().name(sr);
+    //     match &memory.kind {
+    //         rtlola_compiler::lir::StreamMemoryKind::NoMemory => code_format!("{name}"), //look in stack memory
+    //         rtlola_compiler::lir::StreamMemoryKind::StaticBuffer(k)
+    //         | rtlola_compiler::lir::StreamMemoryKind::DynamicBuffer { kind: k, .. } => {
+    //             match k {
+    //                 BufferMemoryKind::LastValue => code_format!("{name}_buffer"),
+    //                 BufferMemoryKind::Bounded { bound } => {
+    //                     code_format!("{name}_buffer[({name}_current + {offset}) % {bound}]")
+    //                 },
+    //                 BufferMemoryKind::Unbounded => panic!("unsupported"),
+    //             }
+    //         },
+    //         rtlola_compiler::lir::StreamMemoryKind::Instances { instance_buffer: k, .. } => {
+    //             let param_access = self.param_access(sr);
+    //             match k {
+    //                 BufferMemoryKind::LastValue => code_format!("{name}_buffer{param_access}.{name}_buffer"),
+    //                 BufferMemoryKind::Bounded { bound } => {
+    //                     code_format!("{name}_buffer{param_access}.{name}_buffer[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]")
+    //                 },
+    //                 BufferMemoryKind::Unbounded => panic!("unsupported"),
+    //             }
+    //         },
+    //     }
+    // }
 }
