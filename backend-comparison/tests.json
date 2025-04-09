@@ -161,5 +161,19 @@
 		"traces": [
 			"traces/geofence.csv"
 		]
+	},
+	{
+		"spec": "specs/intruder.lola",
+		"traces": [
+			"traces/intruder.csv"
+		],
+		"streams": ["mytrigger1", "mytrigger2", "mytrigger3", "mytrigger4", "mytrigger5", "mytrigger6", "mytrigger7", "mytrigger8"]
+	},
+	{
+		"spec": "specs/fairness.lola",
+		"traces": [
+			"traces/fairness.csv"
+		],
+		"streams": ["fp_ratio_0", "fp_ratio_2", "tp_ratio_0", "tp_ratio_2"]
 	}
 ]

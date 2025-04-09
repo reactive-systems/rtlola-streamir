@@ -54,12 +54,7 @@ impl Monitor {
 
         let event_based = optimize(
             ir.clone(),
-            vec![
-                Box::new(EvaluateGuards::only_event_based()),
-                Box::new(SimplifyGuard),
-                Box::new(RemoveIfs),
-                Box::new(RemoveSkip),
-            ],
+            vec![Box::new(EvaluateGuards::only_event_based())],
         )
         .unwrap();
         let event_based = if optimized {
@@ -85,16 +80,7 @@ impl Monitor {
         );
         let event_prog = event_clouregen.stmt(stmt);
 
-        let time_based = optimize(
-            ir,
-            vec![
-                Box::new(EvaluateGuards::only_time_based()),
-                Box::new(SimplifyGuard),
-                Box::new(RemoveIfs),
-                Box::new(RemoveSkip),
-            ],
-        )
-        .unwrap();
+        let time_based = optimize(ir, vec![Box::new(EvaluateGuards::only_time_based())]).unwrap();
         let time_based = if optimized {
             optimize_all(time_based).unwrap()
         } else {

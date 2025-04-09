@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::{
     ir::{memory::Memory, Guard, LivetimeEquivalences, StreamReference},
-    rewrite_rules::{RemoveIfs, SimplifyGuard},
+    rewrite_rules::{RemoveIfs, RemoveSkip, SimplifyGuard},
 };
 
 use super::{ChangeSet, RewriteRule};
@@ -33,7 +33,11 @@ impl RewriteRule for EvaluateGuards {
     }
 
     fn cleanup_rules(&self) -> Vec<Box<dyn RewriteRule>> {
-        vec![Box::new(SimplifyGuard), Box::new(RemoveIfs)]
+        vec![
+            Box::new(SimplifyGuard),
+            Box::new(RemoveIfs),
+            Box::new(RemoveSkip),
+        ]
     }
 }
 
