@@ -22,9 +22,9 @@ use rewrite_rules::{
     RemoveSkip, RewriteError, RewriteRule, Rewriter, SimplifyGuard,
 };
 use rewrite_rules::{MoveCommonGuardsOutside, RemoveSpawn};
-pub use rtlola_frontend::FrontendConfig;
 pub use rtlola_frontend::ParserConfig;
 use rtlola_frontend::RtLolaError;
+pub use rtlola_frontend::{FrontendConfig, MemoryBoundMode, ParserConfigExt};
 use thiserror::Error;
 
 pub mod formatter;

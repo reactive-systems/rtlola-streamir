@@ -1,7 +1,7 @@
 mod expressions;
 mod functions;
 mod guards;
-mod interface;
+pub mod interface;
 mod memory;
 mod statements;
 mod types;
