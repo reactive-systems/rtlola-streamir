@@ -117,8 +117,8 @@ impl DefaultExprFormatter for RustFormatter {
         }
     }
 
-    fn discrete_window_access(&self, wref: usize, default: Option<Expr>) -> String {
-        todo!()
+    fn discrete_window_access(&self, _wref: usize, _default: Option<Expr>) -> String {
+        unimplemented!()
     }
 
     fn instance_aggregation(&self, wref: usize, default: Option<Expr>) -> String {
@@ -173,11 +173,7 @@ impl DefaultExprFormatter for RustFormatter {
         self.parameter_arguments(sr)[p].0.to_owned()
     }
 
-    fn lambda_parameter_access(
-        &self,
-        _wref: streamir_lib::ir::WindowReference,
-        idx: usize,
-    ) -> String {
+    fn lambda_parameter_access(&self, _wref: WindowReference, idx: usize) -> String {
         self.instance_aggregation_parameter_name(idx)
     }
 

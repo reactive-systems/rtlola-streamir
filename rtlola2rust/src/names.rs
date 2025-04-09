@@ -1,4 +1,4 @@
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 use streamir_lib::{
     formatter::names::GetStreamName,

@@ -2,6 +2,10 @@
 name = "interpreter"
 version = "0.1.0"
 edition = "2021"
+authors = [
+  "Frederik Scheerer <frederik.scheerer@cispa.de>",
+  "Jan Baumeister <jan.baumeister@cispa.de>",
+]
 
 [[bin]]
 name = "interpreter"

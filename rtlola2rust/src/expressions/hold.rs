@@ -15,7 +15,7 @@ impl FunctionDefinition for HoldAccess {
         format!("Ok({get})")
     }
 
-    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
+    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, RustType)> {
         f.parameter_arguments(self.0)
     }
 

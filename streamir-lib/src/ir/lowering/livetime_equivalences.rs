@@ -114,7 +114,6 @@ impl LivetimeEquivalences {
 
 impl std::fmt::Debug for LivetimeEquivalences {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        return Ok(());
         let sets = self.sets.sets();
         let sets = sets
             .into_iter()

@@ -1,3 +1,19 @@
+//! Provides a formatter for the StreamIR to generate Rust code
+//! Requires the streamir-lib to parse a specification into StreamIR.
+
+#![forbid(unused_must_use)]
+#![warn(
+    missing_docs,
+    missing_debug_implementations,
+    missing_copy_implementations,
+    trivial_casts,
+    trivial_numeric_casts,
+    unsafe_code,
+    unstable_features,
+    unused_import_braces,
+    unused_qualifications
+)]
+
 mod api;
 mod constructs;
 mod error;
@@ -40,6 +56,8 @@ use streamir_lib::{
 use tera::Tera;
 use windows::WindowMemory;
 
+#[derive(Debug)]
+/// The main struct holding the required information for generating Rust code
 pub struct RustFormatter {
     sr2name: HashMap<StreamReference, String>,
     sr2ty: HashMap<StreamReference, Type>,
@@ -70,7 +88,7 @@ impl StreamIrFormatter for RustFormatter {
         "rust-formatter".into()
     }
 
-    fn format(self, ir: streamir_lib::ir::StreamIr) -> Self::Return {
+    fn format(self, ir: StreamIr) -> Self::Return {
         let StreamIr { stmt, .. } = ir;
         let _ = self.call_self_function::<_, String>(CycleFunction(stmt), &[]);
         let _ = self.call_self_function::<_, String>(AcceptEventFunction, &[]);
@@ -81,8 +99,12 @@ impl StreamIrFormatter for RustFormatter {
 }
 
 impl RustFormatter {
+    /// Construct a new RustFormatter for the given StreamIR, writing the files to `output_folder`, optionally overwriting existing files.
+    ///
+    /// The `main` arguments specifies the kind of main function to generate, while `verdict_streams` contains a list of (unparameterized) stream references
+    /// that are included in the verdict.
     pub fn new(
-        ir: &streamir_lib::ir::StreamIr,
+        ir: &StreamIr,
         output_folder: PathBuf,
         overwrite: bool,
         main: MainFunction,
@@ -212,7 +234,7 @@ impl RustFormatter {
 struct MonitorStruct;
 
 impl StructDefinition for MonitorStruct {
-    fn key(&self) -> constructs::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::MonitorStruct
     }
 

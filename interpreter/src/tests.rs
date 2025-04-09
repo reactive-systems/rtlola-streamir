@@ -182,7 +182,6 @@ mod unparameterized {
     use crate::tests::setup;
     use crate::Inputs;
     use crate::Value::{self, *};
-    use ordered_float::Float;
     use ordered_float::NotNan;
 
     use streamir_lib::ir::OutputReference;

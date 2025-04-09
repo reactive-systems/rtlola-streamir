@@ -52,7 +52,7 @@ impl StructDefinition for WindowMemory {
         _f.windows_memory_struct_name()
     }
 
-    fn fields(&self, f: &RustFormatter) -> Vec<(String, crate::RustType)> {
+    fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.sliding_windows()
             .map(|w| {
                 let wref = WindowReference::Sliding(w);

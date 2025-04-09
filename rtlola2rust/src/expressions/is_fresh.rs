@@ -17,7 +17,7 @@ impl FunctionDefinition for IsFresh {
         format!("Ok({buffer}.is_fresh())")
     }
 
-    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
+    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, RustType)> {
         f.parameter_arguments(self.0)
     }
 

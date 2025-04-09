@@ -10,7 +10,7 @@ use crate::value::Value;
 use crate::Time;
 
 pub(crate) trait Aggregation:
-    Clone + Add<Output = Self> + AddAssign + Sized + std::fmt::Debug
+    Clone + Add<Output = Self> + AddAssign + Sized + Debug
 {
     fn default(ts: Time) -> Self;
 

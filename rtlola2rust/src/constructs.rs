@@ -51,8 +51,8 @@ pub enum RequirementKey {
     MainFunction,
 }
 
-#[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
-pub(crate) enum ScheduleKey {
+#[derive(Debug, Copy, Clone, Ord, PartialOrd, Eq, PartialEq)]
+pub enum ScheduleKey {
     StreamReferenceEnum,
     DeadlineEnum,
     StateStruct,
@@ -68,8 +68,8 @@ pub(crate) enum ScheduleKey {
     Clear,
 }
 
-#[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
-pub(crate) enum WindowsKey {
+#[derive(Debug, Copy, Clone, Ord, PartialOrd, Eq, PartialEq)]
+pub enum WindowsKey {
     Memory,
     MemoryConstructor,
     AggregationTrait,
@@ -79,7 +79,7 @@ pub(crate) enum WindowsKey {
     ConditionalInstanceAggregation,
 }
 
-#[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
+#[derive(Debug, Copy, Clone, Ord, PartialOrd, Eq, PartialEq)]
 pub enum StreamAccessType {
     SyncAccess(StreamReference),
     OffsetAccess(StreamReference),
@@ -88,7 +88,7 @@ pub enum StreamAccessType {
     GetAccess(StreamReference),
 }
 
-#[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq)]
+#[derive(Debug, Copy, Clone, Ord, PartialOrd, Eq, PartialEq)]
 pub enum StatementType {
     Input(InputReference),
     Eval(OutputReference, usize),
@@ -393,7 +393,6 @@ pub(crate) enum RustType {
     Usize,
     Unit,
     SelfTy,
-    Ref(Box<RustType>),
     MutRef(Box<RustType>),
     Vec(Box<RustType>),
     HashMap(Box<RustType>, Box<RustType>),
@@ -431,7 +430,6 @@ impl RustFormatter {
                 ),
             },
             RustType::SelfTy => "Self".into(),
-            RustType::Ref(ty) => format!("&{}", self.rust_ty(*ty)),
             RustType::MutRef(ty) => format!("&mut {}", self.rust_ty(*ty)),
             RustType::Vec(inner) => format!("Vec<{}>", self.rust_ty(*inner)),
             RustType::HashMap(from, to) => {
@@ -454,10 +452,6 @@ impl RustType {
 
     pub(crate) fn result(self) -> RustType {
         RustType::Result(Box::new(self))
-    }
-
-    pub(crate) fn reference(self) -> RustType {
-        RustType::Ref(Box::new(self))
     }
 
     pub(crate) fn mut_reference(self) -> RustType {

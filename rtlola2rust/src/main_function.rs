@@ -11,9 +11,12 @@ use tera::Context;
 
 use crate::{constructs::RequirementKey, io::VerdictHeaderFunction, RustFormatter};
 
-#[derive(Clone, Debug, ValueEnum)]
+#[derive(Clone, Debug, ValueEnum, Copy)]
+/// The kind of main function to generate
 pub enum MainFunction {
+    /// No main function
     NoMain,
+    /// A main function reading a trace from a CSV file
     CsvOffline,
 }
 
@@ -43,7 +46,7 @@ impl CsvOffline {
 }
 
 impl Requirement<RustFormatter> for CsvOffline {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::MainFunction
     }
 

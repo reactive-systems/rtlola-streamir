@@ -31,7 +31,7 @@ impl Value {
 
     pub(crate) fn unwrap_or_else(self, mut f: impl FnMut() -> Value) -> Value {
         match self {
-            Value::None => f(),
+            None => f(),
             other => other,
         }
     }

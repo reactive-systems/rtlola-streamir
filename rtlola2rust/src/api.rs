@@ -1,5 +1,4 @@
 use itertools::Itertools;
-use streamir_lib::ir::Stmt;
 
 use crate::{
     constructs::{FunctionDefinition, FunctionVisibility, RequirementKey},
@@ -7,8 +6,8 @@ use crate::{
     memory::StreamMemoryConstructor,
     schedule::{QueueConstructor, QueueNextFunction},
     windows::WindowMemoryConstructor,
-    CycleFunction, MonitorStruct, QueueStruct, RustFormatter, RustType, StreamMemoryStruct,
-    StructDefinition, WindowMemory,
+    MonitorStruct, QueueStruct, RustFormatter, RustType, StreamMemoryStruct, StructDefinition,
+    WindowMemory,
 };
 
 pub(crate) fn verdicts_result_ty(f: &RustFormatter) -> RustType {
@@ -18,15 +17,15 @@ pub(crate) fn verdicts_result_ty(f: &RustFormatter) -> RustType {
 pub(crate) struct AcceptEventFunction;
 
 impl FunctionDefinition for AcceptEventFunction {
-    fn name(&self, _f: &crate::RustFormatter) -> String {
+    fn name(&self, _f: &RustFormatter) -> String {
         "accept_event".into()
     }
 
-    fn method_of(&self, f: &crate::RustFormatter) -> Option<String> {
+    fn method_of(&self, f: &RustFormatter) -> Option<String> {
         Some(MonitorStruct.struct_name(f))
     }
 
-    fn body(self, f: &crate::RustFormatter) -> String {
+    fn body(self, f: &RustFormatter) -> String {
         f.call_self_function::<_, String>(CloseMonitorFunction, &[]);
         [
             &format!(
@@ -46,16 +45,16 @@ impl FunctionDefinition for AcceptEventFunction {
         .join("\n")
     }
 
-    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
+    fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.require_struct(ExternalEventStruct);
         vec![ExternalEventStruct.as_argument(f), f.time_argument()]
     }
 
-    fn returns(&self, _f: &crate::RustFormatter) -> Option<RustType> {
+    fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
         Some(verdicts_result_ty(_f))
     }
 
-    fn key(&self) -> crate::constructs::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::AcceptEventFunction
     }
 
@@ -75,15 +74,15 @@ impl FunctionDefinition for AcceptEventFunction {
 pub(crate) struct AcceptTimeFunction;
 
 impl FunctionDefinition for AcceptTimeFunction {
-    fn name(&self, _f: &crate::RustFormatter) -> String {
+    fn name(&self, _f: &RustFormatter) -> String {
         "accept_time".into()
     }
 
-    fn method_of(&self, f: &crate::RustFormatter) -> Option<String> {
+    fn method_of(&self, f: &RustFormatter) -> Option<String> {
         Some(MonitorStruct.struct_name(f))
     }
 
-    fn body(self, f: &crate::RustFormatter) -> String {
+    fn body(self, f: &RustFormatter) -> String {
         if f.dynamic_deadlines.is_empty() && f.static_deadlines.is_empty() {
             return "Ok(Vec::new())".into();
         }
@@ -108,16 +107,16 @@ impl FunctionDefinition for AcceptTimeFunction {
         .join("\n")
     }
 
-    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
+    fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.require_struct(ExternalEventStruct);
         vec![f.time_argument()]
     }
 
-    fn returns(&self, _f: &crate::RustFormatter) -> Option<RustType> {
+    fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
         Some(verdicts_result_ty(_f))
     }
 
-    fn key(&self) -> crate::constructs::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::AcceptTimeFunction
     }
 

@@ -9,17 +9,17 @@ use streamir_lib::{
         statements::{DefaultStmtFormatter, StmtFormatter},
     },
     ir::{
-        expressions::Expr, Deadline, Guard, InputReference, LocalFreq, LocalFreqRef,
-        OutputReference, Stmt, StreamReference, WindowReference,
+        expressions::Expr, Guard, InputReference, LocalFreq, LocalFreqRef, OutputReference, Stmt,
+        StreamReference, WindowReference,
     },
 };
 
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, RustType, StructDefinition},
     expressions::{is_fresh::IsFresh, sync::SyncAccess},
-    io::{ExternalEventStruct, InternalEventStruct, VerdictConstructor, VerdictStruct},
-    schedule::{ScheduleClearFunction, StreamReferenceEnum},
-    windows::{sliding::SlidingWindowBuffer, WindowMemoryConstructor},
+    io::{InternalEventStruct, VerdictConstructor, VerdictStruct},
+    schedule::ScheduleClearFunction,
+    windows::sliding::SlidingWindowBuffer,
     DeadlineEnum, MonitorStruct, RustFormatter, StreamMemoryStruct, WindowMemory,
 };
 
@@ -342,7 +342,7 @@ impl FunctionDefinition for CycleFunction {
         vec![InternalEventStruct.as_argument(f)]
     }
 
-    fn key(&self) -> crate::constructs::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Cycle
     }
 

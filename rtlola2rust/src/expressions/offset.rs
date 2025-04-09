@@ -15,7 +15,7 @@ impl FunctionDefinition for OffsetAccess {
         format!("Ok({get})")
     }
 
-    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
+    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, RustType)> {
         let mut res = f.parameter_arguments(self.0);
         res.insert(0, ("offset".to_string(), RustType::Usize));
         res

@@ -8,8 +8,6 @@ use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use interpreter::csv::{CsvEventSource, CsvVerdictSink};
 use interpreter::Monitor;
-use itertools::Itertools;
-use std::io::Write;
 use streamir_lib::ir::StreamReference;
 use streamir_lib::{parse, ParserConfig};
 

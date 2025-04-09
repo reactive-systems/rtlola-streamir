@@ -521,6 +521,10 @@ impl Type {
 }
 
 impl StreamIr {
+    /// Returns all periodic pacings that are used in guards in the StreamIR
+    ///
+    /// Returns a tuple, the first element holds the durations of global frequencies,
+    /// the second element the reference of local frequencies
     pub fn all_periodic_pacings(&self) -> (Vec<Duration>, Vec<&LocalFreq>) {
         let global_freqs = self.stmt.all_global_freqs().into_iter().collect();
         let local_freqs = self.lref2lfreq.values().collect();

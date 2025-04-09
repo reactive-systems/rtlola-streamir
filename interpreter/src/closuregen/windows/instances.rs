@@ -34,7 +34,7 @@ impl<OP: Aggregation, const FRESH: bool> InstanceWindow<OP, FRESH> {
 }
 
 impl<OP: Aggregation> InstanceWindowTrait for InstanceWindow<OP, false> {
-    fn get_value(&self, ctx: &EvaluationContext<'_>) -> crate::value::Value {
+    fn get_value(&self, ctx: &EvaluationContext<'_>) -> Value {
         let iter = ctx
             .memory
             .instances(self.sr)

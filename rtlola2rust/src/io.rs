@@ -11,21 +11,21 @@ use crate::{
     constructs::{EnumDefinition, RequirementKey, RustType, StructDefinition},
     expressions::get::GetAccess,
     schedule::StreamReferenceEnum,
-    DeadlineEnum, FunctionDefinition, MonitorStruct, RustFormatter, StreamMemoryStruct,
+    FunctionDefinition, MonitorStruct, RustFormatter, StreamMemoryStruct,
 };
 
 pub(crate) struct ExternalEventStruct;
 
 impl StructDefinition for ExternalEventStruct {
-    fn key(&self) -> crate::constructs::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::ExternalEventStruct
     }
 
-    fn struct_name(&self, _f: &crate::RustFormatter) -> String {
+    fn struct_name(&self, _f: &RustFormatter) -> String {
         "Event".into()
     }
 
-    fn fields(&self, f: &crate::RustFormatter) -> Vec<(String, crate::constructs::RustType)> {
+    fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.sr2name
             .iter()
             .filter(|(sr, _)| matches!(sr, StreamReference::In(_)))
@@ -45,15 +45,15 @@ impl StructDefinition for ExternalEventStruct {
 pub(crate) struct InternalEventStruct;
 
 impl StructDefinition for InternalEventStruct {
-    fn key(&self) -> crate::constructs::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::InternalEventStruct
     }
 
-    fn struct_name(&self, _f: &crate::RustFormatter) -> String {
+    fn struct_name(&self, _f: &RustFormatter) -> String {
         "InternalEvent".into()
     }
 
-    fn fields(&self, f: &crate::RustFormatter) -> Vec<(String, crate::constructs::RustType)> {
+    fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.inputs()
             .map(|sr| {
                 (
@@ -194,11 +194,11 @@ impl StructDefinition for VerdictStruct {
         RequirementKey::VerdictStruct
     }
 
-    fn struct_name(&self, _f: &crate::RustFormatter) -> String {
+    fn struct_name(&self, _f: &RustFormatter) -> String {
         "Verdict".into()
     }
 
-    fn fields(&self, f: &crate::RustFormatter) -> Vec<(String, RustType)> {
+    fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.add_requirement(VerdictDisplay);
         f.verdict_streams
             .iter()
@@ -233,7 +233,7 @@ impl StructDefinition for VerdictStruct {
 struct VerdictDisplay;
 
 impl Requirement<RustFormatter> for VerdictDisplay {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::VerdictDisplay
     }
 

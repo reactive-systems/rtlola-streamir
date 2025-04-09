@@ -20,11 +20,11 @@ impl StructDefinition for StreamMemoryStruct {
         RequirementKey::StreamMemory
     }
 
-    fn struct_name(&self, _f: &crate::RustFormatter) -> String {
+    fn struct_name(&self, _f: &RustFormatter) -> String {
         "StreamMemory".to_string()
     }
 
-    fn fields(&self, f: &crate::RustFormatter) -> Vec<(String, RustType)> {
+    fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.streams()
             .map(|sr| {
                 let m = f.stream_memory(sr);

@@ -1,3 +1,5 @@
+//! Provides an interface for reading inputs from a csv file and writing verdicts as CSV.
+
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::time::Duration;
@@ -10,24 +12,37 @@ use crate::value::{Value, ValueConvertError};
 use crate::verdict::{Change, TotalIncremental};
 use crate::Inputs;
 
+/// Contains a csv file and can produce new values according to the rows in the file.
 pub struct CsvEventSource<R: Read> {
     reader: csv::ByteRecordsIntoIter<R>,
     parser: Vec<Box<dyn Fn(&[u8]) -> Result<Option<Value>, ValueConvertError>>>,
 }
 
+impl<R: Read> std::fmt::Debug for CsvEventSource<R> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CsvEventSource").finish()
+    }
+}
+
 #[derive(Error, Debug)]
+/// An error that can happen while reading or writing from or to a csv file
 pub enum CsvError {
     #[error("Error while parsing csv file")]
+    /// An error happened while reading/writing CSV
     CsvError(#[from] csv::Error),
     #[error("Error while converting to value")]
+    /// An error occured while converting the CSV value into a [Value]
     ValueError(#[from] ValueConvertError),
     #[error("The csv file was missing a column")]
+    /// The csv file is missing a column
     MissingColumn,
     #[error("The csv output includes parameterized stream \"{0}\"")]
+    /// The csv writer tried to write a parameterized output stream
     Parameterized(String),
 }
 
 impl<R: Read> CsvEventSource<R> {
+    /// Construct a new [CsvEventSource] reading CSV rows from `read`.
     pub fn new(read: R, ir: &StreamIr) -> Self {
         let parser = ir
             .inputs()
@@ -44,6 +59,7 @@ impl<R: Read> CsvEventSource<R> {
         }
     }
 
+    /// Return the next event (with the associated timestamp) from the CSV file.
     pub fn next_event(&mut self) -> Result<Option<(Inputs, Duration)>, CsvError> {
         let Some(record) = self.reader.next() else {
             return Ok(None);
@@ -65,6 +81,8 @@ impl<R: Read> CsvEventSource<R> {
     }
 }
 
+/// Provides a way to write verdicts as CSV rows
+#[derive(Debug)]
 pub struct CsvVerdictSink<W: Write> {
     writer: csv::Writer<W>,
     fields: HashMap<StreamReference, usize>,
@@ -73,6 +91,7 @@ pub struct CsvVerdictSink<W: Write> {
 }
 
 impl<W: Write> CsvVerdictSink<W> {
+    /// Construct a new [CsvVerdictSink] writing to `write`.
     pub fn new(write: W, ir: &StreamIr, fields: &[StreamReference]) -> Result<Self, CsvError> {
         let field_map = fields.iter().enumerate().map(|(i, sr)| (*sr, i)).collect();
 
@@ -107,6 +126,7 @@ impl<W: Write> CsvVerdictSink<W> {
         })
     }
 
+    /// Accepts a verdict returned by the monitor and writes it to CSV.
     pub fn accept_verdict(
         &mut self,
         ts: Duration,

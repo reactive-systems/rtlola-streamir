@@ -18,7 +18,7 @@ impl FunctionDefinition for GetAccess {
         format!("Ok(if {buffer}.is_fresh() {{\n{sync}\n}} else {{ None }})")
     }
 
-    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
+    fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, RustType)> {
         f.parameter_arguments(self.0)
     }
 

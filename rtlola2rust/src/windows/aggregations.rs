@@ -24,7 +24,7 @@ impl SumAggregation {
 }
 
 impl Requirement<RustFormatter> for SumAggregation {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Sum))
     }
 
@@ -54,7 +54,7 @@ impl AverageAggregation {
 }
 
 impl Requirement<RustFormatter> for AverageAggregation {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Average))
     }
 
@@ -86,7 +86,7 @@ impl CountAggregation {
 }
 
 impl Requirement<RustFormatter> for CountAggregation {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Count))
     }
 
@@ -116,7 +116,7 @@ impl MinAggregation {
 }
 
 impl Requirement<RustFormatter> for MinAggregation {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Min))
     }
 
@@ -146,7 +146,7 @@ impl MaxAggregation {
 }
 
 impl Requirement<RustFormatter> for MaxAggregation {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Max))
     }
 
@@ -173,7 +173,7 @@ impl ConjunctionAggregation {
 }
 
 impl Requirement<RustFormatter> for ConjunctionAggregation {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Conjunction))
     }
 
@@ -200,7 +200,7 @@ impl DisjunctionAggregation {
 }
 
 impl Requirement<RustFormatter> for DisjunctionAggregation {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Disjunction))
     }
 
@@ -230,7 +230,7 @@ impl VarianceAggregation {
 }
 
 impl Requirement<RustFormatter> for VarianceAggregation {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Variance))
     }
 
@@ -262,7 +262,7 @@ impl IntegralAggregation {
 }
 
 impl Requirement<RustFormatter> for IntegralAggregation {
-    fn key(&self) -> <RustFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::Integral))
     }
 

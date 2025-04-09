@@ -8,7 +8,6 @@ use streamir_lib::{
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, StructDefinition},
     io::InternalEventStruct,
-    schedule::StreamReferenceEnum,
     MonitorStruct, RustFormatter, RustType, StreamMemoryStruct,
 };
 

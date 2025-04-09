@@ -6,7 +6,7 @@ use streamir_lib::{
         files::{FilesFormatter, Requirement},
         names::GetStreamName,
     },
-    ir::{memory::StreamMemory, Guard, LocalFreq},
+    ir::memory::StreamMemory,
 };
 
 use crate::{
@@ -43,19 +43,19 @@ impl DeadlineEnum {
 }
 
 impl EnumDefinition for DeadlineEnum {
-    fn key(&self) -> crate::constructs::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Schedule(ScheduleKey::DeadlineEnum)
     }
 
-    fn file(&self, _f: &crate::RustFormatter) -> std::path::PathBuf {
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
         StateStruct.file(_f)
     }
 
-    fn enum_name(&self, _f: &crate::RustFormatter) -> String {
+    fn enum_name(&self, _f: &RustFormatter) -> String {
         _f.deadline_enum_name()
     }
 
-    fn variants(&self, f: &crate::RustFormatter) -> Vec<String> {
+    fn variants(&self, f: &RustFormatter) -> Vec<String> {
         f.require_enum(StreamReferenceEnum);
         f.static_deadlines
             .iter()
@@ -82,15 +82,15 @@ impl EnumDefinition for StreamReferenceEnum {
         RequirementKey::Schedule(ScheduleKey::StreamReferenceEnum)
     }
 
-    fn file(&self, _f: &crate::RustFormatter) -> std::path::PathBuf {
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
         _f.main_file()
     }
 
-    fn enum_name(&self, _f: &crate::RustFormatter) -> String {
+    fn enum_name(&self, _f: &RustFormatter) -> String {
         _f.stream_reference_name()
     }
 
-    fn variants(&self, f: &crate::RustFormatter) -> Vec<String> {
+    fn variants(&self, f: &RustFormatter) -> Vec<String> {
         f.streams()
             .map(|s| {
                 let variant_name = f.stream_reference_variant(s);
@@ -111,19 +111,19 @@ impl EnumDefinition for StreamReferenceEnum {
 struct StateStruct;
 
 impl StructDefinition for StateStruct {
-    fn key(&self) -> crate::constructs::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Schedule(ScheduleKey::StateStruct)
     }
 
-    fn file(&self, _f: &crate::RustFormatter) -> std::path::PathBuf {
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
         QueueStruct.file(_f)
     }
 
-    fn struct_name(&self, _f: &crate::RustFormatter) -> String {
+    fn struct_name(&self, _f: &RustFormatter) -> String {
         _f.state_struct_name()
     }
 
-    fn fields(&self, _f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
+    fn fields(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
         _f.add_requirement(StateTraitImplementations);
         vec![_f.time_argument(), DeadlineEnum.as_argument(_f)]
     }
@@ -136,11 +136,11 @@ impl StructDefinition for StateStruct {
 struct StateNewAfterFunction;
 
 impl FunctionDefinition for StateNewAfterFunction {
-    fn name(&self, _f: &crate::RustFormatter) -> String {
+    fn name(&self, _f: &RustFormatter) -> String {
         _f.state_new_after_function_name()
     }
 
-    fn body(self, f: &crate::RustFormatter) -> String {
+    fn body(self, f: &RustFormatter) -> String {
         let deadlines = f
             .dynamic_deadlines
             .iter()
@@ -192,7 +192,7 @@ impl FunctionDefinition for StateNewAfterFunction {
         RequirementKey::Schedule(ScheduleKey::StateAfter)
     }
 
-    fn file(&self, _f: &crate::RustFormatter) -> std::path::PathBuf {
+    fn file(&self, _f: &RustFormatter) -> std::path::PathBuf {
         StateStruct.file(_f)
     }
 }

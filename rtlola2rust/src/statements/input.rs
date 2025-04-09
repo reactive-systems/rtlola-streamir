@@ -1,10 +1,9 @@
-use itertools::Itertools;
 use streamir_lib::{
     formatter::names::GetStreamName,
-    ir::{InputReference, StreamReference, WindowReference},
+    ir::{InputReference, StreamReference},
 };
 
-use crate::{constructs::FunctionDefinition, StreamMemoryStruct, StructDefinition, WindowMemory};
+use crate::{constructs::FunctionDefinition, StreamMemoryStruct, StructDefinition};
 
 pub(super) struct InputStatement(pub(crate) InputReference);
 
@@ -26,7 +25,7 @@ impl FunctionDefinition for InputStatement {
     fn arguments(&self, f: &crate::RustFormatter) -> Vec<(String, crate::RustType)> {
         vec![(
             "new_value".to_string(),
-            f.stream_type(streamir_lib::ir::StreamReference::In(self.0)),
+            f.stream_type(StreamReference::In(self.0)),
         )]
     }
 
