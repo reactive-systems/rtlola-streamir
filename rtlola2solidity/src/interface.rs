@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use streamir_lib::{
-    formatter::{files::FilesFormatter, statements::StmtFormatter},
+    formatter::{files::FilesFormatter, statements::StmtFormatter, types::TypeFormatter},
     ir::{InputReference, OutputReference, Stmt, StreamIr, StreamReference},
     optimize,
     rewrite_rules::EvaluateGuards,
@@ -48,7 +48,7 @@ impl FunctionDefinition for (InterfaceFunction, Stmt) {
                 .filter(|arg| arg.parameter)
                 .map(|arg| format!(
                     "{} {}",
-                    f.ty(f.sr2ty[&StreamReference::In(arg.stream_ref)]),
+                    f.ty(f.stream_type(StreamReference::In(arg.stream_ref)).clone()),
                     arg.name,
                 ))
                 .join(", ")

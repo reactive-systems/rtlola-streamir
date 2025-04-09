@@ -2,8 +2,11 @@ use std::fmt::Write;
 
 use itertools::Itertools;
 use streamir_lib::{
-    formatter::files::{FilesFormatter, Requirement},
-    ir::{expressions::Expr, OutputReference, StreamReference},
+    formatter::{
+        files::{FilesFormatter, Requirement},
+        types::TypeFormatter,
+    },
+    ir::{expressions::Expr, OutputReference, StreamReference, Type},
 };
 
 use crate::{RequirementKey, SolidityFormatter};
@@ -28,7 +31,22 @@ impl<F: FunctionDefinition> Requirement<SolidityFormatter> for (F,) {
     }
 
     fn format(self, formatter: &SolidityFormatter) -> String {
-        let mut res = format!("{} {} {{", self.0.header(formatter), self.0.visibility());
+        let returns = match self.0.returns(formatter).as_slice() {
+            [] => String::new(),
+            returns => {
+                let returns = returns
+                    .iter()
+                    .map(|(ty, name)| format!("{} {name}", formatter.ty(ty.clone())))
+                    .join(", ");
+                format!(" returns ({returns})")
+            }
+        };
+        let mut res = format!(
+            "{} {}{} {{",
+            self.0.header(formatter),
+            self.0.visibility(),
+            returns
+        );
         writeln!(&mut res, "{}", self.0.body(formatter)).unwrap();
         writeln!(&mut res, "}}").unwrap();
         res
@@ -54,6 +72,10 @@ pub(crate) trait FunctionDefinition {
 
     fn visibility(&self) -> Visibility {
         Visibility::Private
+    }
+
+    fn returns(&self, f: &SolidityFormatter) -> Vec<(Type, String)> {
+        vec![]
     }
 }
 

@@ -9,7 +9,7 @@ impl FunctionDefinition for CloseFunction {
         todo!()
     }
 
-    fn body(&self, f: &SolidityFormatter) -> String {
+    fn body(self, f: &SolidityFormatter) -> String {
         todo!()
     }
 

@@ -1,7 +1,10 @@
 use std::fmt::format;
 
 use itertools::Itertools;
-use streamir_lib::ir::{OutputReference, StreamReference};
+use streamir_lib::{
+    formatter::types::TypeFormatter,
+    ir::{memory::Parameter, OutputReference, StreamReference},
+};
 
 use crate::{functions::FunctionDefinition, RequirementKey, SolidityFormatter};
 
@@ -11,12 +14,16 @@ impl FunctionDefinition for ShiftFunction {
     fn header(&self, f: &SolidityFormatter) -> String {
         let parameter = f
             .stream_parameter(self.0)
-            .map(|p| p.iter().map(|p| &p.name).join(","))
+            .map(|p| {
+                p.iter()
+                    .map(|Parameter { name, ty }| format!("{} {name}", f.ty(ty.clone())))
+                    .join(",")
+            })
             .unwrap_or_else(|| String::new());
         format!("{}({parameter})", self.name(f))
     }
 
-    fn body(&self, f: &SolidityFormatter) -> String {
+    fn body(self, f: &SolidityFormatter) -> String {
         let name = f.name(self.0);
         let bound = f
             .stream_memory(self.0)
@@ -28,9 +35,12 @@ impl FunctionDefinition for ShiftFunction {
             .unwrap_or_else(|| 0);
         match self.0 {
             StreamReference::In(_) | StreamReference::Out(OutputReference::Unparameterized(_)) => {
-                todo!()
+                format!("{name}_current = ({name}_current + 1) % {bound};")
             }
-            StreamReference::Out(OutputReference::Parameterized(_)) => todo!(),
+            StreamReference::Out(OutputReference::Parameterized(_)) => {
+                let param_access = f.param_access(self.0);
+                format!("{name}_buffer{param_access}.{name}_current = ({name}_buffer{param_access}.{name}_current + 1) % {bound};").into()
+            }
         }
     }
 

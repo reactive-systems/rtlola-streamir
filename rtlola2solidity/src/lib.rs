@@ -3,6 +3,7 @@ mod functions;
 mod guards;
 mod interface;
 mod statements;
+mod types;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -11,11 +12,12 @@ use std::{
 };
 
 use include_dir::{include_dir, Dir, DirEntry};
+use itertools::Itertools;
 use streamir_lib::{
     formatter::{files::ConstructStore, StreamIrFormatter},
     ir::{
         memory::{Parameter, StreamMemory},
-        StreamIr, StreamReference, Type,
+        OutputReference, StreamIr, StreamReference, Type,
     },
 };
 use tera::Tera;
@@ -23,7 +25,7 @@ use tera::Tera;
 pub struct SolidityFormatter {
     tera: Tera,
     contract_name: String,
-    streams_with_iteration: Mutex<HashSet<StreamReference>>,
+    streams_with_iteration: Mutex<HashSet<OutputReference>>,
     revert_trigger: bool,
     required_outputs: Mutex<HashSet<StreamReference>>,
     output_idx: Mutex<HashMap<StreamReference, usize>>,
@@ -73,10 +75,10 @@ impl SolidityFormatter {
             }
         }
         let streams_with_iteration = Mutex::new(HashSet::new());
-        let sr2name = streamir
+        let (sr2name, sr2ty) = streamir
             .sr2memory
             .iter()
-            .map(|(sr, m)| (*sr, m.name.clone()))
+            .map(|(sr, m)| ((*sr, m.name.clone()), (*sr, m.ty.clone())))
             .collect();
 
         let sr2memory = streamir
@@ -95,6 +97,7 @@ impl SolidityFormatter {
             output_idx: Mutex::new(HashMap::new()),
             sr2name,
             sr2memory,
+            sr2ty,
             file,
             construct_store,
         }
@@ -110,6 +113,10 @@ impl SolidityFormatter {
 
     fn stream_parameter(&self, sr: StreamReference) -> Option<&[Parameter]> {
         self.stream_memory(sr).parameters()
+    }
+
+    fn stream_type(&self, sr: StreamReference) -> &Type {
+        &self.sr2ty[&sr]
     }
 
     fn file(&self) -> &PathBuf {
