@@ -7,10 +7,12 @@ impl TypeFormatter for RustFormatter {
     type Return = String;
 
     fn type_int(&self, bits: u16) -> Self::Return {
+        assert!(bits <= 64, "only ints up to 64 bits are supported in rust");
         format!("i{bits}")
     }
 
     fn type_uint(&self, bits: u16) -> Self::Return {
+        assert!(bits <= 64, "only uints up to 64 bits are supported in rust");
         format!("u{bits}")
     }
 

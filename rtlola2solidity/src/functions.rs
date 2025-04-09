@@ -61,6 +61,10 @@ impl FilesFormatter for SolidityFormatter {
     fn get_construct_store(&self) -> &streamir_lib::formatter::files::ConstructStore<Self> {
         &self.construct_store
     }
+
+    fn overwrite(&self) -> bool {
+        self.overwrite
+    }
 }
 
 pub(crate) trait FunctionDefinition {

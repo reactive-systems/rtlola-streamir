@@ -33,6 +33,9 @@ struct Args {
     #[clap(long)]
     /// The path where the output contract is written to
     output_file: PathBuf,
+    /// Whether to overwrite already existing output files
+    #[clap(long)]
+    overwrite: bool,
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy, Eq, PartialEq)]
@@ -57,6 +60,7 @@ fn main() -> anyhow::Result<()> {
         optimize: optimize_level,
         trigger_action,
         output_file,
+        overwrite,
     } = Args::parse();
 
     let parser_config = ParserConfig::from_path(spec_path).context("loading specification file")?;
@@ -105,8 +109,8 @@ fn main() -> anyhow::Result<()> {
         contract_name,
         trigger_action == TriggerAction::Revert,
         output_file,
+        overwrite,
     );
 
-    translate(optimized_ir, formatter);
-    Ok(())
+    translate(optimized_ir, formatter).map_err(anyhow::Error::msg)
 }

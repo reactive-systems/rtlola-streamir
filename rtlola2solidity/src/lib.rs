@@ -40,6 +40,7 @@ pub struct SolidityFormatter {
     sr2ty: HashMap<StreamReference, Type>,
     file: PathBuf,
     construct_store: ConstructStore<Self>,
+    overwrite: bool,
 }
 
 #[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
@@ -68,6 +69,7 @@ impl SolidityFormatter {
         contract_name: String,
         revert_trigger: bool,
         file: PathBuf,
+        overwrite: bool,
     ) -> Self {
         let mut tera = Tera::default();
         static TEMPLATE_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/templates");
@@ -107,6 +109,7 @@ impl SolidityFormatter {
             sr2ty,
             file,
             construct_store,
+            overwrite,
         }
     }
 

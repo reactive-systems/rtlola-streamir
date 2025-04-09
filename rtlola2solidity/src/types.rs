@@ -14,19 +14,11 @@ impl TypeFormatter for SolidityFormatter {
     type Return = String;
 
     fn type_int(&self, bits: u16) -> Self::Return {
-        if bits == 64 {
-            format!("int256").into()
-        } else {
-            format!("int{bits}").into()
-        }
+        format!("int{bits}").into()
     }
 
     fn type_uint(&self, bits: u16) -> Self::Return {
-        if bits == 64 {
-            format!("uint256").into()
-        } else {
-            format!("uint{bits}").into()
-        }
+        format!("uint{bits}").into()
     }
 
     fn type_bool(&self) -> Self::Return {
