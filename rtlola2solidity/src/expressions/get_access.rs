@@ -1,0 +1,52 @@
+use itertools::Itertools;
+use streamir_lib::{
+    formatter::types::TypeFormatter,
+    ir::{expressions::Expr, memory::Parameter, StreamReference},
+};
+
+use crate::functions::FunctionDefinition;
+
+pub(crate) struct GetAccessFunction {
+    pub sr: StreamReference,
+    pub parameters: Vec<Expr>,
+}
+
+impl FunctionDefinition for GetAccessFunction {
+    fn name(&self, f: &crate::SolidityFormatter) -> String {
+        format!("get_{}", f.name(self.sr))
+    }
+
+    fn header(&self, f: &crate::SolidityFormatter) -> String {
+        let parameter = f
+            .stream_parameter(self.sr)
+            .map(|p| {
+                p.iter()
+                    .map(|Parameter { name, ty }| format!("{} {name}, ", f.ty(ty.clone())))
+                    .collect::<String>()
+            })
+            .unwrap_or_default();
+
+        format!(
+            "{}({}uint offset, {} def)",
+            self.name(f),
+            parameter,
+            f.ty(f.stream_type(self.sr).to_owned())
+        )
+    }
+
+    fn body(self, f: &crate::SolidityFormatter) -> String {
+        format!(
+            "if ({}) {{\n\
+            value = {};
+        }} else {{\n\
+            value = def;\n\
+    }}",
+            f.check_buffer_value(self.sr, "offset"),
+            f.access_buffer_value(self.sr, "offset")
+        )
+    }
+
+    fn key(&self) -> crate::RequirementKey {
+        todo!()
+    }
+}
