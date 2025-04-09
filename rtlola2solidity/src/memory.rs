@@ -1,6 +1,6 @@
 use std::fmt::Write;
 use streamir_lib::{
-    formatter::files::Requirement,
+    formatter::{files::Requirement, types::TypeFormatter},
     ir::{
         memory::{Parameter, StreamBuffer, StreamMemory},
         StreamReference,
@@ -121,15 +121,34 @@ impl Requirement<SolidityFormatter> for Memory {
     }
 
     fn format(self, formatter: &SolidityFormatter) -> String {
+        let name = formatter.name(self.0);
         match formatter.stream_memory(self.0) {
             StreamMemory::NoMemory => "".into(),
-            StreamMemory::Static(stream_buffer) => todo!(),
-            StreamMemory::Dynamic {
-                buffer,
-                has_spawn,
-                has_close,
-            } => todo!(),
-            StreamMemory::Instances { buffer, parameter } => todo!(),
+            StreamMemory::Static(buffer) => formatter.format_static_memory(self.0, &buffer),
+            StreamMemory::Dynamic { buffer, .. } => format!(
+                "{}\n{name}_spawned;",
+                formatter.format_static_memory(self.0, buffer)
+            ),
+            StreamMemory::Instances { buffer, parameter } => {
+                todo!()
+            }
+        }
+    }
+}
+
+impl SolidityFormatter {
+    fn format_static_memory(&self, sr: StreamReference, buffer: &StreamBuffer) -> String {
+        let name = self.name(sr);
+        match buffer {
+            StreamBuffer::SingleValue => format!(
+                "{} {name}_buffer;bool {name}_valid;",
+                self.ty(self.stream_type(sr).to_owned())
+            ),
+            StreamBuffer::Bounded(bound) => format!(
+                "{}[{bound}] {name}_buffer;bool[{bound}] {name}_valid;uint64 {name}_current;",
+                self.ty(self.stream_type(sr).to_owned())
+            ),
+            StreamBuffer::UnBounded => panic!("unsupported"),
         }
     }
 }
