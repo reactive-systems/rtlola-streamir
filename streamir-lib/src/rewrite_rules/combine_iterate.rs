@@ -2,8 +2,12 @@ use std::collections::HashMap;
 
 use itertools::Itertools;
 
-use crate::ir::{
-    expressions::Expr, memory::Memory, LivetimeEquivalences, OutputReference, Stmt, StreamReference,
+use crate::{
+    ir::{
+        expressions::Expr, memory::Memory, LivetimeEquivalences, OutputReference, Stmt,
+        StreamReference,
+    },
+    rewrite_rules::{CombineSeq, RemoveSkip},
 };
 
 use super::{ChangeSet, RewriteError, RewriteRule};
@@ -147,15 +151,17 @@ impl RewriteRule for CombineIterate {
             stmt => Ok((stmt, ChangeSet::default())),
         }
     }
+
+    fn cleanup_rules(&self) -> Vec<Box<dyn RewriteRule>> {
+        vec![Box::new(RemoveSkip), Box::new(CombineSeq)]
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::{
         ir::parse::parse_ir,
-        rewrite_rules::{
-            combine_iterate::CombineIterate, combine_seq::CombineSeq, skip::RemoveSkip, Rewriter,
-        },
+        rewrite_rules::{combine_iterate::CombineIterate, Rewriter},
     };
 
     #[test]
@@ -177,11 +183,7 @@ mod tests {
             fi
         ",
         );
-        let rewriter = Rewriter::new(vec![
-            Box::new(CombineIterate {}),
-            Box::new(RemoveSkip {}),
-            Box::new(CombineSeq {}),
-        ]);
+        let rewriter = Rewriter::new(vec![Box::new(CombineIterate {})]);
         let (res, changed) = rewriter.apply(ir).unwrap();
         assert!(changed);
         assert!(res.stmt.eq(&reference.stmt));
@@ -205,11 +207,7 @@ mod tests {
                 }
         ",
         );
-        let rewriter = Rewriter::new(vec![
-            Box::new(CombineIterate {}),
-            Box::new(RemoveSkip {}),
-            Box::new(CombineSeq {}),
-        ]);
+        let rewriter = Rewriter::new(vec![Box::new(CombineIterate {})]);
         let (res, changed) = rewriter.apply(ir).unwrap();
         assert!(changed);
         assert!(res.stmt.eq(&reference.stmt));

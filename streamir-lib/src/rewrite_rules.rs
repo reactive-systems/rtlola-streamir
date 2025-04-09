@@ -2,7 +2,7 @@
 //! Applies the rewriting rules alternating until no rule does any changes anymore.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     ops::{Add, AddAssign},
 };
 
@@ -331,6 +331,11 @@ pub trait RewriteRule: std::fmt::Debug {
             .collect::<Result<_, _>>()?;
         Ok((new_memory, cs))
     }
+
+    /// A set of rewrite rules that are applied directly after the given rewrite rules
+    fn cleanup_rules(&self) -> Vec<Box<dyn RewriteRule>> {
+        Vec::new()
+    }
 }
 
 #[derive(Debug)]
@@ -342,6 +347,20 @@ pub struct Rewriter {
 impl Rewriter {
     /// Construct a new Rewriter with the given rules.
     pub fn new(rules: Vec<Box<dyn RewriteRule>>) -> Self {
+        let original_length = rules.len();
+        let mut stack = rules
+            .into_iter()
+            .rev()
+            .collect::<VecDeque<Box<dyn RewriteRule>>>();
+        let mut rules = Vec::new();
+        while let Some(rule) = stack.pop_back() {
+            let cleanup = rule.cleanup_rules();
+            rules.push(rule);
+            stack.extend(cleanup);
+            if rules.len() > original_length * 10 {
+                panic!("possible infinite loop in rewrite rule expansion")
+            }
+        }
         Self { rules }
     }
 

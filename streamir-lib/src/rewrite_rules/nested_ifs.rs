@@ -1,4 +1,7 @@
-use crate::ir::{Guard, IfStmt, LivetimeEquivalences, Stmt};
+use crate::{
+    ir::{Guard, IfStmt, LivetimeEquivalences, Stmt},
+    rewrite_rules::{CombineSeq, RemoveSkip},
+};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
@@ -45,6 +48,10 @@ impl RewriteRule for CombineNestedIf {
             },
             other => Ok((other, ChangeSet::default())),
         }
+    }
+
+    fn cleanup_rules(&self) -> Vec<Box<dyn RewriteRule>> {
+        vec![Box::new(RemoveSkip), Box::new(CombineSeq)]
     }
 }
 

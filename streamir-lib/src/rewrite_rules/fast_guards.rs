@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use crate::ir::{memory::Memory, Guard, LivetimeEquivalences, StreamReference};
+use crate::{
+    ir::{memory::Memory, Guard, LivetimeEquivalences, StreamReference},
+    rewrite_rules::SimplifyGuard,
+};
 
 use super::{ChangeSet, RewriteRule};
 
@@ -62,6 +65,10 @@ impl RewriteRule for FastGuards {
         } else {
             Ok((guard, ChangeSet::default()))
         }
+    }
+
+    fn cleanup_rules(&self) -> Vec<Box<dyn RewriteRule>> {
+        vec![Box::new(SimplifyGuard)]
     }
 }
 

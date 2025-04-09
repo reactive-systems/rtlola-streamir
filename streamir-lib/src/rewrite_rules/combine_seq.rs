@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use crate::ir::{memory::Memory, LivetimeEquivalences, Stmt, StreamReference};
+use crate::{
+    ir::{memory::Memory, LivetimeEquivalences, Stmt, StreamReference},
+    rewrite_rules::RemoveSkip,
+};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
@@ -59,13 +62,17 @@ impl RewriteRule for CombineSeq {
             stmt => Ok((stmt, ChangeSet::default())),
         }
     }
+
+    fn cleanup_rules(&self) -> Vec<Box<dyn RewriteRule>> {
+        vec![Box::new(RemoveSkip)]
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::{
         ir::parse::parse_ir,
-        rewrite_rules::{combine_seq::CombineSeq, skip::RemoveSkip, Rewriter},
+        rewrite_rules::{combine_seq::CombineSeq, Rewriter},
     };
 
     #[test]
@@ -89,7 +96,7 @@ mod tests {
             input 3
         }",
         );
-        let rewriter = Rewriter::new(vec![Box::new(CombineSeq {}), Box::new(RemoveSkip {})]);
+        let rewriter = Rewriter::new(vec![Box::new(CombineSeq {})]);
         let (res, changed) = rewriter.apply(ir).unwrap();
         assert!(changed);
         assert!(res.stmt.eq(&reference.stmt));

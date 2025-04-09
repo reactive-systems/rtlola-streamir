@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use crate::ir::{memory::Memory, Guard, LivetimeEquivalences, StreamReference};
+use crate::{
+    ir::{memory::Memory, Guard, LivetimeEquivalences, StreamReference},
+    rewrite_rules::{RemoveIfs, SimplifyGuard},
+};
 
 use super::{ChangeSet, RewriteRule};
 
@@ -27,6 +30,10 @@ impl RewriteRule for EvaluateGuards {
             Some(b) => Ok((Guard::Constant(b), ChangeSet::local_change())),
             None => Ok((guard, ChangeSet::default())),
         }
+    }
+
+    fn cleanup_rules(&self) -> Vec<Box<dyn RewriteRule>> {
+        vec![Box::new(SimplifyGuard), Box::new(RemoveIfs)]
     }
 }
 
@@ -64,10 +71,7 @@ impl EvaluateGuards {
 
 #[cfg(test)]
 mod tests {
-    use crate::{
-        ir::parse::parse_ir,
-        rewrite_rules::{simplify_guard::SimplifyGuard, Rewriter},
-    };
+    use crate::{ir::parse::parse_ir, rewrite_rules::Rewriter};
 
     use super::EvaluateGuards;
 
@@ -83,10 +87,7 @@ mod tests {
 				input 0	
 			fi",
         );
-        let rewriter = Rewriter::new(vec![
-            Box::new(EvaluateGuards::only_event_based()),
-            Box::new(SimplifyGuard {}),
-        ]);
+        let rewriter = Rewriter::new(vec![Box::new(EvaluateGuards::only_event_based())]);
         let (res, changed) = rewriter.apply(ir).unwrap();
         assert!(changed);
         assert!(res.stmt.eq(&reference.stmt));

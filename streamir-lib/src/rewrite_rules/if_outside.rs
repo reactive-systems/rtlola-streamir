@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use crate::ir::{memory::Memory, Guard, IfStmt, LivetimeEquivalences, Stmt, StreamReference};
+use crate::{
+    ir::{memory::Memory, Guard, IfStmt, LivetimeEquivalences, Stmt, StreamReference},
+    rewrite_rules::{CombineSeq, RemoveSkip},
+};
 
 use super::{ChangeSet, RewriteError, RewriteRule};
 
@@ -63,6 +66,10 @@ impl RewriteRule for MoveIfOutside {
             },
             stmt => Ok((stmt, ChangeSet::default())),
         }
+    }
+
+    fn cleanup_rules(&self) -> Vec<Box<dyn RewriteRule>> {
+        vec![Box::new(RemoveSkip), Box::new(CombineSeq)]
     }
 }
 
