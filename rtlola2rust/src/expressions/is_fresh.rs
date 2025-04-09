@@ -2,7 +2,7 @@ use streamir_lib::ir::StreamReference;
 
 use crate::{constructs::FunctionDefinition, RustType};
 
-pub(super) struct IsFresh(pub(super) StreamReference);
+pub(crate) struct IsFresh(pub(crate) StreamReference);
 
 impl FunctionDefinition for IsFresh {
     fn name(&self, f: &crate::RustFormatter) -> String {
@@ -13,7 +13,7 @@ impl FunctionDefinition for IsFresh {
         f.require_struct(crate::memory::StreamMemoryStruct);
         let parameter = f.parameter_arguments(self.0);
         let instance: Vec<_> = parameter.iter().map(|(n, _)| n.as_str()).collect();
-        let buffer = f.get_stream_buffer_mut(self.0, &instance);
+        let buffer = f.get_stream_buffer(self.0, &instance);
         format!("Ok({buffer}.is_fresh())")
     }
 

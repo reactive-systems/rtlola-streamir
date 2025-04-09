@@ -29,9 +29,9 @@ use crate::{
 
 pub(crate) mod get;
 mod hold;
-mod is_fresh;
+pub(crate) mod is_fresh;
 mod offset;
-mod sync;
+pub(crate) mod sync;
 
 impl DefaultExprFormatter for RustFormatter {
     fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
@@ -324,6 +324,26 @@ impl RustFormatter {
             }
         };
         res += &format!(".cloned()");
+        res
+    }
+
+    pub(crate) fn get_stream_buffer(&self, sr: StreamReference, parameter: &[&str]) -> String {
+        let stream = self.stream_name(sr);
+        let mut res = format!("self.{}.{}", StreamMemoryStruct.argument_name(self), stream);
+
+        res += &match parameter {
+            [] => String::new(),
+            [p] => {
+                format!(
+                    ".get_instance(&{p}).expect(\"Cannot happen! Checked by RTLola Typechecker\")"
+                )
+            }
+            p => {
+                format!(
+                    ".get_instance(&({},)).expect(\"Cannot happen! Checked by RTLola Typechecker\")",p.into_iter().join(",")
+                )
+            }
+        };
         res
     }
 

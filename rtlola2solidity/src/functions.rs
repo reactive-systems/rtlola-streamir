@@ -57,7 +57,7 @@ impl FilesFormatter for SolidityFormatter {
     type Key = RequirementKey;
 
     fn get_construct_store(&self) -> &streamir_lib::formatter::files::ConstructStore<Self> {
-        todo!()
+        &self.construct_store
     }
 }
 

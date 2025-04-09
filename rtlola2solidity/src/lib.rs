@@ -2,6 +2,7 @@ mod expressions;
 mod functions;
 mod guards;
 mod interface;
+mod memory;
 mod statements;
 mod types;
 
@@ -33,7 +34,7 @@ pub struct SolidityFormatter {
     sr2memory: HashMap<StreamReference, StreamMemory>,
     sr2ty: HashMap<StreamReference, Type>,
     file: PathBuf,
-    construct_store: Mutex<ConstructStore<Self>>,
+    construct_store: ConstructStore<Self>,
 }
 
 #[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
@@ -86,7 +87,7 @@ impl SolidityFormatter {
             .iter()
             .map(|(sr, m)| (*sr, m.buffer.clone()))
             .collect();
-        let construct_store = Mutex::new(ConstructStore::default());
+        let construct_store = ConstructStore::default();
         Self {
             // config,
             tera,

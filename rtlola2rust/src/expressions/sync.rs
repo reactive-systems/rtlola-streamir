@@ -6,7 +6,7 @@ use crate::{
     RustFormatter, RustType,
 };
 
-pub(super) struct SyncAccess(pub(super) StreamReference);
+pub(crate) struct SyncAccess(pub(crate) StreamReference);
 
 impl FunctionDefinition for SyncAccess {
     fn name(&self, f: &RustFormatter) -> String {

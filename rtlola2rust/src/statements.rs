@@ -16,6 +16,7 @@ use streamir_lib::{
 
 use crate::{
     constructs::{FunctionDefinition, RequirementKey, RustType, StructDefinition},
+    expressions::{is_fresh::IsFresh, sync::SyncAccess},
     io::{ExternalEventStruct, InternalEventStruct, VerdictConstructor, VerdictStruct},
     schedule::{ScheduleClearFunction, StreamReferenceEnum},
     windows::WindowMemoryConstructor,
@@ -115,11 +116,25 @@ impl DefaultStmtFormatter for RustFormatter {
                 .into_iter()
                 .filter(|w| matches!(w, WindowReference::Sliding(_)))
                 .map(|w| {
+                    let target = self.wref2window[&w].target;
+                    let parameter = self
+                        .stream_parameter(target)
+                        .iter()
+                        .enumerate()
+                        .map(|(i, _)| self.cycle_parameter_name(i))
+                        .collect::<Vec<_>>();
                     format!(
-                        "self.{}.{}.spawn_window({},self.time);",
+                        "self.{}.{}.spawn_window({},self.time);
+                        if {fresh_check}? {{
+                            let new_value = {new_value}?;
+                            {window_update}
+                        }}",
                         WindowMemory.argument_name(self),
                         self.window_name(w),
-                        self.cycle_parameters_variable(sr.sr())
+                        self.cycle_parameters_variable(sr.sr()),
+                        new_value = self.call_self_function(SyncAccess(target), &parameter),
+                        fresh_check = self.call_self_function(IsFresh(target), &parameter),
+                        window_update = self.update_window(w, true)
                     )
                 })
                 .join("\n");
@@ -156,6 +171,7 @@ impl DefaultStmtFormatter for RustFormatter {
                     )
                 })
                 .join("\n");
+            assert!(spawn_windows.is_empty());
             format!(
                 "if !self.{argname}.{sname}.is_alive() {{
                     self.{argname}.{sname}.spawn()?;{spawn_deadlines}
@@ -187,19 +203,22 @@ impl DefaultStmtFormatter for RustFormatter {
         _local_frequencies: Vec<LocalFreqRef>,
         _windows: Vec<WindowReference>,
     ) -> String {
-        if !self.stream_parameter(StreamReference::Out(sr)).is_empty() {
-            let instance = self.cycle_parameters_variable(StreamReference::Out(sr));
-            format!(
-                "self.{}.{}.close({instance})?;",
-                StreamMemoryStruct.argument_name(self),
-                self.output_name(sr)
-            )
-        } else {
-            format!(
-                "self.{}.{}.close()?;",
-                StreamMemoryStruct.argument_name(self),
-                self.output_name(sr)
-            )
+        match sr {
+            OutputReference::Unparameterized(_) => {
+                format!(
+                    "self.{closed_field}.push(StreamReference::{sref});",
+                    closed_field = self.closed_argument_name(),
+                    sref = self.stream_reference_variant(sr.sr())
+                )
+            }
+            OutputReference::Parameterized(_) => {
+                format!(
+                    "self.{closed_field}.push(StreamReference::{sref}({params}));",
+                    closed_field = self.closed_argument_name(),
+                    sref = self.stream_reference_variant(sr.sr()),
+                    params = self.cycle_parameters_variable(sr.sr())
+                )
+            }
         }
     }
 
@@ -369,27 +388,35 @@ impl RustFormatter {
         self.sliding_windows()
             .map(|w| WindowReference::Sliding(w))
             .filter(|w| self.wref2window[w].target == target)
-            .map(|wref| {
-                if self
-                    .stream_parameter(self.wref2window[&wref].target)
-                    .is_empty()
-                {
-                    format!(
-                        "self.{}.{}.accept_value(self.{}, new_value);",
-                        WindowMemory.argument_name(self),
-                        self.window_name(wref),
-                        self.time_argument_name()
-                    )
-                } else {
-                    format!(
-                        "self.{}.{}.get_window(&{}).map(|w| w.accept_value(self.{}, new_value));",
-                        WindowMemory.argument_name(self),
-                        self.window_name(wref),
-                        self.method_parameters_variable(target),
-                        self.time_argument_name()
-                    )
-                }
-            })
+            .map(|wref| self.update_window(wref, false))
             .join("\n")
+    }
+
+    pub(crate) fn update_window(&self, wref: WindowReference, in_cycle: bool) -> String {
+        let target = self.wref2window[&wref].target;
+        if self
+            .stream_parameter(self.wref2window[&wref].target)
+            .is_empty()
+        {
+            format!(
+                "self.{}.{}.accept_value(self.{}, new_value);",
+                WindowMemory.argument_name(self),
+                self.window_name(wref),
+                self.time_argument_name()
+            )
+        } else {
+            let params = if in_cycle {
+                self.cycle_parameters_variable(target)
+            } else {
+                self.method_parameters_variable(target)
+            };
+            format!(
+                "self.{}.{}.get_window(&{}).map(|w| w.accept_value(self.{}, new_value));",
+                WindowMemory.argument_name(self),
+                self.window_name(wref),
+                params,
+                self.time_argument_name()
+            )
+        }
     }
 }
