@@ -8,7 +8,6 @@ use crate::functions::FunctionDefinition;
 
 pub(crate) struct GetAccessFunction {
     pub sr: StreamReference,
-    pub parameters: Vec<Expr>,
 }
 
 impl FunctionDefinition for GetAccessFunction {

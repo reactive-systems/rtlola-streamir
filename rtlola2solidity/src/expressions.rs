@@ -1,5 +1,6 @@
 mod get_access;
 
+use get_access::GetAccessFunction;
 use streamir_lib::{
     formatter::{
         expressions::{
@@ -27,19 +28,40 @@ impl DefaultExprFormatter for SolidityFormatter {
         default: Expr,
         parameters: Vec<Expr>,
     ) -> String {
-        todo!()
+        self.call_function(
+            GetAccessFunction { sr },
+            parameters
+                .into_iter()
+                .map(|p| self.expr(p))
+                .chain([offset.to_string(), self.expr(default)])
+                .collect(),
+        )
     }
 
     fn hold_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
-        todo!()
+        self.call_function(
+            GetAccessFunction { sr },
+            parameters
+                .into_iter()
+                .map(|p| self.expr(p))
+                .chain(["0".into(), self.expr(default)])
+                .collect(),
+        )
     }
 
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
-        todo!()
+        self.call_function(
+            GetAccessFunction { sr },
+            parameters
+                .into_iter()
+                .map(|p| self.expr(p))
+                .chain(["0".into(), self.expr(default)])
+                .collect(),
+        )
     }
 
-    fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
-        todo!()
+    fn is_fresh(&self, _sr: StreamReference, _parameters: Vec<Expr>) -> String {
+        unimplemented!()
     }
 
     fn sliding_window_access(&self, _wref: usize, _default: Option<Expr>) -> String {
