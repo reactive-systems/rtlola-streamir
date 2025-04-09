@@ -101,7 +101,7 @@ fn main() -> anyhow::Result<()> {
 
     let formatter = SolidityFormatter::new(
         &optimized_ir,
-        // config,
+        config,
         contract_name,
         trigger_action == TriggerAction::Revert,
         output_file,

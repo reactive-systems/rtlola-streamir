@@ -13,9 +13,13 @@ use std::{
 };
 
 use include_dir::{include_dir, Dir, DirEntry};
+use interface::{partial_evaluation, InterfaceConfig};
 use itertools::Itertools;
 use streamir_lib::{
-    formatter::{files::ConstructStore, StreamIrFormatter},
+    formatter::{
+        files::{ConstructStore, FilesFormatter},
+        StreamIrFormatter,
+    },
     ir::{
         memory::{Parameter, StreamMemory},
         OutputReference, StreamIr, StreamReference, Type,
@@ -24,6 +28,7 @@ use streamir_lib::{
 use tera::Tera;
 
 pub struct SolidityFormatter {
+    config: InterfaceConfig,
     tera: Tera,
     contract_name: String,
     streams_with_iteration: Mutex<HashSet<OutputReference>>,
@@ -59,6 +64,7 @@ pub enum RequirementKey {
 impl SolidityFormatter {
     pub fn new(
         streamir: &StreamIr,
+        config: InterfaceConfig,
         contract_name: String,
         revert_trigger: bool,
         file: PathBuf,
@@ -89,7 +95,7 @@ impl SolidityFormatter {
             .collect();
         let construct_store = ConstructStore::default();
         Self {
-            // config,
+            config,
             tera,
             contract_name,
             streams_with_iteration,
@@ -126,15 +132,23 @@ impl SolidityFormatter {
 }
 
 impl StreamIrFormatter for SolidityFormatter {
-    type Return = String;
+    type Return = Result<(), String>;
 
     fn id(&self) -> String {
         "solidity-formatter".into()
     }
 
-    fn format(self, _ir: StreamIr) -> Self::Return {
-        // first statemente then memory
+    fn format(self, ir: StreamIr) -> Self::Return {
+        self.add_requirement_string(
+            self.file(),
+            RequirementKey::SolidityHeader,
+            format!("contract {} {{", self.contract_name),
+        );
+        self.add_requirement_string(self.file(), RequirementKey::CloseContract, "}".into());
+        self.format_cycle_functions(&self.config, ir)?;
 
-        todo!() // function interface
+        // TODO: memory
+        self.generate_files().unwrap();
+        Ok(())
     }
 }

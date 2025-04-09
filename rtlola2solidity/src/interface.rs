@@ -65,7 +65,7 @@ impl FunctionDefinition for (InterfaceFunction, Stmt) {
 }
 
 impl SolidityFormatter {
-    fn format_cycle_functions(
+    pub fn format_cycle_functions(
         &self,
         config: &InterfaceConfig,
         lir: StreamIr,
