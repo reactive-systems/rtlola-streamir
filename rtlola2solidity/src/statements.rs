@@ -105,7 +105,22 @@ impl DefaultStmtFormatter for SolidityFormatter {
         sr: Vec<streamir_lib::ir::OutputReference>,
         inner: streamir_lib::ir::Stmt,
     ) -> String {
-        todo!()
+        let name = self.name(sr[0].sr());
+        let param_assignment = self
+            .stream_parameter(sr[0].sr())
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, param)| format!("{} param{i} = param._{i};", self.ty(param.ty.clone())))
+            .join("\n");
+        format!(
+            "for (uint i = 0; i < {name}_params.length; i++) {{
+            {name}Param memory param = {name}_params[i];
+            {param_assignment}
+    {}
+    }}",
+            self.stmt(inner)
+        )
     }
 
     fn assign(
