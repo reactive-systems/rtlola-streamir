@@ -69,7 +69,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         sr: streamir_lib::ir::OutputReference,
         with: streamir_lib::ir::expressions::Expr,
     ) -> String {
-        todo!()
+        "TODO: eval".into()
     }
 
     fn close(

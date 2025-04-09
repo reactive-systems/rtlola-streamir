@@ -6,7 +6,7 @@ use streamir_lib::{
         files::{FilesFormatter, Requirement},
         types::TypeFormatter,
     },
-    ir::{expressions::Expr, OutputReference, StreamReference, Type},
+    ir::Type,
 };
 
 use crate::{RequirementKey, SolidityFormatter};
@@ -17,7 +17,9 @@ impl SolidityFormatter {
         f: F,
         parameter: Vec<String>,
     ) -> String {
-        format!("{}({})", f.name(self), parameter.join(","))
+        let c = format!("{}({})", f.name(self), parameter.join(","));
+        self.add_requirement((f,));
+        c
     }
 }
 

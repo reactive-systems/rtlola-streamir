@@ -30,7 +30,7 @@ struct Args {
     /// Whether a trigger throws revert
     #[clap(long, short, value_enum, default_value_t=TriggerAction::Emit)]
     trigger_action: TriggerAction,
-    #[clap(long, short)]
+    #[clap(long)]
     /// The path where the output contract is written to
     output_file: PathBuf,
 }

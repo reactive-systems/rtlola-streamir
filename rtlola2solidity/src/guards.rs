@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use streamir_lib::{
-    formatter::guards::{DefaultGuardFormatter, GuardFormatter},
+    formatter::{expressions::ExprFormatter, guards::DefaultGuardFormatter},
     ir::{expressions::Expr, LocalFreqRef, StreamReference},
 };
 
@@ -9,15 +9,15 @@ use crate::SolidityFormatter;
 
 impl DefaultGuardFormatter for SolidityFormatter {
     fn stream(&self, sr: StreamReference) -> String {
-        todo!()
+        format!("has_{}", self.name(sr))
     }
 
     fn alive(&self, sr: StreamReference) -> String {
-        todo!()
+        format!("{}_spawned", self.name(sr))
     }
 
     fn dynamic(&self, expr: Expr) -> String {
-        todo!()
+        self.expr(expr)
     }
 
     fn global_freq(&self, _duration: Duration) -> String {
