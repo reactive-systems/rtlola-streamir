@@ -17,7 +17,7 @@ impl FunctionDefinition for ShiftFunction {
                     .map(|Parameter { name, ty }| format!("{} {name}", f.ty(ty.clone())))
                     .join(",")
             })
-            .unwrap_or_else(String::new);
+            .unwrap_or_default();
         format!("{}({parameter})", self.name(f))
     }
 

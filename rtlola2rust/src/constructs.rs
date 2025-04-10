@@ -148,12 +148,10 @@ pub(crate) trait FunctionDefinition {
     fn call_string(&self, f: &RustFormatter, args: Vec<String>) -> String {
         if self.self_argument(f) {
             format!("{}.{}({})", args[0], self.name(f), args[1..].join(", "))
+        } else if let Some(m) = self.method_of(f) {
+            format!("{m}::{}({})", self.name(f), args.join(", "))
         } else {
-            if let Some(m) = self.method_of(f) {
-                format!("{m}::{}({})", self.name(f), args.join(", "))
-            } else {
-                format!("{}({})", self.name(f), args.join(", "))
-            }
+            format!("{}({})", self.name(f), args.join(", "))
         }
     }
 

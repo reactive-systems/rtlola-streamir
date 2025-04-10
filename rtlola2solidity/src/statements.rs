@@ -67,7 +67,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
                     })
                     .collect()
             })
-            .unwrap_or_else(Vec::new);
+            .unwrap_or_default();
         format!("{};", self.call_function(SpawnFunction { sr }, parameter))
     }
 

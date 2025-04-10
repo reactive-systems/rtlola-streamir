@@ -193,7 +193,7 @@ impl SolidityFormatter {
                     .map(|(i, _)| format!("p_{i}"))
                     .collect()
             })
-            .unwrap_or_else(Vec::new)
+            .unwrap_or_default()
     }
 
     pub(crate) fn accesses(&self, sr: StreamReference) -> &Accesses {

@@ -28,7 +28,7 @@ impl FunctionDefinition for EvalFunction {
                     .map(|Parameter { name, ty }| format!("{} {name}", f.ty(ty.clone())))
                     .join(",")
             })
-            .unwrap_or_else(String::new);
+            .unwrap_or_default();
         format!(
             "{}({}{local_streams})",
             self.name(f),
@@ -45,7 +45,7 @@ impl FunctionDefinition for EvalFunction {
         let with = f.expr(self.with);
         let new_value = f.name(self.sr.sr());
         writeln!(res, "{new_value} = {with};").unwrap();
-        writeln!(res, "{}", f.set_buffer_value(self.sr.sr(), &new_value)).unwrap();
+        writeln!(res, "{}", f.set_buffer_value(self.sr.sr(), new_value)).unwrap();
         res
     }
 

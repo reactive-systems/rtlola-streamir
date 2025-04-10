@@ -219,7 +219,7 @@ impl Verdict {
                 .into_iter()
                 .flat_map(|(ts, v)| v.only_value().map(|v| (ts, v)))
                 .collect(),
-            ts: ts,
+            ts,
             event: event.only_value().unwrap_or_else(|| TotalIncremental {
                 inputs: Vec::new(),
                 outputs: Vec::new(),

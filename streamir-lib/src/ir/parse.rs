@@ -1,7 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    time::Duration,
-};
+use std::{collections::HashMap, time::Duration};
 
 use disjoint::DisjointSet;
 use winnow::{
@@ -97,7 +94,7 @@ fn parse_guard_term(input: &mut &str) -> winnow::ModalResult<Guard> {
         preceded("@", dec_int).map(|i: i32| Guard::Stream(StreamReference::In(i as usize))),
         preceded("?", dec_int).map(|i: i32| Guard::Alive(StreamReference::In(i as usize))),
         delimited("Global(", dec_uint, ")").map(|i| Guard::GlobalFreq(Duration::new(i, 0))),
-        delimited("Local(", dec_uint, ")").map(|i| Guard::LocalFreq(i)),
+        delimited("Local(", dec_uint, ")").map(Guard::LocalFreq),
         delimited(
             "FastAnd(",
             separated(.., dec_uint::<_, u32, _>, iws(",")),
@@ -119,7 +116,7 @@ fn parse_guard_term(input: &mut &str) -> winnow::ModalResult<Guard> {
         }),
         delimited("Expr(", cut_err(parse_expr), ")")
             .context(StrContext::Label("expr guard"))
-            .map(|e| Guard::Dynamic(e)),
+            .map(Guard::Dynamic),
         delimited("(", parse_guard, ")"),
     )))
     .parse_next(input)
@@ -199,9 +196,8 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
     StreamIr {
         stmt,
         sr2memory: (0..10)
-            .into_iter()
             .map(|i| (StreamReference::In(i), format!("i{i}")))
-            .chain((0..10).into_iter().map(|o| {
+            .chain((0..10).map(|o| {
                 (
                     StreamReference::Out(OutputReference::Unparameterized(o)),
                     format!("o{o}"),
@@ -214,7 +210,6 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
                         buffer: StreamMemory::Instances {
                             buffer: StreamBuffer::SingleValue,
                             parameter: (0..3)
-                                .into_iter()
                                 .map(|i| Parameter {
                                     name: format!("p{i}"),
                                     ty: Type::Bool,
@@ -229,7 +224,6 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
             .collect(),
         wref2window: HashMap::new(),
         lref2lfreq: (0..10)
-            .into_iter()
             .map(|i| {
                 (
                     i as usize,
@@ -243,8 +237,7 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
             .collect(),
         livetime_equivalences: LivetimeEquivalences {
             idx: (0..10)
-                .into_iter()
-                .map(|o| ((OutputReference::Unparameterized(o), o)))
+                .map(|o| (OutputReference::Unparameterized(o), o))
                 .collect(),
             sets: DisjointSet::with_len(10),
             input_idx: 10,

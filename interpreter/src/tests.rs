@@ -211,6 +211,7 @@ mod unparameterized {
     }
 
     #[test]
+    #[allow(clippy::nonminimal_bool)]
     fn const_output_arithlog() {
         let spec = r#"
         input i_0: Int8

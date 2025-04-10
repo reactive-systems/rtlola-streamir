@@ -100,7 +100,7 @@ impl Requirement<SolidityFormatter> for TupleType {
         let fields = self.0.iter().cloned().map(|ty| f.ty(ty)).enumerate().fold(
             String::new(),
             |mut res, (i, ty)| {
-                write!(res, "{ty} _{i};\n").unwrap();
+                writeln!(res, "{ty} _{i};").unwrap();
                 res
             },
         );

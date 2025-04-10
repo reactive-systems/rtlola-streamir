@@ -5,23 +5,12 @@ use rtlola_frontend::mir::{self, Close, OutputStream, Spawn, Stream};
 
 use crate::ir::{OutputReference, StreamReference};
 
-#[derive(Clone)]
 /// Contains information about the equivalences of stream livetimes
+#[derive(Default, Clone)]
 pub struct LivetimeEquivalences {
     pub(crate) idx: HashMap<OutputReference, usize>,
     pub(crate) sets: DisjointSet,
     pub(crate) input_idx: usize,
-}
-
-#[cfg(test)]
-impl Default for LivetimeEquivalences {
-    fn default() -> Self {
-        Self {
-            idx: Default::default(),
-            sets: Default::default(),
-            input_idx: Default::default(),
-        }
-    }
 }
 
 impl LivetimeEquivalences {
