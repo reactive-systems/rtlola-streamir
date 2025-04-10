@@ -147,11 +147,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         }
     }
 
-    fn iterate(
-        &self,
-        sr: Vec<streamir_lib::ir::OutputReference>,
-        inner: streamir_lib::ir::Stmt,
-    ) -> String {
+    fn iterate(&self, sr: Vec<OutputReference>, inner: streamir_lib::ir::Stmt) -> String {
         assert!(sr.iter().all(|sr| self.streams_with_iteration.contains(sr)));
         let name = self.name(sr[0].sr());
         let param_assignment = self
@@ -173,8 +169,8 @@ impl DefaultStmtFormatter for SolidityFormatter {
 
     fn assign(
         &self,
-        sr: Vec<streamir_lib::ir::OutputReference>,
-        parameter_expr: Vec<streamir_lib::ir::expressions::Expr>,
+        sr: Vec<OutputReference>,
+        parameter_expr: Vec<Expr>,
         inner: streamir_lib::ir::Stmt,
     ) -> String {
         let param_access = self.cycle_param_access(sr[0].sr());

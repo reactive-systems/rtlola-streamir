@@ -24,7 +24,7 @@ impl SolidityFormatter {
 }
 
 impl<F: FunctionDefinition> Requirement<SolidityFormatter> for (F,) {
-    fn key(&self) -> <SolidityFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> <SolidityFormatter as FilesFormatter>::Key {
         self.0.key()
     }
 

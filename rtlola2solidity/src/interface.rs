@@ -1,3 +1,4 @@
+//! A module to define the interaction with the resulting contract
 use std::collections::HashMap;
 
 use itertools::Itertools;
@@ -14,7 +15,7 @@ use crate::{
     RequirementKey, SolidityFormatter,
 };
 
-pub fn partial_evaluation(
+pub(crate) fn partial_evaluation(
     config: &InterfaceConfig,
     lir: &StreamIr,
 ) -> Result<Vec<(InterfaceFunction, Stmt)>, String> {
@@ -62,7 +63,7 @@ impl FunctionDefinition for (InterfaceFunction, Stmt) {
         f.stmt(self.1.clone())
     }
 
-    fn key(&self) -> crate::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::Cycle(self.0.name.clone())
     }
 
@@ -72,7 +73,7 @@ impl FunctionDefinition for (InterfaceFunction, Stmt) {
 }
 
 impl SolidityFormatter {
-    pub fn format_cycle_functions(
+    pub(crate) fn format_cycle_functions(
         &self,
         config: &InterfaceConfig,
         lir: StreamIr,

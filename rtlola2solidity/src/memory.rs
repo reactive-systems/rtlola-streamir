@@ -60,26 +60,26 @@ impl SolidityFormatter {
         match memory {
             StreamMemory::NoMemory => unreachable!(),
             StreamMemory::Static(buffer) | StreamMemory::Dynamic { buffer, .. } => match buffer {
-                streamir_lib::ir::memory::StreamBuffer::SingleValue => {
+                StreamBuffer::SingleValue => {
                     format!("{name}_buffer = {value};\n{name}_valid = true;")
                 }
-                streamir_lib::ir::memory::StreamBuffer::Bounded(_) => format!("{name}_buffer[{name}_current] = {value};\n{name}_valid[{name}_current] = true;"),
-                streamir_lib::ir::memory::StreamBuffer::UnBounded => unimplemented!("Unbounded streambuffer not implemented"),
+                StreamBuffer::Bounded(_) => format!("{name}_buffer[{name}_current] = {value};\n{name}_valid[{name}_current] = true;"),
+                StreamBuffer::UnBounded => unimplemented!("Unbounded streambuffer not implemented"),
             },
             StreamMemory::Instances { buffer, parameter: _ } => {
                 let parameter = self.param_access(sr);
                 match buffer {
-                    streamir_lib::ir::memory::StreamBuffer::SingleValue => {
+                    StreamBuffer::SingleValue => {
                         let mut res = format!("{name}_buffer{parameter}.{name}_buffer = {value};\n");
                         write!(res, "{name}_buffer{parameter}.{name}_valid = true;").unwrap();
                         res
                     }
-                    streamir_lib::ir::memory::StreamBuffer::Bounded(_) => {
+                    StreamBuffer::Bounded(_) => {
                         let mut res = format!("{name}_buffer{parameter}.{name}_buffer[{name}_buffer{parameter}.{name}_current] = {value};");
                         write!(res, "\n{name}_buffer{parameter}.{name}_valid[{name}_buffer{parameter}.{name}_current] = true;").unwrap();
                         res
                     },
-                    streamir_lib::ir::memory::StreamBuffer::UnBounded => unimplemented!("Unbounded streambuffer not implemented"),
+                    StreamBuffer::UnBounded => unimplemented!("Unbounded streambuffer not implemented"),
                 }
             },
         }

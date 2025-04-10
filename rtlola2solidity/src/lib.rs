@@ -1,3 +1,20 @@
+//! Provides a formatter for the StreamIR to generate Solidity code
+//! Requires the streamir-lib to parse a specification into StreamIR.
+//! At the moment, only event-based streams are supported.
+//!
+#![forbid(unused_must_use)]
+#![warn(
+    missing_docs,
+    missing_debug_implementations,
+    missing_copy_implementations,
+    trivial_casts,
+    trivial_numeric_casts,
+    unsafe_code,
+    unstable_features,
+    unused_import_braces,
+    unused_qualifications
+)]
+
 mod expressions;
 mod functions;
 mod guards;
@@ -26,6 +43,8 @@ use streamir_lib::{
     },
 };
 
+#[derive(Debug)]
+/// The main struct holding the required information for generating Rust code
 pub struct SolidityFormatter {
     config: InterfaceConfig,
     contract_name: String,
@@ -44,9 +63,13 @@ pub struct SolidityFormatter {
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy, Eq, PartialEq)]
+/// Defined the action if a trigger is violated in the contract
 pub enum TriggerAction {
+    /// Reverts the last input to the contract
     Revert,
+    /// Creates an event if a trigger is violated. The event is shared between all triggers.
     EmitSingle,
+    /// Creates an event if a trigger is violated. Each trigger has its own event.
     EmitMultiple,
 }
 
@@ -57,6 +80,10 @@ pub enum TriggerFunctionMode {
 }
 
 #[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
+#[allow(missing_docs)]
+/// Sorts the construct in the resulting files
+///
+/// Constructs with keys listed higher at the enum declaration below are sorted higher in the resulting output files.
 pub enum RequirementKey {
     SolidityHeader,
     TupleDefinition(Vec<Type>),
@@ -76,6 +103,10 @@ pub enum RequirementKey {
 }
 
 impl SolidityFormatter {
+    /// Construct a new SolidityFormatter for the given StreamIR, writing to `file`, optionally overwriting existing files.
+    ///
+    /// The `config` arguments specifies the general interface for the resulting contract, while `trigger_action` the interaction if a trigger is violated
+    /// that are included in the verdict.
     pub fn new(
         streamir: &StreamIr,
         config: InterfaceConfig,
