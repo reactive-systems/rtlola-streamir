@@ -1,5 +1,7 @@
 use anyhow::Context;
-use rtlola2solidity::{interface::InterfaceConfig, SolidityFormatter, TriggerAction};
+use rtlola2solidity::{
+    interface::InterfaceConfig, SolidityFormatter, TriggerAction, TriggerFunctionMode,
+};
 use std::path::PathBuf;
 use streamir_lib::{
     optimize, optimize_all, parse,
@@ -27,9 +29,12 @@ struct Args {
     #[clap(long, short, value_enum)]
     /// Whether to optimize the IR
     optimize: OptimizationLevel,
-    /// Whether a trigger throws revert
-    #[clap(long, short, value_enum, default_value_t=TriggerAction::EmitSingle)]
+    /// Whether a trigger throws revert or emits an event
+    #[clap(long, value_enum, default_value_t=TriggerAction::EmitMultiple)]
     trigger_action: TriggerAction,
+    /// Whether a function is generated for each trigger or only a single one
+    #[clap(long, value_enum, default_value_t=TriggerFunctionMode::Multiple)]
+    trigger_function_mode: TriggerFunctionMode,
     #[clap(long)]
     /// The path where the output contract is written to
     output_file: PathBuf,
@@ -55,7 +60,14 @@ fn main() -> anyhow::Result<()> {
         trigger_action,
         output_file,
         overwrite,
+        trigger_function_mode,
     } = Args::parse();
+
+    if trigger_action == TriggerAction::EmitMultiple
+        && trigger_function_mode == TriggerFunctionMode::Single
+    {
+        anyhow::bail!("Conflicting command line arguments: --trigger-action emit-multiple with --trigger-function-mode single")
+    }
 
     let parser_config = ParserConfig::from_path(spec_path).context("loading specification file")?;
     let parser_config = parser_config.with_memory_bound_mode(MemoryBoundMode::Dynamic);
@@ -102,6 +114,7 @@ fn main() -> anyhow::Result<()> {
         config,
         contract_name,
         trigger_action,
+        trigger_function_mode,
         output_file,
         overwrite,
     );

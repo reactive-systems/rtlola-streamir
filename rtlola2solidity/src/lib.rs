@@ -31,6 +31,7 @@ pub struct SolidityFormatter {
     contract_name: String,
     streams_with_iteration: HashSet<OutputReference>,
     trigger_action: TriggerAction,
+    trigger_function_mode: TriggerFunctionMode,
     output_idx: Mutex<HashMap<StreamReference, usize>>,
     sr2name: HashMap<StreamReference, String>,
     sr2memory: HashMap<StreamReference, StreamMemory>,
@@ -47,6 +48,12 @@ pub enum TriggerAction {
     Revert,
     EmitSingle,
     EmitMultiple,
+}
+
+#[derive(ValueEnum, Debug, Clone, Copy, Eq, PartialEq)]
+pub enum TriggerFunctionMode {
+    Single,
+    Multiple,
 }
 
 #[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
@@ -74,6 +81,7 @@ impl SolidityFormatter {
         config: InterfaceConfig,
         contract_name: String,
         trigger_action: TriggerAction,
+        trigger_function_mode: TriggerFunctionMode,
         file: PathBuf,
         overwrite: bool,
     ) -> Self {
@@ -99,6 +107,7 @@ impl SolidityFormatter {
             contract_name,
             streams_with_iteration,
             trigger_action,
+            trigger_function_mode,
             output_idx: Mutex::new(HashMap::new()),
             sr2name,
             sr2memory,

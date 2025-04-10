@@ -9,7 +9,7 @@ use streamir_lib::{
     ir::Type,
 };
 
-use crate::{RequirementKey, SolidityFormatter, TriggerAction};
+use crate::{RequirementKey, SolidityFormatter, TriggerAction, TriggerFunctionMode};
 
 impl SolidityFormatter {
     pub(crate) fn call_function<F: FunctionDefinition>(
@@ -103,8 +103,11 @@ impl std::fmt::Display for Visibility {
 pub(crate) struct TriggerFunction(pub usize, pub String);
 
 impl FunctionDefinition for TriggerFunction {
-    fn name(&self, _f: &SolidityFormatter) -> String {
-        format!("trigger{}", self.0)
+    fn name(&self, f: &SolidityFormatter) -> String {
+        match f.trigger_function_mode {
+            TriggerFunctionMode::Single => "trigger".into(),
+            TriggerFunctionMode::Multiple => format!("trigger{}", self.0),
+        }
     }
 
     fn header(&self, f: &SolidityFormatter) -> String {
@@ -112,20 +115,32 @@ impl FunctionDefinition for TriggerFunction {
     }
 
     fn body(self, f: &SolidityFormatter) -> String {
-        let action = match f.trigger_action {
-            TriggerAction::Revert => {
-                format!("revert(\"{}\");", self.1)
+        match f.trigger_function_mode {
+            TriggerFunctionMode::Single => match f.trigger_action {
+                TriggerAction::Revert => format!("revert();"),
+                TriggerAction::EmitSingle => {
+                    f.add_requirement(SingleTriggerEvent);
+                    "emit Trigger();".into()
+                }
+                TriggerAction::EmitMultiple => unreachable!(),
+            },
+            TriggerFunctionMode::Multiple => {
+                let action = match f.trigger_action {
+                    TriggerAction::Revert => {
+                        format!("revert(\"{}\");", self.1)
+                    }
+                    TriggerAction::EmitSingle => {
+                        f.add_requirement(SingleTriggerEvent);
+                        "emit Trigger();".into()
+                    }
+                    TriggerAction::EmitMultiple => {
+                        f.add_requirement(TriggerEvent(self.0));
+                        format!("emit Trigger{}();", self.0)
+                    }
+                };
+                format!("// {}\n{action}", self.1)
             }
-            TriggerAction::EmitSingle => {
-                f.add_requirement(SingleTriggerEvent);
-                "emit Trigger();".into()
-            }
-            TriggerAction::EmitMultiple => {
-                f.add_requirement(TriggerEvent(self.0));
-                format!("emit Trigger{}();", self.0)
-            }
-        };
-        format!("// {}\n{action}", self.1)
+        }
     }
 
     fn key(&self) -> RequirementKey {
