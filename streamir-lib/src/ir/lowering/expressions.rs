@@ -16,7 +16,11 @@ pub(super) fn convert_stream_expression(
 ) -> Result<Expr, LoweringError> {
     let mir::Expression { ty, kind } = expr;
 
-    let lir_ty = ty.into();
+    let lir_ty = match ty {
+        mir::Type::Option(inner) => *inner,
+        other => other,
+    }
+    .into();
 
     let lir_kind = match kind {
         mir::ExpressionKind::LoadConstant(c) => {

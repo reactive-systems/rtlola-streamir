@@ -62,7 +62,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         format!("{};", self.call_function(SpawnFunction { sr }, parameter))
     }
 
-    fn eval(&self, sr: OutputReference, with: Expr) -> String {
+    fn eval(&self, sr: OutputReference, with: Expr, idx: usize) -> String {
         if let Some(trigger_idx) = self.triggers.get(&sr) {
             let ExprKind::Constant(Constant::Str(msg)) = &with.kind else {
                 panic!("Trigger messages have to be static")
@@ -72,10 +72,6 @@ impl DefaultStmtFormatter for SolidityFormatter {
                 self.call_function(TriggerFunction(*trigger_idx, msg.into()), vec![])
             )
         } else {
-            let mut binding = self.output_idx.lock().unwrap();
-            let idx_counter = binding.entry(sr.sr()).or_default();
-            let idx = *idx_counter;
-            *idx_counter += 1;
             let parameter = self.get_parameter_from_iterator(StreamReference::Out(sr));
             let syn_accesses = self
                 .accesses(StreamReference::Out(sr))
@@ -173,14 +169,19 @@ impl DefaultStmtFormatter for SolidityFormatter {
         parameter_expr: Vec<Expr>,
         inner: streamir_lib::ir::Stmt,
     ) -> String {
-        let param_access = self.cycle_param_access(sr[0].sr());
+        assert!(sr
+            .iter()
+            .all(|o| self.stream_parameter(StreamReference::Out(*o))
+                == self.stream_parameter(StreamReference::Out(sr[0]))));
+        let param_access = self.param_access(sr[0].sr());
         let assignments = parameter_expr
             .into_iter()
-            .enumerate()
-            .map(|(i, expr)| {
+            .zip(self.stream_parameter(sr[0].sr()).unwrap())
+            .map(|(expr, param)| {
                 format!(
-                    "{} param{i} = {};",
+                    "{} {} = {};",
                     self.ty(expr.ty.clone()),
+                    param.name,
                     self.expr(expr)
                 )
             })

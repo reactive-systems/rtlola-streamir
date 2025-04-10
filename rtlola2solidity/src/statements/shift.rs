@@ -33,11 +33,14 @@ impl FunctionDefinition for ShiftFunction {
             .unwrap_or_else(|| 0);
         match self.0 {
             StreamReference::In(_) | StreamReference::Out(OutputReference::Unparameterized(_)) => {
-                format!("{name}_current = ({name}_current + 1) % {bound};")
+                format!(
+                    "{name}_current = ({name}_current + 1) % {bound};",
+                    bound = bound.max(1)
+                )
             }
             StreamReference::Out(OutputReference::Parameterized(_)) => {
                 let param_access = f.param_access(self.0);
-                format!("{name}_buffer{param_access}.{name}_current = ({name}_buffer{param_access}.{name}_current + 1) % {bound};")
+                format!("{name}_buffer{param_access}.{name}_current = ({name}_buffer{param_access}.{name}_current + 1) % {bound};", bound=bound.max(1))
             }
         }
     }

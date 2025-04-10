@@ -60,7 +60,22 @@ impl FunctionDefinition for (InterfaceFunction, Stmt) {
     }
 
     fn body(self, f: &SolidityFormatter) -> String {
+        let code_inputs = self
+            .0
+            .arguments
+            .iter()
+            .filter(|arg| !arg.parameter)
+            .map(|arg| {
+                format!(
+                    "{} {} = {};",
+                    f.ty(f.stream_type(StreamReference::In(arg.stream_ref)).clone()),
+                    arg.name,
+                    arg.source
+                )
+            })
+            .join("\n");
         vec![
+            Some(code_inputs),
             Some(f.stmt(self.1.clone())),
             (!f.outputs_verdict.is_empty()).then(|| OutputsVerdict.emit(f)),
         ]
@@ -75,6 +90,10 @@ impl FunctionDefinition for (InterfaceFunction, Stmt) {
 
     fn visibility(&self) -> Visibility {
         Visibility::Public
+    }
+
+    fn payable(&self) -> bool {
+        self.0.tags.contains(&"payable".to_string())
     }
 }
 

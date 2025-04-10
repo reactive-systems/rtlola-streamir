@@ -164,6 +164,8 @@ pub enum Stmt {
         sr: OutputReference,
         /// The stream expression of the eval-with clause
         with: Expr,
+        /// The index of the eval clause this statment originated from
+        idx: usize,
     },
     /// A statement closing an instance of an output stream
     /// To close a specific instance, the statement has to be inside an iterate/assign statement

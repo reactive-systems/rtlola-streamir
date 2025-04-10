@@ -26,7 +26,6 @@ mod types;
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
-    sync::Mutex,
 };
 
 use clap::ValueEnum;
@@ -51,7 +50,6 @@ pub struct SolidityFormatter {
     streams_with_iteration: HashSet<OutputReference>,
     trigger_action: TriggerAction,
     trigger_function_mode: TriggerFunctionMode,
-    output_idx: Mutex<HashMap<StreamReference, usize>>,
     sr2name: HashMap<StreamReference, String>,
     sr2memory: HashMap<StreamReference, StreamMemory>,
     sr2ty: HashMap<StreamReference, Type>,
@@ -145,7 +143,6 @@ impl SolidityFormatter {
             streams_with_iteration,
             trigger_action,
             trigger_function_mode,
-            output_idx: Mutex::new(HashMap::new()),
             sr2name,
             sr2memory,
             sr2ty,

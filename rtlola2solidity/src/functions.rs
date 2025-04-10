@@ -45,9 +45,10 @@ impl<F: FunctionDefinition> Requirement<SolidityFormatter> for (F,) {
             }
         };
         let mut res = format!(
-            "function {} {}{} {{\n",
+            "function {} {}{}{} {{\n",
             self.0.header(formatter),
             self.0.visibility(),
+            self.0.payable().then_some(" payable").unwrap_or(""),
             returns
         );
         writeln!(&mut res, "{}", self.0.body(formatter)).unwrap();
@@ -79,6 +80,10 @@ pub(crate) trait FunctionDefinition {
 
     fn visibility(&self) -> Visibility {
         Visibility::Private
+    }
+
+    fn payable(&self) -> bool {
+        false
     }
 
     fn returns(&self, _f: &SolidityFormatter) -> Vec<(Type, String)> {

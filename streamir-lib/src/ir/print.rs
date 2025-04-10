@@ -170,9 +170,9 @@ impl DefaultStmtFormatter for StreamIrPrinter<'_> {
         self.whitespace(&format!("spawn {} {with}", self.name(sr.sr())))
     }
 
-    fn eval(&self, sr: OutputReference, with: Expr) -> String {
+    fn eval(&self, sr: OutputReference, with: Expr, idx: usize) -> String {
         self.whitespace(&format!(
-            "eval {} with {}",
+            "eval_{idx} {} with {}",
             self.name(sr.sr()),
             self.expr(with)
         ))

@@ -38,7 +38,7 @@ pub trait StmtFormatter {
     ) -> Self::Return;
 
     /// The representation of [Stmt::Eval] in the target language
-    fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return;
+    fn eval(&self, sr: OutputReference, with: Expr, idx: usize) -> Self::Return;
 
     /// The representation of [Stmt::Close] in the target language
     fn close(
@@ -76,7 +76,7 @@ pub trait StmtFormatter {
                 local_frequencies,
                 windows,
             } => self.spawn(sr, with, local_frequencies, windows),
-            Stmt::Eval { sr, with } => self.eval(sr, with),
+            Stmt::Eval { sr, with, idx } => self.eval(sr, with, idx),
             Stmt::Close {
                 sr,
                 local_frequencies,
@@ -122,7 +122,7 @@ where
     ) -> String;
 
     /// The representation of [Stmt::Eval] in the target language
-    fn eval(&self, sr: OutputReference, with: Expr) -> String;
+    fn eval(&self, sr: OutputReference, with: Expr, idx: usize) -> String;
 
     /// The representation of [Stmt::Close] in the target language
     fn close(
@@ -185,8 +185,8 @@ impl<F: DefaultStmtFormatter> StmtFormatter for F {
         <Self as DefaultStmtFormatter>::spawn(self, sr, with, local_frequencies, windows)
     }
 
-    fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return {
-        <Self as DefaultStmtFormatter>::eval(self, sr, with)
+    fn eval(&self, sr: OutputReference, with: Expr, idx: usize) -> Self::Return {
+        <Self as DefaultStmtFormatter>::eval(self, sr, with, idx)
     }
 
     fn close(

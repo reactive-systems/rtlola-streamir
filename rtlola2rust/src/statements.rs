@@ -200,12 +200,12 @@ impl DefaultStmtFormatter for RustFormatter {
         }
     }
 
-    fn eval(&self, sr: OutputReference, with: Expr) -> String {
-        let mut eval_counter = self.eval_counter.lock().unwrap();
-        let entry = eval_counter.entry(sr).or_default();
-        let i = *entry;
-        *entry += 1;
-        let eval = EvalStatement { sr, expr: with, i };
+    fn eval(&self, sr: OutputReference, with: Expr, idx: usize) -> String {
+        let eval = EvalStatement {
+            sr,
+            expr: with,
+            i: idx,
+        };
         let instance = self
             .stream_parameter(sr.sr())
             .iter()

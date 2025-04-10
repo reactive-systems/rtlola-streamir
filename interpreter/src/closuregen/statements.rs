@@ -237,7 +237,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
         }
     }
 
-    fn eval(&self, sr: OutputReference, with: Expr) -> Self::Return {
+    fn eval(&self, sr: OutputReference, with: Expr, _idx: usize) -> Self::Return {
         let compiled_expr = self.expr(with);
         let windows = self.accept_values(StreamReference::Out(sr));
         match sr {

@@ -106,7 +106,27 @@ fn main() -> anyhow::Result<()> {
                 Box::new(RemoveClose),
             ],
         ),
-        OptimizationLevel::All => optimize_all(ir),
+        OptimizationLevel::All => optimize(
+            ir,
+            vec![
+                Box::new(CombineIf),
+                Box::new(SimplifyGuard),
+                Box::new(MoveCommonGuardsOutside),
+                Box::new(ImpliedGuards),
+                Box::new(SimplifyGuard),
+                Box::new(RemoveIfs),
+                Box::new(CombineSeq),
+                Box::new(MoveIfOutside),
+                Box::new(IterateAssign),
+                Box::new(CombineNestedIf),
+                Box::new(CombineIterate),
+                Box::new(RemoveIfs),
+                Box::new(RemoveShift),
+                Box::new(MemoryOptimizations),
+                Box::new(RemoveSpawn),
+                Box::new(RemoveClose),
+            ],
+        ),
     }
     .context("optimizing specification")?;
 

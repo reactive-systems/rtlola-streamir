@@ -55,7 +55,7 @@ impl EvaluateGuards {
     /// Remove all guards that will be never satisfied for an time-based event.
     pub fn only_time_based() -> Self {
         Self(Box::new(|g| match g {
-            Guard::Stream(_) => Some(false),
+            Guard::Stream(_) | Guard::FastAnd(_) | Guard::FastOr(_) => Some(false),
             _ => None,
         }))
     }

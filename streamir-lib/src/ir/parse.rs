@@ -50,7 +50,8 @@ fn parse_stmt_prime(input: &mut &str) -> winnow::ModalResult<Stmt> {
         preceded("input", cut_err(seq!(_: multispace1, dec_int))).context(StrContext::Label("input")).map(|(i,): (i32,)| Stmt::Input(i as usize)),
         preceded("eval", cut_err(seq!(_: multispace1, dec_int, _: multispace1, parse_expr))).context(StrContext::Label("eval")).map(|(i, expr): (i32,_)| Stmt::Eval {
             sr: OutputReference::Unparameterized(i as usize),
-            with: expr
+            with: expr,
+            idx: 0
         }),
         preceded("iterate", cut_err(seq!(_: multispace1, dec_int, _: multispace1, parse_stmt_prime))).context(StrContext::Label("iterate")).map(|(i,stmt): (i32,_)| Stmt::Iterate {
             sr: vec![OutputReference::Unparameterized(i as usize)],

@@ -50,7 +50,7 @@ use streamir_lib::{
         expressions::Expr,
         memory::{Memory, Parameter, StreamMemory},
         windows::Window,
-        LocalFreq, LocalFreqRef, OutputReference, StreamIr, StreamReference, Type, WindowReference,
+        LocalFreq, LocalFreqRef, StreamIr, StreamReference, Type, WindowReference,
     },
 };
 use tera::Tera;
@@ -74,7 +74,6 @@ pub struct RustFormatter {
     // for each expression we generate a separate function
     // this counter is incremented for each expression that is generated
     expr_counter: Mutex<HashMap<(Expr, Option<StreamReference>), usize>>,
-    eval_counter: Mutex<HashMap<OutputReference, usize>>,
     num_exprs: Mutex<usize>,
     tera: Tera,
     main: MainFunction,
@@ -159,7 +158,6 @@ impl RustFormatter {
             output_folder,
             expr_counter: Mutex::new(HashMap::new()),
             num_exprs: Mutex::new(0),
-            eval_counter: Mutex::new(HashMap::new()),
             tera,
             overwrite,
             main,

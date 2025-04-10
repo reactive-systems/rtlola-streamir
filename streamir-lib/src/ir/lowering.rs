@@ -390,43 +390,51 @@ impl StreamIr {
             clauses,
             eval_pacing: _,
         } = eval;
-        let shift = |_expr: Expression| Ok(Stmt::Shift(sr));
-        let eval = |expr: Expression| {
+        let shift = |_expr: Expression, _idx: usize| Ok(Stmt::Shift(sr));
+        let eval = |expr: Expression, idx: usize| {
             Ok::<Stmt, LoweringError>(Stmt::Eval {
                 sr: sr.out_idx(),
                 with: convert_stream_expression(expr, None, sr2sr)?,
+                idx,
             })
         };
         let mut local_freqs = Vec::new();
-        let mut construct = |f: Box<dyn Fn(Expression) -> Result<Stmt, LoweringError>>| {
+        let clauses = clauses.into_iter().enumerate().collect::<Vec<_>>();
+        let mut construct = |f: Box<dyn Fn(Expression, usize) -> Result<Stmt, LoweringError>>| {
             let mut clauses = clauses.clone();
             let last = clauses
                 .pop()
                 .map(
-                    |mir::EvalClause {
-                         condition,
-                         expression,
-                         pacing,
-                     }| {
+                    |(
+                        idx,
+                        mir::EvalClause {
+                            condition,
+                            expression,
+                            pacing,
+                        },
+                    )| {
                         let (guard, lref) =
                             Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
                         local_freqs.extend(lref);
-                        Ok(f(expression)?.filter(guard))
+                        Ok(f(expression, idx)?.filter(guard))
                     },
                 )
                 .unwrap();
             clauses.into_iter().rfold(
                 last,
                 |alt,
-                 mir::EvalClause {
-                     condition,
-                     expression,
-                     pacing,
-                 }| {
+                 (
+                    idx,
+                    mir::EvalClause {
+                        condition,
+                        expression,
+                        pacing,
+                    },
+                )| {
                     let (guard, lref) =
                         Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
                     local_freqs.extend(lref);
-                    Ok(f(expression)?.filter_else(guard, alt?))
+                    Ok(f(expression, idx)?.filter_else(guard, alt?))
                 },
             )
         };

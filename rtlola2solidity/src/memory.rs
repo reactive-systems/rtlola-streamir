@@ -16,7 +16,10 @@ impl SolidityFormatter {
             StreamMemory::Static(buffer) | StreamMemory::Dynamic { buffer, .. } => match buffer {
                 StreamBuffer::SingleValue => format!("{name}_valid"),
                 StreamBuffer::Bounded(bound) => {
-                    format!("{name}_valid[({name}_current + {offset}) % {bound}]")
+                    format!(
+                        "{name}_valid[({name}_current + {offset}) % {bound}]",
+                        bound = bound.max(&1)
+                    )
                 }
                 StreamBuffer::UnBounded => panic!("unsupported"),
             },
@@ -26,7 +29,7 @@ impl SolidityFormatter {
                     StreamBuffer::SingleValue => {
                         format!("{name}_buffer{param_access}.{name}_valid")
                     }
-                    StreamBuffer::Bounded(bound) => format!("{name}_buffer{param_access}.{name}_valid[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]"),
+                    StreamBuffer::Bounded(bound) => format!("{name}_buffer{param_access}.{name}_valid[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]", bound=bound.max(&1)),
                     StreamBuffer::UnBounded => {
                         unimplemented!("Unbounded stream buffer required in parametrization ")
                     }
@@ -44,21 +47,11 @@ impl SolidityFormatter {
             .collect()
     }
 
-    pub(crate) fn cycle_param_access(&self, sr: StreamReference) -> String {
-        self.sr2memory[&sr]
-            .parameters()
-            .unwrap()
-            .iter()
-            .enumerate()
-            .map(|(i, _)| format!("[param{i}]"))
-            .collect()
-    }
-
     pub(crate) fn set_buffer_value(&self, sr: StreamReference, value: &str) -> String {
         let memory = self.stream_memory(sr);
         let name = self.name(sr);
         match memory {
-            StreamMemory::NoMemory => unreachable!(),
+            StreamMemory::NoMemory => "".into(),
             StreamMemory::Static(buffer) | StreamMemory::Dynamic { buffer, .. } => match buffer {
                 StreamBuffer::SingleValue => {
                     format!("{name}_buffer = {value};\n{name}_valid = true;")

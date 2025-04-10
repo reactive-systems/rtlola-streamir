@@ -8,8 +8,8 @@ use streamir_lib::{
 use crate::SolidityFormatter;
 
 impl DefaultGuardFormatter for SolidityFormatter {
-    fn stream(&self, sr: StreamReference) -> String {
-        format!("has_{}", self.name(sr))
+    fn stream(&self, _sr: StreamReference) -> String {
+        unreachable!("partial evaluation")
     }
 
     fn alive(&self, sr: StreamReference) -> String {

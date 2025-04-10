@@ -35,7 +35,7 @@ mod schedule;
 #[cfg(test)]
 mod tests;
 mod value;
-mod verdict;
+pub mod verdict;
 
 type Time = Duration;
 
@@ -45,7 +45,7 @@ type Time = Duration;
 /// Consists of a list of optional values, where None indicates that the input stream does not receive a new
 /// value at that time.
 /// The list is sorted according to the stream reference index.
-pub struct Inputs(Vec<Option<Value>>);
+pub struct Inputs(pub Vec<Option<Value>>);
 
 /// Represents the main monitor struct holding the state of the monitor between evaluation cycles
 pub struct Monitor {
