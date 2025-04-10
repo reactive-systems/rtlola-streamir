@@ -60,6 +60,7 @@ pub struct SolidityFormatter {
     overwrite: bool,
     accesses: HashMap<StreamReference, Accesses>,
     triggers: HashMap<OutputReference, usize>,
+    outputs_verdict: Vec<StreamReference>,
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy, Eq, PartialEq)]
@@ -98,6 +99,7 @@ pub enum RequirementKey {
     TriggerEvent(usize),
     TriggerFunction(usize),
     UnpartialCycle,
+    VerdictEvent,
     Cycle(String),
     CloseContract,
 }
@@ -115,6 +117,7 @@ impl SolidityFormatter {
         trigger_function_mode: TriggerFunctionMode,
         file: PathBuf,
         overwrite: bool,
+        outputs_verdict: Vec<StreamReference>,
     ) -> Self {
         let streams_with_iteration = streamir
             .outputs()
@@ -148,6 +151,7 @@ impl SolidityFormatter {
             overwrite,
             accesses: streamir.accesses.clone(),
             triggers,
+            outputs_verdict,
         }
     }
 

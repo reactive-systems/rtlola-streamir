@@ -1,9 +1,9 @@
 use streamir_lib::{
     formatter::types::TypeFormatter,
-    ir::{memory::Parameter, StreamReference},
+    ir::{memory::Parameter, StreamReference, Type},
 };
 
-use crate::functions::FunctionDefinition;
+use crate::{functions::FunctionDefinition, RequirementKey};
 
 pub(crate) struct GetAccessFunction {
     pub sr: StreamReference,
@@ -45,6 +45,10 @@ impl FunctionDefinition for GetAccessFunction {
     }
 
     fn key(&self) -> crate::RequirementKey {
-        todo!()
+        RequirementKey::GetFunction(self.sr)
+    }
+
+    fn returns(&self, f: &crate::SolidityFormatter) -> Vec<(Type, String)> {
+        vec![(f.stream_type(self.sr).clone(), "value".into())]
     }
 }

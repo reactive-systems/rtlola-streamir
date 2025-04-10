@@ -11,7 +11,7 @@ use streamir_lib::{
 };
 
 use crate::{
-    functions::{FunctionDefinition, Visibility},
+    functions::{FunctionDefinition, OutputsVerdict, Visibility},
     RequirementKey, SolidityFormatter,
 };
 
@@ -60,7 +60,13 @@ impl FunctionDefinition for (InterfaceFunction, Stmt) {
     }
 
     fn body(self, f: &SolidityFormatter) -> String {
-        f.stmt(self.1.clone())
+        vec![
+            Some(f.stmt(self.1.clone())),
+            (!f.outputs_verdict.is_empty()).then(|| OutputsVerdict.emit(f)),
+        ]
+        .into_iter()
+        .flatten()
+        .join("\n")
     }
 
     fn key(&self) -> RequirementKey {

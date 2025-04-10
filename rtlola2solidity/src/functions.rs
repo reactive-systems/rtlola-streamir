@@ -1,5 +1,6 @@
 use std::fmt::Write;
 
+use crate::expressions::get_access::GetAccessFunction;
 use itertools::Itertools;
 use streamir_lib::{
     formatter::{
@@ -177,5 +178,63 @@ impl Requirement<SolidityFormatter> for TriggerEvent {
 
     fn format(self, _formatter: &SolidityFormatter) -> String {
         format!("event Trigger{}();", self.0)
+    }
+}
+
+pub(crate) struct OutputsVerdict;
+
+impl OutputsVerdict {
+    pub(crate) fn emit(&self, f: &SolidityFormatter) -> String {
+        f.add_requirement(Self);
+        let fields = f
+            .outputs_verdict
+            .iter()
+            .map(|sr| {
+                f.call_function(
+                    GetAccessFunction { sr: *sr },
+                    vec!["0".into(), f.default_value(f.stream_type(*sr)).into()],
+                )
+            })
+            .join(", ");
+        format!("emit Verdict( {fields} );")
+    }
+}
+
+impl SolidityFormatter {
+    fn default_value(&self, ty: &Type) -> &'static str {
+        match ty {
+            Type::Int(_) | Type::UInt(_) => "0",
+            Type::Bool => "false",
+            Type::Option(_) | Type::String => unreachable!(),
+            Type::Float32 | Type::Float64 => "0.0",
+            Type::Bytes | Type::Fixed(_) | Type::Tuple(_) | Type::UFixed(_) => {
+                panic!("unsupported in solidity")
+            }
+        }
+    }
+}
+
+impl Requirement<SolidityFormatter> for OutputsVerdict {
+    fn key(&self) -> <SolidityFormatter as FilesFormatter>::Key {
+        RequirementKey::VerdictEvent
+    }
+
+    fn file(&self, formatter: &SolidityFormatter) -> std::path::PathBuf {
+        formatter.file().into()
+    }
+
+    fn format(self, formatter: &SolidityFormatter) -> String {
+        let fields = formatter
+            .outputs_verdict
+            .iter()
+            .map(|s| {
+                format!(
+                    "{} {}",
+                    formatter.ty(formatter.stream_type(*s).clone()),
+                    formatter.name(*s)
+                )
+            })
+            .join(", ");
+        format!("event Verdict ( {fields} );")
     }
 }

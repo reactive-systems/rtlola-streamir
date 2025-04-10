@@ -1,4 +1,4 @@
-mod get_access;
+pub(crate) mod get_access;
 
 use get_access::GetAccessFunction;
 use streamir_lib::{

@@ -41,6 +41,9 @@ struct Args {
     /// Whether to overwrite already existing output files
     #[clap(long)]
     overwrite: bool,
+    /// Emit the given output streams at the end of each cycle evaluation (for testing purposes)
+    #[clap(long)]
+    output_streams: Vec<String>,
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy, Eq, PartialEq)]
@@ -61,6 +64,7 @@ fn main() -> anyhow::Result<()> {
         output_file,
         overwrite,
         trigger_function_mode,
+        output_streams,
     } = Args::parse();
 
     if trigger_action == TriggerAction::EmitMultiple
@@ -109,6 +113,21 @@ fn main() -> anyhow::Result<()> {
     let config = std::fs::read_to_string(config_file).context("reading config file")?;
     let config = InterfaceConfig::from_toml(&config).map_err(anyhow::Error::msg)?;
 
+    let output_streams = output_streams
+        .iter()
+        .flat_map(|s| s.split(','))
+        .map(|s| s.trim())
+        .map(|stream_name| {
+            optimized_ir
+                .sr2memory
+                .iter()
+                .find_map(|(sr, m)| (m.name == stream_name).then_some(*sr))
+                .ok_or_else(|| {
+                    anyhow::anyhow!("stream {stream_name} does not exist in the specification")
+                })
+        })
+        .collect::<anyhow::Result<_>>()?;
+
     let formatter = SolidityFormatter::new(
         &optimized_ir,
         config,
@@ -117,6 +136,7 @@ fn main() -> anyhow::Result<()> {
         trigger_function_mode,
         output_file,
         overwrite,
+        output_streams,
     );
 
     translate(optimized_ir, formatter).map_err(anyhow::Error::msg)
