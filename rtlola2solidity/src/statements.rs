@@ -4,6 +4,7 @@ use input::EvalInputFunction;
 use itertools::Itertools;
 use shift::ShiftFunction;
 use spawn::SpawnFunction;
+use std::fmt::Write;
 use streamir_lib::{
     formatter::{
         expressions::ExprFormatter,
@@ -56,17 +57,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         assert!(windows.is_empty());
         assert!(local_frequencies.is_empty());
         let parameter = with
-            .map(|expr| {
-                let parameter = self
-                    .stream_parameter(StreamReference::Out(sr))
-                    .expect("With clause without parameters");
-                expr.into_iter()
-                    .zip(parameter.iter())
-                    .map(|(expr, Parameter { name, ty })| {
-                        format!("{} {} = {}", self.ty(ty.clone()), name, self.expr(expr))
-                    })
-                    .collect()
-            })
+            .map(|expr| expr.into_iter().map(|expr| self.expr(expr)).collect())
             .unwrap_or_default();
         format!("{};", self.call_function(SpawnFunction { sr }, parameter))
     }
@@ -149,22 +140,31 @@ impl DefaultStmtFormatter for SolidityFormatter {
 
     fn iterate(&self, sr: Vec<OutputReference>, inner: streamir_lib::ir::Stmt) -> String {
         assert!(sr.iter().all(|sr| self.streams_with_iteration.contains(sr)));
-        let name = self.name(sr[0].sr());
-        let param_assignment = self
-            .stream_parameter(sr[0].sr())
-            .unwrap()
+        assert!(sr
             .iter()
-            .enumerate()
-            .map(|(i, param)| format!("{} param{i} = param._{i};", self.ty(param.ty.clone())))
-            .join("\n");
-        format!(
-            "for (uint i = 0; i < {name}_params.length; i++) {{
-            {name}Param memory param = {name}_params[i];
-            {param_assignment}
-    {}
-    }}",
-            self.stmt(inner)
-        )
+            .all(|o| self.stream_parameter(StreamReference::Out(*o))
+                == self.stream_parameter(StreamReference::Out(sr[0]))));
+        let name = self.name(sr[0].sr());
+        let parameter = self.stream_parameter(sr[0].sr()).unwrap();
+        let param_assignment = match parameter {
+            [] => unreachable!(),
+            [Parameter { ty, name: pname }] => {
+                format!("{} {pname} = {name}_params[i];", self.ty(ty.clone()),)
+            }
+            parameter => parameter
+                .iter()
+                .map(|Parameter { name: pname, ty }| {
+                    format!("{} {pname} = param.{pname};", self.ty(ty.clone()))
+                })
+                .join("\n"),
+        };
+        let mut res = format!("for (uint i = 0; i < {name}_params.length; i++) {{\n");
+        if parameter.len() > 1 {
+            writeln!(res, "{name}Param memory param = {name}_params[i];").unwrap()
+        }
+        writeln!(res, "{param_assignment}").unwrap();
+        writeln!(res, "{}\n}}", self.stmt(inner)).unwrap();
+        res
     }
 
     fn assign(

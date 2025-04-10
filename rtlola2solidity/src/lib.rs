@@ -75,8 +75,11 @@ pub enum TriggerAction {
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy, Eq, PartialEq)]
+/// The function interface for trigger functions
 pub enum TriggerFunctionMode {
+    /// One function for all triggers
     Single,
+    /// All trigger share a common function
     Multiple,
 }
 

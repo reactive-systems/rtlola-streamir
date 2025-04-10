@@ -143,14 +143,17 @@ impl Requirement<SolidityFormatter> for Memory {
                         format!("mapping ({ty} => {inner})")
                     });
                 let mut res = format!(
-                    "struct Buffer{name} {{\n{}\n{name}_spawned;\n}}",
+                    "struct Buffer{name} {{\n{}\nbool {name}_spawned;\n}}",
                     formatter.format_static_memory(self.0, buffer)
                 );
-                writeln!(res, "{mapping} {name}_buffer").unwrap();
+                writeln!(res, "{mapping} {name}_buffer;").unwrap();
                 if formatter.streams_with_iteration.contains(&self.0.out_idx()) {
                     match parameter.as_slice() {
                         [] => unreachable!(),
-                        [Parameter { name, ty }] => writeln!(res, "{ty}[] {name}_params").unwrap(),
+                        [Parameter { ty, .. }] => {
+                            writeln!(res, "{ty}[] {name}_params;", ty = formatter.ty(ty.clone()))
+                                .unwrap()
+                        }
                         parameters => {
                             let param_struct_fields = parameters
                                 .iter()
@@ -189,8 +192,7 @@ impl SolidityFormatter {
         self.stream_parameter(sr)
             .map(|p| {
                 p.iter()
-                    .enumerate()
-                    .map(|(i, _)| format!("p_{i}"))
+                    .map(|Parameter { name, .. }| name.to_string())
                     .collect()
             })
             .unwrap_or_default()

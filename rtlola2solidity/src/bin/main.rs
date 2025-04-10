@@ -26,7 +26,7 @@ struct Args {
     #[clap(long, short = 'n', default_value = "Contract")]
     /// The name of the resulting contract
     contract_name: String,
-    #[clap(long, short, value_enum)]
+    #[clap(long, short, value_enum, default_value_t = OptimizationLevel::PartialEval)]
     /// Whether to optimize the IR
     optimize: OptimizationLevel,
     /// Whether a trigger throws revert or emits an event

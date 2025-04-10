@@ -10,15 +10,19 @@ use streamir_lib::{
         files::FilesFormatter,
         types::TypeFormatter,
     },
-    ir::{expressions::Expr, StreamReference, Type, WindowReference},
+    ir::{expressions::Expr, OutputReference, StreamReference, Type, WindowReference},
 };
 
 use crate::{types::TupleType, SolidityFormatter};
 
 impl DefaultExprFormatter for SolidityFormatter {
     fn sync_access(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
-        assert!(parameters.is_empty());
-        self.name(sr).into()
+        match sr {
+            StreamReference::In(_) | StreamReference::Out(OutputReference::Unparameterized(_)) => {
+                self.name(sr).into()
+            }
+            StreamReference::Out(OutputReference::Parameterized(_)) => todo!(),
+        }
     }
 
     fn offset_access(

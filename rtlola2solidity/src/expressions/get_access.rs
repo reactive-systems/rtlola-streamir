@@ -44,7 +44,7 @@ impl FunctionDefinition for GetAccessFunction {
         )
     }
 
-    fn key(&self) -> crate::RequirementKey {
+    fn key(&self) -> RequirementKey {
         RequirementKey::GetFunction(self.sr)
     }
 
