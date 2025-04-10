@@ -26,8 +26,10 @@ impl SolidityFormatter {
                     StreamBuffer::SingleValue => {
                         format!("{name}_buffer{param_access}.{name}_valid")
                     }
-                    StreamBuffer::Bounded(_) => todo!(),
-                    StreamBuffer::UnBounded => todo!(),
+                    StreamBuffer::Bounded(bound) => format!("{name}_buffer{param_access}.{name}_valid[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]"),
+                    StreamBuffer::UnBounded => {
+                        unimplemented!("Unbounded stream buffer required in parametrization ")
+                    }
                 }
             }
         }
@@ -131,7 +133,36 @@ impl Requirement<SolidityFormatter> for Memory {
                 formatter.format_static_memory(self.0, buffer)
             ),
             StreamMemory::Instances { buffer, parameter } => {
-                todo!()
+                let parameter_ty = parameter
+                    .iter()
+                    .map(|Parameter { name: _, ty }| formatter.ty(ty.clone()))
+                    .collect::<Vec<_>>();
+                let mapping = parameter_ty
+                    .iter()
+                    .fold(format!("Buffer{name}"), |inner, ty| {
+                        format!("mapping ({ty} => {inner})")
+                    });
+                let mut res = format!(
+                    "struct Buffer{name} {{\n{}\n{name}_spawned;\n}}",
+                    formatter.format_static_memory(self.0, buffer)
+                );
+                writeln!(res, "{mapping} {name}_buffer").unwrap();
+                if formatter.streams_with_iteration.contains(&self.0.out_idx()) {
+                    match parameter.as_slice() {
+                        [] => unreachable!(),
+                        [Parameter { name, ty }] => writeln!(res, "{ty}[] {name}_params").unwrap(),
+                        parameters => {
+                            let param_struct_fields = parameters
+                                .iter()
+                                .map(|Parameter { name, ty }| {
+                                    format!("{ty} {name};", ty = formatter.ty(ty.clone()))
+                                })
+                                .collect::<String>();
+                            writeln!(res, "struct {name}Param {{ {param_struct_fields} }}\n{name}Param[] {name}_params;\n").unwrap();
+                        }
+                    }
+                }
+                res
             }
         }
     }
@@ -168,36 +199,4 @@ impl SolidityFormatter {
     pub(crate) fn accesses(&self, sr: StreamReference) -> &Accesses {
         &self.accesses[&sr]
     }
-
-    pub(crate) fn accessed_by(&self, sr: StreamReference) -> &Accesses {
-        &self.accessed_by[&sr]
-    }
-
-    // pub(crate) fn access_buffer_value(&self, sr: StreamReference, offset: &str) -> ProgramCode<Self> {
-    //     let memory = self.lir().stream_memory(sr);
-    //     let name = self.lir().name(sr);
-    //     match &memory.kind {
-    //         rtlola_compiler::lir::StreamMemoryKind::NoMemory => code_format!("{name}"), //look in stack memory
-    //         rtlola_compiler::lir::StreamMemoryKind::StaticBuffer(k)
-    //         | rtlola_compiler::lir::StreamMemoryKind::DynamicBuffer { kind: k, .. } => {
-    //             match k {
-    //                 BufferMemoryKind::LastValue => code_format!("{name}_buffer"),
-    //                 BufferMemoryKind::Bounded { bound } => {
-    //                     code_format!("{name}_buffer[({name}_current + {offset}) % {bound}]")
-    //                 },
-    //                 BufferMemoryKind::Unbounded => panic!("unsupported"),
-    //             }
-    //         },
-    //         rtlola_compiler::lir::StreamMemoryKind::Instances { instance_buffer: k, .. } => {
-    //             let param_access = self.param_access(sr);
-    //             match k {
-    //                 BufferMemoryKind::LastValue => code_format!("{name}_buffer{param_access}.{name}_buffer"),
-    //                 BufferMemoryKind::Bounded { bound } => {
-    //                     code_format!("{name}_buffer{param_access}.{name}_buffer[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]")
-    //                 },
-    //                 BufferMemoryKind::Unbounded => panic!("unsupported"),
-    //             }
-    //         },
-    //     }
-    // }
 }

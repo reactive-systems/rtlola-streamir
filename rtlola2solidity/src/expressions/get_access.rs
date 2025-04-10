@@ -1,7 +1,6 @@
-use itertools::Itertools;
 use streamir_lib::{
     formatter::types::TypeFormatter,
-    ir::{expressions::Expr, memory::Parameter, StreamReference},
+    ir::{memory::Parameter, StreamReference},
 };
 
 use crate::functions::FunctionDefinition;

@@ -4,7 +4,7 @@ use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use streamir_lib::{
     formatter::{files::FilesFormatter, statements::StmtFormatter, types::TypeFormatter},
-    ir::{InputReference, OutputReference, Stmt, StreamIr, StreamReference},
+    ir::{InputReference, Stmt, StreamIr, StreamReference},
     optimize,
     rewrite_rules::EvaluateGuards,
 };

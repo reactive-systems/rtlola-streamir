@@ -13,9 +13,7 @@ use std::{
 };
 
 use clap::ValueEnum;
-use include_dir::{include_dir, Dir, DirEntry};
-use interface::{partial_evaluation, InterfaceConfig};
-use itertools::Itertools;
+use interface::InterfaceConfig;
 use memory::Memory;
 use streamir_lib::{
     formatter::{
@@ -27,14 +25,12 @@ use streamir_lib::{
         Accesses, OutputReference, StreamIr, StreamReference, Type,
     },
 };
-use tera::Tera;
 
 pub struct SolidityFormatter {
     config: InterfaceConfig,
     contract_name: String,
     streams_with_iteration: HashSet<OutputReference>,
     trigger_action: TriggerAction,
-    required_outputs: Mutex<HashSet<StreamReference>>,
     output_idx: Mutex<HashMap<StreamReference, usize>>,
     sr2name: HashMap<StreamReference, String>,
     sr2memory: HashMap<StreamReference, StreamMemory>,
@@ -43,7 +39,6 @@ pub struct SolidityFormatter {
     construct_store: ConstructStore<Self>,
     overwrite: bool,
     accesses: HashMap<StreamReference, Accesses>,
-    accessed_by: HashMap<StreamReference, Accesses>,
     triggers: HashMap<OutputReference, usize>,
 }
 
@@ -104,7 +99,6 @@ impl SolidityFormatter {
             contract_name,
             streams_with_iteration,
             trigger_action,
-            required_outputs: Mutex::new(HashSet::new()),
             output_idx: Mutex::new(HashMap::new()),
             sr2name,
             sr2memory,
@@ -113,7 +107,6 @@ impl SolidityFormatter {
             construct_store,
             overwrite,
             accesses: streamir.accesses.clone(),
-            accessed_by: streamir.accessed_by.clone(),
             triggers,
         }
     }
