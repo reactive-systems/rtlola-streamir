@@ -12,7 +12,7 @@ use streamir_lib::{
         types::TypeFormatter,
     },
     ir::{
-        expressions::Expr,
+        expressions::{Constant, Expr, ExprKind},
         memory::{Parameter, StreamMemory},
         InputReference, Origin, OutputReference, StreamAccessKind, StreamReference,
     },
@@ -23,7 +23,7 @@ mod input;
 mod shift;
 mod spawn;
 
-use crate::SolidityFormatter;
+use crate::{functions::TriggerFunction, SolidityFormatter};
 
 impl DefaultStmtFormatter for SolidityFormatter {
     fn shift(&self, sr: StreamReference) -> String {
@@ -72,41 +72,51 @@ impl DefaultStmtFormatter for SolidityFormatter {
     }
 
     fn eval(&self, sr: OutputReference, with: Expr) -> String {
-        let mut binding = self.output_idx.lock().unwrap();
-        let idx_counter = binding.entry(sr.sr()).or_default();
-        let idx = *idx_counter;
-        *idx_counter += 1;
-        let parameter = self.get_parameter_from_iterator(StreamReference::Out(sr));
-        let syn_accesses = self
-            .accesses(StreamReference::Out(sr))
-            .iter()
-            .filter_map(|(sr, accesses)| {
-                let sync_accesses = accesses
-                    .iter()
-                    .filter(|(o, _a)| matches!(o, Origin::EvalWith(i) if *i == idx))
-                    .filter(|(_o, a)| matches!(a, StreamAccessKind::Sync))
-                    .collect::<Vec<_>>();
-                (!sync_accesses.is_empty()).then(|| sr)
-            })
-            .copied()
-            .collect::<Vec<_>>();
+        if let Some(trigger_idx) = self.triggers.get(&sr) {
+            let ExprKind::Constant(Constant::Str(msg)) = &with.kind else {
+                panic!("Trigger messages have to be static")
+            };
+            format!(
+                "{};",
+                self.call_function(TriggerFunction(*trigger_idx, msg.into()), vec![])
+            )
+        } else {
+            let mut binding = self.output_idx.lock().unwrap();
+            let idx_counter = binding.entry(sr.sr()).or_default();
+            let idx = *idx_counter;
+            *idx_counter += 1;
+            let parameter = self.get_parameter_from_iterator(StreamReference::Out(sr));
+            let syn_accesses = self
+                .accesses(StreamReference::Out(sr))
+                .iter()
+                .filter_map(|(sr, accesses)| {
+                    let sync_accesses = accesses
+                        .iter()
+                        .filter(|(o, _a)| matches!(o, Origin::EvalWith(i) if *i == idx))
+                        .filter(|(_o, a)| matches!(a, StreamAccessKind::Sync))
+                        .collect::<Vec<_>>();
+                    (!sync_accesses.is_empty()).then(|| sr)
+                })
+                .copied()
+                .collect::<Vec<_>>();
 
-        let parameter = parameter
-            .into_iter()
-            .chain(syn_accesses.iter().map(|sr| self.name(*sr).to_string()))
-            .collect();
+            let parameter = parameter
+                .into_iter()
+                .chain(syn_accesses.iter().map(|sr| self.name(*sr).to_string()))
+                .collect();
 
-        let ty = with.ty.clone();
-        let c = self.call_function(
-            EvalFunction {
-                sr: sr,
-                with,
-                idx,
-                syn_accesses,
-            },
-            parameter,
-        );
-        format!("{} {} = {c};", self.ty(ty), self.name(sr.sr()))
+            let ty = with.ty.clone();
+            let c = self.call_function(
+                EvalFunction {
+                    sr: sr,
+                    with,
+                    idx,
+                    syn_accesses,
+                },
+                parameter,
+            );
+            format!("{} {} = {c};", self.ty(ty), self.name(sr.sr()))
+        }
     }
 
     fn close(

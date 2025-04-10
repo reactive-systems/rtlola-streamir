@@ -9,7 +9,7 @@ use streamir_lib::{
     ir::Type,
 };
 
-use crate::{RequirementKey, SolidityFormatter};
+use crate::{RequirementKey, SolidityFormatter, TriggerAction};
 
 impl SolidityFormatter {
     pub(crate) fn call_function<F: FunctionDefinition>(
@@ -97,5 +97,70 @@ impl std::fmt::Display for Visibility {
             Visibility::Public => "public",
         };
         write!(f, "{}", s)
+    }
+}
+
+pub(crate) struct TriggerFunction(pub usize, pub String);
+
+impl FunctionDefinition for TriggerFunction {
+    fn name(&self, _f: &SolidityFormatter) -> String {
+        format!("trigger{}", self.0)
+    }
+
+    fn header(&self, f: &SolidityFormatter) -> String {
+        format!("{}()", self.name(f))
+    }
+
+    fn body(self, f: &SolidityFormatter) -> String {
+        let action = match f.trigger_action {
+            TriggerAction::Revert => {
+                format!("revert(\"{}\");", self.1)
+            }
+            TriggerAction::EmitSingle => {
+                f.add_requirement(SingleTriggerEvent);
+                "emit Trigger();".into()
+            }
+            TriggerAction::EmitMultiple => {
+                f.add_requirement(TriggerEvent(self.0));
+                format!("emit Trigger{}();", self.0)
+            }
+        };
+        format!("// {}\n{action}", self.1)
+    }
+
+    fn key(&self) -> RequirementKey {
+        RequirementKey::TriggerFunction(self.0)
+    }
+}
+
+pub(crate) struct SingleTriggerEvent;
+
+impl Requirement<SolidityFormatter> for SingleTriggerEvent {
+    fn key(&self) -> <SolidityFormatter as FilesFormatter>::Key {
+        RequirementKey::TriggerEvent(0)
+    }
+
+    fn file(&self, formatter: &SolidityFormatter) -> std::path::PathBuf {
+        formatter.file().into()
+    }
+
+    fn format(self, _formatter: &SolidityFormatter) -> String {
+        format!("event Trigger();")
+    }
+}
+
+pub(crate) struct TriggerEvent(usize);
+
+impl Requirement<SolidityFormatter> for TriggerEvent {
+    fn key(&self) -> <SolidityFormatter as FilesFormatter>::Key {
+        RequirementKey::TriggerEvent(self.0)
+    }
+
+    fn file(&self, formatter: &SolidityFormatter) -> std::path::PathBuf {
+        formatter.file().into()
+    }
+
+    fn format(self, _formatter: &SolidityFormatter) -> String {
+        format!("event Trigger{}();", self.0)
     }
 }

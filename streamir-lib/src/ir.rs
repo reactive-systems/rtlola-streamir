@@ -39,8 +39,8 @@ pub struct StreamIr {
     pub livetime_equivalences: LivetimeEquivalences,
     /// The precomputed schedule for global periodic output streams
     pub static_schedule: Option<StaticSchedule>,
-    /// The set of all output references, that represent triggers
-    pub triggers: HashSet<OutputReference>,
+    /// The mapping of all output references that represent triggers to the corresponding trigger reference
+    pub triggers: HashMap<OutputReference, usize>,
     /// The collection of streams this stream accesses non-transitively.  Includes this stream's spawn, evaluation condition, and close expressions.
     pub accesses: HashMap<StreamReference, Accesses>,
     /// The collection of streams that access the current stream non-transitively
@@ -95,7 +95,7 @@ impl StreamIr {
 
     /// Returns an iterator over all the output streams that represent triggers UNSORTED
     pub fn triggers(&self) -> impl Iterator<Item = OutputReference> + '_ {
-        self.outputs().filter(|o| self.triggers.contains(o))
+        self.outputs().filter(|o| self.triggers.contains_key(o))
     }
 
     /// Returns the total number of output streams in the specification

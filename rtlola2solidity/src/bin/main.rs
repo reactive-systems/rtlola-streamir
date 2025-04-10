@@ -1,5 +1,5 @@
 use anyhow::Context;
-use rtlola2solidity::{interface::InterfaceConfig, SolidityFormatter};
+use rtlola2solidity::{interface::InterfaceConfig, SolidityFormatter, TriggerAction};
 use std::path::PathBuf;
 use streamir_lib::{
     optimize, optimize_all, parse,
@@ -28,7 +28,7 @@ struct Args {
     /// Whether to optimize the IR
     optimize: OptimizationLevel,
     /// Whether a trigger throws revert
-    #[clap(long, short, value_enum, default_value_t=TriggerAction::Emit)]
+    #[clap(long, short, value_enum, default_value_t=TriggerAction::EmitSingle)]
     trigger_action: TriggerAction,
     #[clap(long)]
     /// The path where the output contract is written to
@@ -44,12 +44,6 @@ enum OptimizationLevel {
     Rewriting,
     Memory,
     All,
-}
-
-#[derive(ValueEnum, Debug, Clone, Copy, Eq, PartialEq)]
-enum TriggerAction {
-    Revert,
-    Emit,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -107,7 +101,7 @@ fn main() -> anyhow::Result<()> {
         &optimized_ir,
         config,
         contract_name,
-        trigger_action == TriggerAction::Revert,
+        trigger_action,
         output_file,
         overwrite,
     );

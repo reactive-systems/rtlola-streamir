@@ -12,6 +12,7 @@ use std::{
     sync::Mutex,
 };
 
+use clap::ValueEnum;
 use include_dir::{include_dir, Dir, DirEntry};
 use interface::{partial_evaluation, InterfaceConfig};
 use itertools::Itertools;
@@ -30,10 +31,9 @@ use tera::Tera;
 
 pub struct SolidityFormatter {
     config: InterfaceConfig,
-    tera: Tera,
     contract_name: String,
     streams_with_iteration: HashSet<OutputReference>,
-    revert_trigger: bool,
+    trigger_action: TriggerAction,
     required_outputs: Mutex<HashSet<StreamReference>>,
     output_idx: Mutex<HashMap<StreamReference, usize>>,
     sr2name: HashMap<StreamReference, String>,
@@ -44,6 +44,14 @@ pub struct SolidityFormatter {
     overwrite: bool,
     accesses: HashMap<StreamReference, Accesses>,
     accessed_by: HashMap<StreamReference, Accesses>,
+    triggers: HashMap<OutputReference, usize>,
+}
+
+#[derive(ValueEnum, Debug, Clone, Copy, Eq, PartialEq)]
+pub enum TriggerAction {
+    Revert,
+    EmitSingle,
+    EmitMultiple,
 }
 
 #[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
@@ -58,8 +66,8 @@ pub enum RequirementKey {
     #[allow(dead_code)]
     SyncFunction(StreamReference),
     GetFunction(StreamReference),
-    TriggerEvent,
-    TriggerFunction(String),
+    TriggerEvent(usize),
+    TriggerFunction(usize),
     UnpartialCycle,
     Cycle(String),
     CloseContract,
@@ -70,22 +78,10 @@ impl SolidityFormatter {
         streamir: &StreamIr,
         config: InterfaceConfig,
         contract_name: String,
-        revert_trigger: bool,
+        trigger_action: TriggerAction,
         file: PathBuf,
         overwrite: bool,
     ) -> Self {
-        let mut tera = Tera::default();
-        static TEMPLATE_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/templates");
-
-        for entry in TEMPLATE_DIR.find("**/*").unwrap() {
-            if let DirEntry::File(template) = entry {
-                tera.add_raw_template(
-                    template.path().to_str().unwrap(),
-                    template.contents_utf8().unwrap(),
-                )
-                .unwrap();
-            }
-        }
         let streams_with_iteration = streamir
             .outputs()
             .filter(|sr| streamir.stmt.contains_interate(*sr))
@@ -101,13 +97,13 @@ impl SolidityFormatter {
             .iter()
             .map(|(sr, m)| (*sr, m.buffer.clone()))
             .collect();
+        let triggers = streamir.triggers.clone();
         let construct_store = ConstructStore::default();
         Self {
             config,
-            tera,
             contract_name,
             streams_with_iteration,
-            revert_trigger,
+            trigger_action,
             required_outputs: Mutex::new(HashSet::new()),
             output_idx: Mutex::new(HashMap::new()),
             sr2name,
@@ -118,6 +114,7 @@ impl SolidityFormatter {
             overwrite,
             accesses: streamir.accesses.clone(),
             accessed_by: streamir.accessed_by.clone(),
+            triggers,
         }
     }
 

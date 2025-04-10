@@ -180,7 +180,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
 
         let triggers = triggers
             .into_iter()
-            .map(|t| sr2sr[&t.output_reference].out_idx())
+            .map(|t| (sr2sr[&t.output_reference].out_idx(), t.trigger_reference))
             .collect();
 
         Ok(StreamIr {
