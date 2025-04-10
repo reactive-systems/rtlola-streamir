@@ -30,7 +30,7 @@ impl RunOutput {
             .deserialize()
             .map(|r| r.map_err(|e| Error::from(format!("Error parsing monitor output: {e:?}"))))
             .map_ok(|mut map: HashMap<String, String>| {
-                map.values_mut().for_each(|v| Self::round_floats(v));
+                map.values_mut().for_each(Self::round_floats);
                 Verdict {
                     time: map
                         .remove("time")

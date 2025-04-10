@@ -28,11 +28,11 @@ impl FunctionDefinition for EvalFunction {
                     .map(|Parameter { name, ty }| format!("{} {name}", f.ty(ty.clone())))
                     .join(",")
             })
-            .unwrap_or_else(|| String::new());
+            .unwrap_or_else(String::new);
         format!(
             "{}({}{local_streams})",
             self.name(f),
-            if parameter == "" || local_streams == "" {
+            if parameter.is_empty() || local_streams.is_empty() {
                 parameter
             } else {
                 format!("{parameter}, ")
@@ -43,7 +43,7 @@ impl FunctionDefinition for EvalFunction {
     fn body(self, f: &SolidityFormatter) -> String {
         let mut res = String::new();
         let with = f.expr(self.with);
-        let new_value = format!("{}", f.name(self.sr.sr()));
+        let new_value = f.name(self.sr.sr());
         writeln!(res, "{new_value} = {with};").unwrap();
         writeln!(res, "{}", f.set_buffer_value(self.sr.sr(), &new_value)).unwrap();
         res

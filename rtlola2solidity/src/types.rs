@@ -1,4 +1,5 @@
 use itertools::Itertools;
+use std::fmt::Write;
 use streamir_lib::{
     formatter::{
         expressions::ExprFormatter,
@@ -14,11 +15,11 @@ impl TypeFormatter for SolidityFormatter {
     type Return = String;
 
     fn type_int(&self, bits: u16) -> Self::Return {
-        format!("int{bits}").into()
+        format!("int{bits}")
     }
 
     fn type_uint(&self, bits: u16) -> Self::Return {
-        format!("uint{bits}").into()
+        format!("uint{bits}")
     }
 
     fn type_bool(&self) -> Self::Return {
@@ -96,14 +97,13 @@ impl Requirement<SolidityFormatter> for TupleType {
 
     fn format(self, f: &SolidityFormatter) -> String {
         let name = self.ty(f);
-        let fields = self
-            .0
-            .iter()
-            .cloned()
-            .map(|ty| f.ty(ty))
-            .enumerate()
-            .map(|(i, ty)| format!("{ty} _{i};\n"))
-            .collect::<String>();
+        let fields = self.0.iter().cloned().map(|ty| f.ty(ty)).enumerate().fold(
+            String::new(),
+            |mut res, (i, ty)| {
+                write!(res, "{ty} _{i};\n").unwrap();
+                res
+            },
+        );
         format!("struct {name} {{\n{fields}\n}}")
     }
 }

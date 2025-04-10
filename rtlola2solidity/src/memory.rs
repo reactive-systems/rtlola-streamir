@@ -127,7 +127,7 @@ impl Requirement<SolidityFormatter> for Memory {
         let name = formatter.name(self.0);
         match formatter.stream_memory(self.0) {
             StreamMemory::NoMemory => "".into(),
-            StreamMemory::Static(buffer) => formatter.format_static_memory(self.0, &buffer),
+            StreamMemory::Static(buffer) => formatter.format_static_memory(self.0, buffer),
             StreamMemory::Dynamic { buffer, .. } => format!(
                 "{}\n{name}_spawned;",
                 formatter.format_static_memory(self.0, buffer)
@@ -193,7 +193,7 @@ impl SolidityFormatter {
                     .map(|(i, _)| format!("p_{i}"))
                     .collect()
             })
-            .unwrap_or_else(|| Vec::new())
+            .unwrap_or_else(Vec::new)
     }
 
     pub(crate) fn accesses(&self, sr: StreamReference) -> &Accesses {

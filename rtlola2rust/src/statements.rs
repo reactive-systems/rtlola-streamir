@@ -404,7 +404,7 @@ impl FunctionDefinition for ClearActivationsFunction {
 impl RustFormatter {
     fn update_windows(&self, target: StreamReference) -> String {
         self.sliding_windows()
-            .map(|w| WindowReference::Sliding(w))
+            .map(WindowReference::Sliding)
             .filter(|w| self.wref2window[w].target == target)
             .map(|wref| self.update_window(wref, false))
             .join("\n")

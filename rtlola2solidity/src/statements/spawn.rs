@@ -20,7 +20,7 @@ impl FunctionDefinition for SpawnFunction {
                     .map(|Parameter { name, ty }| format!("{} {name}", f.ty(ty.clone())))
                     .join(",")
             })
-            .unwrap_or_else(|| String::new());
+            .unwrap_or_else(String::new);
         format!("{}({parameter})", self.name(f))
     }
 

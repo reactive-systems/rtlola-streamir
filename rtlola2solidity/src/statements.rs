@@ -67,7 +67,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
                     })
                     .collect()
             })
-            .unwrap_or_else(|| Vec::new());
+            .unwrap_or_else(Vec::new);
         format!("{};", self.call_function(SpawnFunction { sr }, parameter))
     }
 
@@ -95,7 +95,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
                         .filter(|(o, _a)| matches!(o, Origin::EvalWith(i) if *i == idx))
                         .filter(|(_o, a)| matches!(a, StreamAccessKind::Sync))
                         .collect::<Vec<_>>();
-                    (!sync_accesses.is_empty()).then(|| sr)
+                    (!sync_accesses.is_empty()).then_some(sr)
                 })
                 .copied()
                 .collect::<Vec<_>>();
@@ -108,7 +108,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
             let ty = with.ty.clone();
             let c = self.call_function(
                 EvalFunction {
-                    sr: sr,
+                    sr,
                     with,
                     idx,
                     syn_accesses,

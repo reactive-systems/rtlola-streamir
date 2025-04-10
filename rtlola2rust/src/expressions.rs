@@ -286,7 +286,7 @@ impl RustFormatter {
                 let instance = &p.name;
                 format!(
                     ".get_instance(&{instance}).ok_or_else(|| {{ {} }})?",
-                    MonitorError::instance_not_found(sr, &instance, self)
+                    MonitorError::instance_not_found(sr, instance, self)
                 )
             }
             p => {
@@ -319,7 +319,7 @@ impl RustFormatter {
                 )
             }
         };
-        res += &format!(".cloned()");
+        res += ".cloned()";
         res
     }
 
@@ -336,7 +336,7 @@ impl RustFormatter {
             }
             p => {
                 format!(
-                    ".get_instance(&({},)).expect(\"Cannot happen! Checked by RTLola Typechecker\")",p.into_iter().join(",")
+                    ".get_instance(&({},)).expect(\"Cannot happen! Checked by RTLola Typechecker\")",p.iter().join(",")
                 )
             }
         };
@@ -356,7 +356,7 @@ impl RustFormatter {
             }
             p => {
                 format!(
-                    ".get_instance_mut(&({},)).expect(\"Cannot happen! Checked by RTLola Typechecker\")",p.into_iter().join(",")
+                    ".get_instance_mut(&({},)).expect(\"Cannot happen! Checked by RTLola Typechecker\")",p.iter().join(",")
                 )
             }
         };

@@ -255,7 +255,7 @@ impl Requirement<RustFormatter> for VerdictDisplay {
                         if *formatter.lola_stream_type(*sr) == Type::String {
                             r#"format!("\"{v}\"")"#
                         } else {
-                            "v.to_string()".into()
+                            "v.to_string()"
                         }
                     )
                 }
@@ -303,7 +303,7 @@ impl FunctionDefinition for VerdictConstructor {
                     )
                 }
             })
-            .chain([format!("time: monitor.time")])
+            .chain(["time: monitor.time".to_string()])
             .join(",\n");
         format!("Ok(Self {{\n{fields}\n}})")
     }

@@ -17,7 +17,7 @@ impl FunctionDefinition for ShiftFunction {
                     .map(|Parameter { name, ty }| format!("{} {name}", f.ty(ty.clone())))
                     .join(",")
             })
-            .unwrap_or_else(|| String::new());
+            .unwrap_or_else(String::new);
         format!("{}({parameter})", self.name(f))
     }
 
@@ -37,7 +37,7 @@ impl FunctionDefinition for ShiftFunction {
             }
             StreamReference::Out(OutputReference::Parameterized(_)) => {
                 let param_access = f.param_access(self.0);
-                format!("{name}_buffer{param_access}.{name}_current = ({name}_buffer{param_access}.{name}_current + 1) % {bound};").into()
+                format!("{name}_buffer{param_access}.{name}_current = ({name}_buffer{param_access}.{name}_current + 1) % {bound};")
             }
         }
     }

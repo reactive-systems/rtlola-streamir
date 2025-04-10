@@ -180,9 +180,9 @@ impl InterfaceConfig {
             additional_input,
         } = self;
         let functions = function
-            .into_iter()
+            .iter()
             .map(|function| {
-                let function = function.check(&additional_input, lir)?;
+                let function = function.check(additional_input, lir)?;
                 Ok(function)
             })
             .collect::<Result<Vec<InterfaceFunction>, String>>()?;
@@ -215,7 +215,7 @@ impl FunctionConfig {
         } = self;
 
         let arguments: Vec<_> = argument
-            .into_iter()
+            .iter()
             .map(|argument| argument.to_input(ir))
             .collect::<Result<Vec<InputSource>, String>>()?;
 

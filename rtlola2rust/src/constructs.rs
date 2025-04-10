@@ -293,7 +293,7 @@ impl<E: StructDefinition> Requirement<RustFormatter> for ST<E> {
             .0
             .decorator(formatter)
             .map(|s| format!("{s}\n"))
-            .unwrap_or_else(String::new);
+            .unwrap_or_default();
         format!("{decorator}{vis}struct {name} {{\n{fields}\n}}")
     }
 
@@ -375,7 +375,7 @@ impl<E: EnumDefinition> Requirement<RustFormatter> for ED<E> {
             .0
             .decorator(formatter)
             .map(|s| format!("{s}\n"))
-            .unwrap_or_else(String::new);
+            .unwrap_or_default();
         format!("{decorator}{vis}enum {name} {{\n{variants}\n}}")
     }
 

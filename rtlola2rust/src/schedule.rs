@@ -396,7 +396,7 @@ impl FunctionDefinition for QueueCollectAndAddFunction {
                     .then(|| "(_, _) => {}".into()),
             )
             .join(",\n");
-        vec![
+        [
             "spawned_streams.sort();",
             "let deadlines = spawned_streams.into_iter().fold(Vec::new(), |mut acc, deadline| {",
             "if let Some(last) = acc.last_mut() {",
@@ -472,7 +472,7 @@ impl FunctionDefinition for QueueRemoveFunction {
             )
             .join(",\n");
 
-        vec![
+        [
             "if !closed_streams.is_empty() {",
             "self.heap = self",
             ".heap",

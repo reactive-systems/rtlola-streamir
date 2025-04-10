@@ -29,14 +29,14 @@ impl DefaultGuardFormatter for RustFormatter {
     }
 
     fn dynamic(&self, expr: Expr) -> String {
-        let args = expr
+        let args: Vec<_> = expr
             .contains_parameter_access()
             .map(|sr| {
                 (0..self.parameter_arguments(sr).len())
                     .map(|i| self.cycle_parameter_name(i))
                     .collect()
             })
-            .unwrap_or_else(Vec::new);
+            .unwrap_or_default();
         format!(
             "{}?",
             self.call_self_function(DynamicGuard::new(expr, self), &args)

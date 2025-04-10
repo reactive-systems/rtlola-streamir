@@ -145,7 +145,7 @@ impl Requirement<SolidityFormatter> for SingleTriggerEvent {
     }
 
     fn format(self, _formatter: &SolidityFormatter) -> String {
-        format!("event Trigger();")
+        "event Trigger();".to_string()
     }
 }
 

@@ -165,7 +165,7 @@ impl StaticStreamBuffer {
     }
 
     fn constructor() -> String {
-        format!("StreamBuffer::new()")
+        "StreamBuffer::new()".to_string()
     }
 }
 
@@ -230,7 +230,7 @@ impl InstanceStreamBuffer {
     }
 
     fn constructor() -> String {
-        format!("InstanceStreamBuffer::new()")
+        "InstanceStreamBuffer::new()".to_string()
     }
 }
 
