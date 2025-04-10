@@ -31,7 +31,7 @@ impl FunctionDefinition for CloseFunction {
 
                 let mut res = String::new();
                 writeln!(res, "{name}_buffer{param_access}.{name}_spawned = true;").unwrap();
-                if f.streams_with_iteration.lock().unwrap().contains(&self.0) {
+                if f.streams_with_iteration.contains(&self.0) {
                     writeln!(
                         res,
                         "for (uint i = 0; i < {name}_params.length; i++) {{) {{"

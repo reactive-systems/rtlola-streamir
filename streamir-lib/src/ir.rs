@@ -639,3 +639,27 @@ impl Ord for Offset {
         }
     }
 }
+
+impl Stmt {
+    /// Returns whether the statment contains iteration over the given stream reference
+    pub fn contains_interate(&self, sr: OutputReference) -> bool {
+        match self {
+            Stmt::Skip
+            | Stmt::Shift(_)
+            | Stmt::Input(_)
+            | Stmt::Spawn { .. }
+            | Stmt::Close { .. }
+            | Stmt::Eval { .. } => false,
+            Stmt::Parallel(stmts) | Stmt::Seq(stmts) => {
+                stmts.iter().any(|s| s.contains_interate(sr))
+            }
+            Stmt::Iterate { sr: srs, stmt } => srs.contains(&sr) || stmt.contains_interate(sr),
+            Stmt::If(IfStmt {
+                guard: _,
+                cons,
+                alt,
+            }) => cons.contains_interate(sr) || alt.contains_interate(sr),
+            Stmt::Assign { stmt, .. } => stmt.contains_interate(sr),
+        }
+    }
+}

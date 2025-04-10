@@ -15,6 +15,7 @@ use std::{
 use include_dir::{include_dir, Dir, DirEntry};
 use interface::{partial_evaluation, InterfaceConfig};
 use itertools::Itertools;
+use memory::Memory;
 use streamir_lib::{
     formatter::{
         files::{ConstructStore, FilesFormatter},
@@ -31,7 +32,7 @@ pub struct SolidityFormatter {
     config: InterfaceConfig,
     tera: Tera,
     contract_name: String,
-    streams_with_iteration: Mutex<HashSet<OutputReference>>,
+    streams_with_iteration: HashSet<OutputReference>,
     revert_trigger: bool,
     required_outputs: Mutex<HashSet<StreamReference>>,
     output_idx: Mutex<HashMap<StreamReference, usize>>,
@@ -85,7 +86,10 @@ impl SolidityFormatter {
                 .unwrap();
             }
         }
-        let streams_with_iteration = Mutex::new(HashSet::new());
+        let streams_with_iteration = streamir
+            .outputs()
+            .filter(|sr| streamir.stmt.contains_interate(*sr))
+            .collect();
         let (sr2name, sr2ty) = streamir
             .sr2memory
             .iter()
@@ -152,9 +156,11 @@ impl StreamIrFormatter for SolidityFormatter {
             format!("contract {} {{", self.contract_name),
         );
         self.add_requirement_string(self.file(), RequirementKey::CloseContract, "}".into());
+        for stream in ir.streams() {
+            self.add_requirement(Memory(stream));
+        }
         self.format_cycle_functions(&self.config, ir)?;
 
-        // TODO: memory
         self.generate_files().unwrap();
         Ok(())
     }

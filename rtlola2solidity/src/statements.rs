@@ -28,7 +28,7 @@ use crate::SolidityFormatter;
 impl DefaultStmtFormatter for SolidityFormatter {
     fn shift(&self, sr: StreamReference) -> String {
         let parameter = self.get_parameter_from_iterator(sr);
-        self.call_function(ShiftFunction(sr), parameter)
+        format!("{};", self.call_function(ShiftFunction(sr), parameter))
     }
 
     fn input(&self, sr: InputReference) -> String {
@@ -73,7 +73,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
 
     fn eval(&self, sr: OutputReference, with: Expr) -> String {
         let mut binding = self.output_idx.lock().unwrap();
-        let idx_counter = binding.get_mut(&sr.sr()).unwrap();
+        let idx_counter = binding.entry(sr.sr()).or_default();
         let idx = *idx_counter;
         *idx_counter += 1;
         let parameter = self.get_parameter_from_iterator(StreamReference::Out(sr));
@@ -83,10 +83,10 @@ impl DefaultStmtFormatter for SolidityFormatter {
             .filter_map(|(sr, accesses)| {
                 let sync_accesses = accesses
                     .iter()
-                    .filter(|(o, a)| matches!(o, Origin::EvalWith(i) if *i == idx))
-                    .filter(|(o, a)| matches!(a, StreamAccessKind::Sync))
+                    .filter(|(o, _a)| matches!(o, Origin::EvalWith(i) if *i == idx))
+                    .filter(|(_o, a)| matches!(a, StreamAccessKind::Sync))
                     .collect::<Vec<_>>();
-                sync_accesses.is_empty().then(|| sr)
+                (!sync_accesses.is_empty()).then(|| sr)
             })
             .copied()
             .collect::<Vec<_>>();
@@ -96,16 +96,17 @@ impl DefaultStmtFormatter for SolidityFormatter {
             .chain(syn_accesses.iter().map(|sr| self.name(*sr).to_string()))
             .collect();
 
-        self.call_function(
+        let ty = with.ty.clone();
+        let c = self.call_function(
             EvalFunction {
                 sr: sr,
                 with,
                 idx,
-                is_syn_accessed: syn_accesses.is_empty(),
                 syn_accesses,
             },
             parameter,
-        )
+        );
+        format!("{} {} = {c};", self.ty(ty), self.name(sr.sr()))
     }
 
     fn close(
@@ -141,6 +142,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         sr: Vec<streamir_lib::ir::OutputReference>,
         inner: streamir_lib::ir::Stmt,
     ) -> String {
+        assert!(sr.iter().all(|sr| self.streams_with_iteration.contains(sr)));
         let name = self.name(sr[0].sr());
         let param_assignment = self
             .stream_parameter(sr[0].sr())

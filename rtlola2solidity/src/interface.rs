@@ -9,7 +9,10 @@ use streamir_lib::{
     rewrite_rules::EvaluateGuards,
 };
 
-use crate::{functions::FunctionDefinition, RequirementKey, SolidityFormatter};
+use crate::{
+    functions::{FunctionDefinition, Visibility},
+    RequirementKey, SolidityFormatter,
+};
 
 pub fn partial_evaluation(
     config: &InterfaceConfig,
@@ -40,7 +43,7 @@ impl FunctionDefinition for (InterfaceFunction, Stmt) {
 
     fn header(&self, f: &SolidityFormatter) -> String {
         format!(
-            "public {}({})",
+            "{}({})",
             self.name(f),
             self.0
                 .arguments
@@ -61,6 +64,10 @@ impl FunctionDefinition for (InterfaceFunction, Stmt) {
 
     fn key(&self) -> crate::RequirementKey {
         RequirementKey::Cycle(self.0.name.clone())
+    }
+
+    fn visibility(&self) -> Visibility {
+        Visibility::Public
     }
 }
 

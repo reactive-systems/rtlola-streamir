@@ -32,7 +32,7 @@ impl FunctionDefinition for SpawnFunction {
                 let param_access = f.param_access(streamir_lib::ir::StreamReference::Out(self.sr));
 
                 let mut res = String::new();
-                if f.streams_with_iteration.lock().unwrap().contains(&self.sr) {
+                if f.streams_with_iteration.contains(&self.sr) {
                     writeln!(res, "if (!{name}_buffer{param_access}.{name}_spawned) {{").unwrap();
                     let p = match f
                         .stream_parameter(streamir_lib::ir::StreamReference::Out(self.sr))

@@ -44,7 +44,7 @@ impl<F: FunctionDefinition> Requirement<SolidityFormatter> for (F,) {
             }
         };
         let mut res = format!(
-            "{} {}{} {{",
+            "function {} {}{} {{\n",
             self.0.header(formatter),
             self.0.visibility(),
             returns
@@ -80,19 +80,21 @@ pub(crate) trait FunctionDefinition {
         Visibility::Private
     }
 
-    fn returns(&self, f: &SolidityFormatter) -> Vec<(Type, String)> {
+    fn returns(&self, _f: &SolidityFormatter) -> Vec<(Type, String)> {
         vec![]
     }
 }
 
 pub(crate) enum Visibility {
     Private,
+    Public,
 }
 
 impl std::fmt::Display for Visibility {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
             Visibility::Private => "private",
+            Visibility::Public => "public",
         };
         write!(f, "{}", s)
     }

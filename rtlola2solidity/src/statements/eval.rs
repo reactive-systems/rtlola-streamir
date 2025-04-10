@@ -12,7 +12,6 @@ pub(super) struct EvalFunction {
     pub(super) with: Expr,
     pub(super) idx: usize,
     pub(super) syn_accesses: Vec<StreamReference>,
-    pub(super) is_syn_accessed: bool,
 }
 
 impl FunctionDefinition for EvalFunction {
@@ -32,19 +31,19 @@ impl FunctionDefinition for EvalFunction {
             .unwrap_or_else(|| String::new());
         format!(
             "{}({}{local_streams})",
+            self.name(f),
             if parameter == "" || local_streams == "" {
                 parameter
             } else {
                 format!("{parameter}, ")
             },
-            self.name(f)
         )
     }
 
     fn body(self, f: &SolidityFormatter) -> String {
         let mut res = String::new();
         let with = f.expr(self.with);
-        let new_value = format!("{}_new_value", f.name(self.sr.sr()));
+        let new_value = format!("{}", f.name(self.sr.sr()));
         writeln!(res, "{new_value} = {with};").unwrap();
         writeln!(res, "{}", f.set_buffer_value(self.sr.sr(), &new_value)).unwrap();
         res
@@ -59,13 +58,9 @@ impl FunctionDefinition for EvalFunction {
     }
 
     fn returns(&self, f: &SolidityFormatter) -> Vec<(streamir_lib::ir::Type, String)> {
-        if self.is_syn_accessed {
-            vec![(
-                f.stream_type(self.sr.sr()).clone(),
-                f.name(self.sr.sr()).to_string(),
-            )]
-        } else {
-            Vec::new()
-        }
+        vec![(
+            f.stream_type(self.sr.sr()).clone(),
+            f.name(self.sr.sr()).to_string(),
+        )]
     }
 }

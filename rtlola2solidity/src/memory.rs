@@ -91,7 +91,10 @@ impl SolidityFormatter {
             StreamMemory::Static(buffer) | StreamMemory::Dynamic { buffer, .. } => match buffer {
                 StreamBuffer::SingleValue => format!("{name}_buffer"),
                 StreamBuffer::Bounded(bound) => {
-                    format!("{name}_buffer[({name}_current + {offset}) % {bound}]")
+                    format!(
+                        "{name}_buffer[({name}_current + {offset}) % {}]",
+                        bound.max(&1)
+                    )
                 }
                 StreamBuffer::UnBounded => panic!("unsupported"),
             },
@@ -99,7 +102,7 @@ impl SolidityFormatter {
                 let param_access = self.param_access(sr);
                 match buffer {
                 StreamBuffer::SingleValue => format!("{name}_buffer{param_access}.{name}_buffer"),
-                StreamBuffer::Bounded(bound) => format!("{name}_buffer{param_access}.{name}_buffer[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]"),
+                StreamBuffer::Bounded(bound) => format!("{name}_buffer{param_access}.{name}_buffer[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]", bound=bound.max(&1)),
                 StreamBuffer::UnBounded => panic!("unsupported")
             }
             }
@@ -107,7 +110,7 @@ impl SolidityFormatter {
     }
 }
 
-pub(crate) struct Memory(StreamReference);
+pub(crate) struct Memory(pub StreamReference);
 
 impl Requirement<SolidityFormatter> for Memory {
     fn key(&self) -> <SolidityFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
@@ -144,7 +147,8 @@ impl SolidityFormatter {
             ),
             StreamBuffer::Bounded(bound) => format!(
                 "{}[{bound}] {name}_buffer;bool[{bound}] {name}_valid;uint64 {name}_current;",
-                self.ty(self.stream_type(sr).to_owned())
+                self.ty(self.stream_type(sr).to_owned()),
+                bound = bound.max(&1)
             ),
             StreamBuffer::UnBounded => panic!("unsupported"),
         }
