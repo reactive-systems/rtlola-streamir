@@ -74,15 +74,15 @@ fn main() -> anyhow::Result<()> {
     }
 
     let parser_config = ParserConfig::from_path(spec_path).context("loading specification file")?;
-    let parser_config = if optimize_level == OptimizationLevel::All
-        || optimize_level == OptimizationLevel::Memory
-    {
-        parser_config.with_memory_bound_mode(MemoryBoundMode::Dynamic)
-    } else {
-        parser_config.with_memory_bound_mode(MemoryBoundMode::Dynamic)
-    };
+    // let parser_config = if optimize_level == OptimizationLevel::All
+    //     || optimize_level == OptimizationLevel::Memory
+    // {
+    //     parser_config.with_memory_bound_mode(MemoryBoundMode::Static)
+    // } else {
+    //     parser_config.with_memory_bound_mode(MemoryBoundMode::Static)
+    // };
 
-    let ir = parse(parser_config).context("parsing specification to StreamIR")?;
+    let ir = parse(&parser_config).context("parsing specification to StreamIR")?;
 
     let optimized_ir = match optimize_level {
         OptimizationLevel::PartialEval => Ok(ir),

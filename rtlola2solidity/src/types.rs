@@ -75,7 +75,7 @@ impl TupleType {
 
     pub(crate) fn expr(&self, exprs: Vec<Expr>, f: &SolidityFormatter) -> String {
         format!(
-            "{}({})",
+            "{}({{{}}})",
             self.ty(f),
             exprs
                 .into_iter()
@@ -105,5 +105,14 @@ impl Requirement<SolidityFormatter> for TupleType {
             },
         );
         format!("struct {name} {{\n{fields}\n}}")
+    }
+}
+
+impl SolidityFormatter {
+    pub(crate) fn type_with_storage(&self, ty: Type) -> String {
+        match ty {
+            ty @ Type::Tuple(_) => format!("{} memory", self.ty(ty)),
+            other => self.ty(other),
+        }
     }
 }

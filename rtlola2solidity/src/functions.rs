@@ -10,7 +10,7 @@ use streamir_lib::{
     ir::Type,
 };
 
-use crate::{RequirementKey, SolidityFormatter, TriggerAction, TriggerFunctionMode};
+use crate::{RequirementKey, SolidityFormatter, TriggerAction};
 
 impl SolidityFormatter {
     pub(crate) fn call_function<F: FunctionDefinition>(
@@ -39,7 +39,7 @@ impl<F: FunctionDefinition> Requirement<SolidityFormatter> for (F,) {
             returns => {
                 let returns = returns
                     .iter()
-                    .map(|(ty, name)| format!("{} {name}", formatter.ty(ty.clone())))
+                    .map(|(ty, name)| format!("{} {name}", formatter.type_with_storage(ty.clone())))
                     .join(", ");
                 format!(" returns ({returns})")
             }
@@ -98,7 +98,6 @@ pub(crate) trait FunctionDefinition {
 
 pub(crate) enum FunctionStateMutability {
     None, // no annotation
-    Pure,
     View,
 }
 
@@ -106,7 +105,6 @@ impl std::fmt::Display for FunctionStateMutability {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             FunctionStateMutability::None => Ok(()),
-            FunctionStateMutability::Pure => write!(f, " pure"),
             FunctionStateMutability::View => write!(f, " view"),
         }
     }

@@ -113,7 +113,11 @@ impl DefaultStmtFormatter for SolidityFormatter {
                 },
                 parameter,
             );
-            format!("{} {} = {c};", self.ty(ty), self.name(sr.sr()))
+            format!(
+                "{} {} = {c};",
+                self.type_with_storage(ty),
+                self.name(sr.sr())
+            )
         }
     }
 

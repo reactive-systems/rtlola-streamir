@@ -59,15 +59,8 @@ impl DefaultExprFormatter for SolidityFormatter {
         )
     }
 
-    fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
-        self.call_function(
-            GetAccessFunction { sr },
-            parameters
-                .into_iter()
-                .map(|p| self.expr(p))
-                .chain(["0".into(), self.expr(default)])
-                .collect(),
-        )
+    fn get_access(&self, _sr: StreamReference, _default: Expr, _parameters: Vec<Expr>) -> String {
+        unimplemented!()
     }
 
     fn is_fresh(&self, _sr: StreamReference, _parameters: Vec<Expr>) -> String {
