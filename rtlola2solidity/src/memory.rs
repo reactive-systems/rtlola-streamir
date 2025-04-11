@@ -41,10 +41,12 @@ impl SolidityFormatter {
     pub(crate) fn param_access(&self, sr: StreamReference) -> String {
         self.sr2memory[&sr]
             .parameters()
-            .unwrap()
-            .iter()
-            .map(|Parameter { name, ty: _ }| format!("[{name}]"))
-            .collect()
+            .map(|p| {
+                p.iter()
+                    .map(|Parameter { name, ty: _ }| format!("[{name}]"))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub(crate) fn set_buffer_value(&self, sr: StreamReference, value: &str) -> String {
@@ -78,7 +80,12 @@ impl SolidityFormatter {
         }
     }
 
-    pub(crate) fn access_buffer_value(&self, sr: StreamReference, offset: &str) -> String {
+    pub(crate) fn access_buffer_value(
+        &self,
+        sr: StreamReference,
+        offset: &str,
+        param_access: String,
+    ) -> String {
         let memory = self.stream_memory(sr);
         let name = self.name(sr);
         match memory {
@@ -94,7 +101,6 @@ impl SolidityFormatter {
                 StreamBuffer::UnBounded => panic!("unsupported"),
             },
             StreamMemory::Instances { buffer, .. } => {
-                let param_access = self.param_access(sr);
                 match buffer {
                 StreamBuffer::SingleValue => format!("{name}_buffer{param_access}.{name}_buffer"),
                 StreamBuffer::Bounded(bound) => format!("{name}_buffer{param_access}.{name}_buffer[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]", bound=bound.max(&1)),
@@ -119,7 +125,13 @@ impl Requirement<SolidityFormatter> for Memory {
     fn format(self, formatter: &SolidityFormatter) -> String {
         let name = formatter.name(self.0);
         match formatter.stream_memory(self.0) {
-            StreamMemory::NoMemory => "".into(),
+            StreamMemory::NoMemory => {
+                if formatter.stream_parameter(self.0).is_some() {
+                    formatter.format_static_memory(self.0, &StreamBuffer::SingleValue)
+                } else {
+                    "".into()
+                }
+            }
             StreamMemory::Static(buffer) => formatter.format_static_memory(self.0, buffer),
             StreamMemory::Dynamic { buffer, .. } => format!(
                 "{}\n{name}_spawned;",
@@ -141,22 +153,13 @@ impl Requirement<SolidityFormatter> for Memory {
                 );
                 writeln!(res, "{mapping} {name}_buffer;").unwrap();
                 if formatter.streams_with_iteration.contains(&self.0.out_idx()) {
-                    match parameter.as_slice() {
-                        [] => unreachable!(),
-                        [Parameter { ty, .. }] => {
-                            writeln!(res, "{ty}[] {name}_params;", ty = formatter.ty(ty.clone()))
-                                .unwrap()
-                        }
-                        parameters => {
-                            let param_struct_fields = parameters
-                                .iter()
-                                .map(|Parameter { name, ty }| {
-                                    format!("{ty} {name};", ty = formatter.ty(ty.clone()))
-                                })
-                                .collect::<String>();
-                            writeln!(res, "struct {name}Param {{ {param_struct_fields} }}\n{name}Param[] {name}_params;\n").unwrap();
-                        }
-                    }
+                    let param_struct_fields = parameter
+                        .iter()
+                        .map(|Parameter { name, ty }| {
+                            format!("{ty} {name};", ty = formatter.ty(ty.clone()))
+                        })
+                        .collect::<String>();
+                    writeln!(res, "struct {name}Param {{ {param_struct_fields} }}\n{name}Param[] {name}_params;\n").unwrap();
                 }
                 res
             }

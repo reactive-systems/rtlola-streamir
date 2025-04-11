@@ -115,7 +115,9 @@ impl RewriteRule for CombineIterate {
                     |mut assigned: Vec<(Vec<OutputReference>, Vec<Expr>, Vec<Stmt>)>,
                      (sr, expr, stmt)| {
                         if let Some((srs, _, stmt2)) = assigned.iter_mut().find(|(_, expr1, _)| {
-                            expr.iter().zip(expr1.iter()).all(|(e1, e2)| e1.eq(e2))
+                            expr.iter()
+                                .zip_longest(expr1.iter())
+                                .all(|r| r.both().map(|(a, b)| a.eq(b)).unwrap_or_default())
                         }) {
                             stmt2.push(*stmt);
                             srs.extend(sr);

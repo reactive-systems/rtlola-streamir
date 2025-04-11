@@ -34,19 +34,14 @@ impl FunctionDefinition for SpawnFunction {
                 let mut res = String::new();
                 if f.streams_with_iteration.contains(&self.sr) {
                     writeln!(res, "if (!{name}_buffer{param_access}.{name}_spawned) {{").unwrap();
-                    let p = match f
-                        .stream_parameter(streamir_lib::ir::StreamReference::Out(self.sr))
-                        .unwrap()
-                    {
-                        [] => unreachable!("used paramtererized stream with no paramters"),
-                        [Parameter { name, .. }] => name,
-                        p => &format!(
-                            "{name}Param({{ {} }})",
-                            p.iter()
-                                .map(|Parameter { name, .. }| format!("{name}: {name}"))
-                                .join(",")
-                        ),
-                    };
+                    let p = &format!(
+                        "{name}Param({{ {} }})",
+                        f.stream_parameter(streamir_lib::ir::StreamReference::Out(self.sr))
+                            .unwrap()
+                            .iter()
+                            .map(|Parameter { name, .. }| format!("{name}: {name}"))
+                            .join(",")
+                    );
                     writeln!(res, "{name}_params.push({p});",).unwrap();
                     writeln!(res, "}}").unwrap();
                 }

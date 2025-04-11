@@ -45,9 +45,10 @@ impl<F: FunctionDefinition> Requirement<SolidityFormatter> for (F,) {
             }
         };
         let mut res = format!(
-            "function {} {}{}{} {{\n",
+            "function {}{}{}{}{} {{\n",
             self.0.header(formatter),
             self.0.visibility(),
+            self.0.mutability(),
             self.0.payable().then_some(" payable").unwrap_or(""),
             returns
         );
@@ -89,6 +90,26 @@ pub(crate) trait FunctionDefinition {
     fn returns(&self, _f: &SolidityFormatter) -> Vec<(Type, String)> {
         vec![]
     }
+
+    fn mutability(&self) -> FunctionStateMutability {
+        FunctionStateMutability::None
+    }
+}
+
+pub(crate) enum FunctionStateMutability {
+    None, // no annotation
+    Pure,
+    View,
+}
+
+impl std::fmt::Display for FunctionStateMutability {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FunctionStateMutability::None => Ok(()),
+            FunctionStateMutability::Pure => write!(f, " pure"),
+            FunctionStateMutability::View => write!(f, " view"),
+        }
+    }
 }
 
 pub(crate) enum Visibility {
@@ -99,8 +120,8 @@ pub(crate) enum Visibility {
 impl std::fmt::Display for Visibility {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
-            Visibility::Private => "private",
-            Visibility::Public => "public",
+            Visibility::Private => " private",
+            Visibility::Public => " public",
         };
         write!(f, "{}", s)
     }
@@ -109,11 +130,8 @@ impl std::fmt::Display for Visibility {
 pub(crate) struct TriggerFunction(pub usize, pub String);
 
 impl FunctionDefinition for TriggerFunction {
-    fn name(&self, f: &SolidityFormatter) -> String {
-        match f.trigger_function_mode {
-            TriggerFunctionMode::Single => "trigger".into(),
-            TriggerFunctionMode::Multiple => format!("trigger{}", self.0),
-        }
+    fn name(&self, _f: &SolidityFormatter) -> String {
+        format!("trigger{}", self.0)
     }
 
     fn header(&self, f: &SolidityFormatter) -> String {
@@ -121,36 +139,51 @@ impl FunctionDefinition for TriggerFunction {
     }
 
     fn body(self, f: &SolidityFormatter) -> String {
-        match f.trigger_function_mode {
-            TriggerFunctionMode::Single => match f.trigger_action {
-                TriggerAction::Revert => format!("revert();"),
-                TriggerAction::EmitSingle => {
-                    f.add_requirement(SingleTriggerEvent);
-                    "emit Trigger();".into()
-                }
-                TriggerAction::EmitMultiple => unreachable!(),
-            },
-            TriggerFunctionMode::Multiple => {
-                let action = match f.trigger_action {
-                    TriggerAction::Revert => {
-                        format!("revert(\"{}\");", self.1)
-                    }
-                    TriggerAction::EmitSingle => {
-                        f.add_requirement(SingleTriggerEvent);
-                        "emit Trigger();".into()
-                    }
-                    TriggerAction::EmitMultiple => {
-                        f.add_requirement(TriggerEvent(self.0));
-                        format!("emit Trigger{}();", self.0)
-                    }
-                };
-                format!("// {}\n{action}", self.1)
+        let action = match f.trigger_action {
+            TriggerAction::Revert => {
+                format!("revert(\"{}\");", self.1)
             }
-        }
+            TriggerAction::EmitSingle => {
+                f.add_requirement(SingleTriggerEvent);
+                "emit Trigger();".into()
+            }
+            TriggerAction::EmitMultiple => {
+                f.add_requirement(TriggerEvent(self.0));
+                format!("emit Trigger{}();", self.0)
+            }
+        };
+        format!("// {}\n{action}", self.1)
     }
 
     fn key(&self) -> RequirementKey {
         RequirementKey::TriggerFunction(self.0)
+    }
+}
+
+pub(crate) struct SingleTriggerFunction;
+
+impl FunctionDefinition for SingleTriggerFunction {
+    fn name(&self, _f: &SolidityFormatter) -> String {
+        "trigger".into()
+    }
+
+    fn header(&self, _f: &SolidityFormatter) -> String {
+        format!("{}()", self.name(_f))
+    }
+
+    fn body(self, f: &SolidityFormatter) -> String {
+        match f.trigger_action {
+            TriggerAction::Revert => format!("revert();"),
+            TriggerAction::EmitSingle => {
+                f.add_requirement(SingleTriggerEvent);
+                "emit Trigger();".into()
+            }
+            TriggerAction::EmitMultiple => unreachable!(),
+        }
+    }
+
+    fn key(&self) -> RequirementKey {
+        RequirementKey::TriggerFunction(0)
     }
 }
 

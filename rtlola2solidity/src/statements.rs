@@ -24,7 +24,10 @@ mod input;
 mod shift;
 mod spawn;
 
-use crate::{functions::TriggerFunction, SolidityFormatter};
+use crate::{
+    functions::{SingleTriggerFunction, TriggerFunction},
+    SolidityFormatter, TriggerFunctionMode,
+};
 
 impl DefaultStmtFormatter for SolidityFormatter {
     fn shift(&self, sr: StreamReference) -> String {
@@ -69,13 +72,21 @@ impl DefaultStmtFormatter for SolidityFormatter {
             };
             format!(
                 "{};",
-                self.call_function(TriggerFunction(*trigger_idx, msg.into()), vec![])
+                match self.trigger_function_mode {
+                    TriggerFunctionMode::Multiple => {
+                        self.call_function(TriggerFunction(*trigger_idx, msg.into()), vec![])
+                    }
+                    TriggerFunctionMode::Single => {
+                        self.call_function(SingleTriggerFunction, vec![])
+                    }
+                }
             )
         } else {
             let parameter = self.get_parameter_from_iterator(StreamReference::Out(sr));
             let syn_accesses = self
                 .accesses(StreamReference::Out(sr))
                 .iter()
+                .filter(|(sr, _)| self.stream_parameter(*sr).is_none())
                 .filter_map(|(sr, accesses)| {
                     let sync_accesses = accesses
                         .iter()
@@ -142,22 +153,14 @@ impl DefaultStmtFormatter for SolidityFormatter {
                 == self.stream_parameter(StreamReference::Out(sr[0]))));
         let name = self.name(sr[0].sr());
         let parameter = self.stream_parameter(sr[0].sr()).unwrap();
-        let param_assignment = match parameter {
-            [] => unreachable!(),
-            [Parameter { ty, name: pname }] => {
-                format!("{} {pname} = {name}_params[i];", self.ty(ty.clone()),)
-            }
-            parameter => parameter
-                .iter()
-                .map(|Parameter { name: pname, ty }| {
-                    format!("{} {pname} = param.{pname};", self.ty(ty.clone()))
-                })
-                .join("\n"),
-        };
+        let param_assignment = parameter
+            .iter()
+            .map(|Parameter { name: pname, ty }| {
+                format!("{} {pname} = param.{pname};", self.ty(ty.clone()))
+            })
+            .join("\n");
         let mut res = format!("for (uint i = 0; i < {name}_params.length; i++) {{\n");
-        if parameter.len() > 1 {
-            writeln!(res, "{name}Param memory param = {name}_params[i];").unwrap()
-        }
+        writeln!(res, "{name}Param memory param = {name}_params[i];").unwrap();
         writeln!(res, "{param_assignment}").unwrap();
         writeln!(res, "{}\n}}", self.stmt(inner)).unwrap();
         res

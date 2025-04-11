@@ -3,7 +3,10 @@ use streamir_lib::{
     ir::{memory::Parameter, StreamReference, Type},
 };
 
-use crate::{functions::FunctionDefinition, RequirementKey};
+use crate::{
+    functions::{FunctionDefinition, FunctionStateMutability},
+    RequirementKey,
+};
 
 pub(crate) struct GetAccessFunction {
     pub sr: StreamReference,
@@ -25,7 +28,7 @@ impl FunctionDefinition for GetAccessFunction {
             .unwrap_or_default();
 
         format!(
-            "{}({}uint offset, {} def)",
+            "{}({}uint64 offset, {} def)",
             self.name(f),
             parameter,
             f.ty(f.stream_type(self.sr).to_owned())
@@ -40,7 +43,7 @@ impl FunctionDefinition for GetAccessFunction {
             value = def;\n\
     }}",
             f.check_buffer_value(self.sr, "offset"),
-            f.access_buffer_value(self.sr, "offset")
+            f.access_buffer_value(self.sr, "offset", f.param_access(self.sr))
         )
     }
 
@@ -50,5 +53,9 @@ impl FunctionDefinition for GetAccessFunction {
 
     fn returns(&self, f: &crate::SolidityFormatter) -> Vec<(Type, String)> {
         vec![(f.stream_type(self.sr).clone(), "value".into())]
+    }
+
+    fn mutability(&self) -> FunctionStateMutability {
+        FunctionStateMutability::View
     }
 }

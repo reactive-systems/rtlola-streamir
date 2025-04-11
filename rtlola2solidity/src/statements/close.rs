@@ -30,22 +30,17 @@ impl FunctionDefinition for CloseFunction {
                 let param_access = f.param_access(streamir_lib::ir::StreamReference::Out(self.0));
 
                 let mut res = String::new();
-                writeln!(res, "{name}_buffer{param_access}.{name}_spawned = true;").unwrap();
+                writeln!(res, "{name}_buffer{param_access}.{name}_spawned = false;").unwrap();
                 if f.streams_with_iteration.contains(&self.0) {
                     writeln!(res, "for (uint i = 0; i < {name}_params.length; i++) {{").unwrap();
-                    let condition = match f
+                    let condition = f
                         .stream_parameter(streamir_lib::ir::StreamReference::Out(self.0))
                         .unwrap()
-                    {
-                        [] => unreachable!("used paramtererized stream with no paramters"),
-                        [Parameter { name: pname, .. }] => format!("{name}_params[i] == {pname}"),
-                        p => p
-                            .iter()
-                            .map(|Parameter { name: pname, .. }| {
-                                format!("{name}_params[i].{pname} == {pname}")
-                            })
-                            .join(" && "),
-                    };
+                        .iter()
+                        .map(|Parameter { name: pname, .. }| {
+                            format!("{name}_params[i].{pname} == {pname}")
+                        })
+                        .join(" && ");
                     writeln!(res, "if ({condition}) {{").unwrap();
                     writeln!(res, "delete {name}_params[i];",).unwrap();
                     writeln!(res, "return;",).unwrap();

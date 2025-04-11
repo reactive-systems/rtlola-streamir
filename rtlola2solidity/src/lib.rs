@@ -187,7 +187,10 @@ impl StreamIrFormatter for SolidityFormatter {
         self.add_requirement_string(
             self.file(),
             RequirementKey::SolidityHeader,
-            format!("contract {} {{", self.contract_name),
+            format!(
+                "pragma solidity ^0.8.24;\ncontract {} {{",
+                self.contract_name
+            ),
         );
         self.add_requirement_string(self.file(), RequirementKey::CloseContract, "}".into());
         for stream in ir.streams() {

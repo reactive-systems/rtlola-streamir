@@ -21,7 +21,13 @@ impl DefaultExprFormatter for SolidityFormatter {
             StreamReference::In(_) | StreamReference::Out(OutputReference::Unparameterized(_)) => {
                 self.name(sr).into()
             }
-            StreamReference::Out(OutputReference::Parameterized(_)) => todo!(),
+            StreamReference::Out(OutputReference::Parameterized(_)) => {
+                let parameters = parameters
+                    .into_iter()
+                    .map(|p| format!("[{}]", self.expr(p)))
+                    .collect::<String>();
+                self.access_buffer_value(sr, "0", parameters)
+            }
         }
     }
 

@@ -2,7 +2,7 @@ use anyhow::Context;
 use rtlola2solidity::{
     interface::InterfaceConfig, SolidityFormatter, TriggerAction, TriggerFunctionMode,
 };
-use std::path::PathBuf;
+use std::{path::PathBuf, process::exit};
 use streamir_lib::{
     optimize, optimize_all, parse,
     rewrite_rules::{
@@ -74,7 +74,13 @@ fn main() -> anyhow::Result<()> {
     }
 
     let parser_config = ParserConfig::from_path(spec_path).context("loading specification file")?;
-    let parser_config = parser_config.with_memory_bound_mode(MemoryBoundMode::Dynamic);
+    let parser_config = if optimize_level == OptimizationLevel::All
+        || optimize_level == OptimizationLevel::Memory
+    {
+        parser_config.with_memory_bound_mode(MemoryBoundMode::Dynamic)
+    } else {
+        parser_config.with_memory_bound_mode(MemoryBoundMode::Dynamic)
+    };
 
     let ir = parse(parser_config).context("parsing specification to StreamIR")?;
 
