@@ -10,5 +10,5 @@ cargo build --manifest-path "$interpreter_dir/Cargo.toml" --release
 cargo run -- \
   -r rust-compiler -b "../target/release/rtlola2rust" \
   -r optimized-rust-compiler -b "../target/release/rtlola2rust" \
-  -r new-interpreter -b "../target/release/interpreter" \
+  -r new-interpreter -b "../target/release/rtlola-jit-interpreter" \
   $@
