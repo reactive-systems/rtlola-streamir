@@ -197,20 +197,6 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                         reference: _,
                     }] => {
                         unimplemented!("Eval and close must have the same local frequency");
-                        //     CompiledStmt::new(move |_ev, ctx| {
-                        //     ctx.schedule.dynamic_schedule.add_instance(
-                        //         ctx.ts + period_1,
-                        //         period_1,
-                        //         sr,
-                        //         ctx.parameter.as_ref().unwrap().clone(),
-                        //     );
-                        //     ctx.schedule.dynamic_schedule.add_instance(
-                        //         ctx.ts + period_2,
-                        //         period_2,
-                        //         sr,
-                        //         ctx.parameter.as_ref().unwrap().clone(),
-                        //     );
-                        // })
                     }
                     _ => unreachable!(),
                 };

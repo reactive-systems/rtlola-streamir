@@ -147,7 +147,7 @@ impl ParameterizedStreamBuffer {
 
     #[inline]
     fn spawn_instance(&mut self, instance: Rc<Instance>) -> bool {
-        if self.instances.contains_key(&instance) {
+        if !self.instances.contains_key(&instance) {
             self.instances
                 .insert(instance.clone(), InstanceBuffer::new(self.memory_bound));
             self.alive_instances.insert(instance);
