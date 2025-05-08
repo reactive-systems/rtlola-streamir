@@ -287,9 +287,9 @@ impl FunctionDefinition for QueueConstructor {
                 panic!("too many static deadlines for heap size")
             }
             [
-                "let heap = heapless::binary_heap::BinaryHeap::new();",
+                "let mut heap = heapless::binary_heap::BinaryHeap::new();",
                 &init
-                    .map(|i| format!("heap.insert({i}).expect(\"checked at compile time\");"))
+                    .map(|i| format!("heap.push({i}).expect(\"checked at compile time\");"))
                     .join("\n"),
                 "Self{heap}",
             ]
@@ -407,12 +407,6 @@ impl FunctionDefinition for QueueCollectAndAddFunction {
     }
 
     fn body(self, f: &RustFormatter) -> String {
-        /*
-                           {%- for deadline in deadlines %}{% if deadline.2 %}
-                    {% if not loop.first %}| {% endif %}(Deadline::{{ deadline.1 }}(ref mut last), Deadline::{{ deadline.1 }}(deadline))
-                    {%- endif %}{% endfor %} => last.extend(deadline),
-                    (_, _) => {}
-        k */
         let match_cases = f
             .dynamic_deadlines
             .iter()
@@ -429,8 +423,12 @@ impl FunctionDefinition for QueueCollectAndAddFunction {
             )
             .join(",\n");
         [
-            "spawned_streams.sort();",
-            "let deadlines = spawned_streams.into_iter().fold(Vec::new(), |mut acc, deadline| {",
+            "spawned_streams.sort_unstable();",
+            &format!("let deadlines = spawned_streams.into_iter().fold({}, |mut acc, deadline| {{", if f.no_std_info.is_some() {
+                format!("Vec::<_, {}>::new()", f.no_std_info.as_ref().unwrap().max_spawned)
+            } else {
+                "Vec::new()".into()
+            }),
             "if let Some(last) = acc.last_mut() {",
                 "match (last, deadline) {",
                     &match_cases,
@@ -440,7 +438,14 @@ impl FunctionDefinition for QueueCollectAndAddFunction {
             "}",
             "acc",
             "});",
-            "self.heap.extend(deadlines.into_iter().map(|deadline| State::new_after(deadline, time)))"
+            if f.no_std_info.is_some() {
+                "for deadline in deadlines.into_iter().map(|deadline| State::new_after(deadline, time)) {{\n
+                self.heap.push(deadline).map_err(|_| MonitorError::TooManyDeadlines)?;
+                }}"
+            } else {
+            "self.heap.extend(deadlines.into_iter().map(|deadline| State::new_after(deadline, time)));"
+            },
+            "Ok(())"
             ].join("\n")
     }
 
@@ -463,6 +468,10 @@ impl FunctionDefinition for QueueCollectAndAddFunction {
 
     fn method_of(&self, _f: &RustFormatter) -> Option<String> {
         Some(QueueStruct.struct_name(_f))
+    }
+
+    fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
+        Some(RustType::Unit.result())
     }
 
     fn key(&self) -> RequirementKey {
@@ -507,18 +516,32 @@ impl FunctionDefinition for QueueRemoveFunction {
             )
             .join(",\n");
 
-        [
-            "if !closed_streams.is_empty() {",
-            "self.heap = self",
-            ".heap",
-            ".drain()",
-            ".filter_map(|State { time, deadline }| {",
-            "match deadline {",
-            &match_cases,
-            "}",
-            "}).collect()",
-            "}",
-        ]
+        if f.no_std_info.is_some() {
+            vec![
+                "let mut new_heap = heapless::binary_heap::BinaryHeap::new();",
+                "while let Some(State { time, deadline }) = self.heap.pop() {",
+                "if let Some(state) = match deadline {",
+                &match_cases,
+                "} {",
+                "new_heap.push(state).expect(\"size can only get smaller\")",
+                "}",
+                "}",
+                "self.heap = new_heap;",
+            ]
+        } else {
+            vec![
+                "if !closed_streams.is_empty() {",
+                "self.heap = self",
+                ".heap",
+                ".drain()",
+                ".filter_map(|State { time, deadline }| {",
+                "match deadline {",
+                &match_cases,
+                "}",
+                "}).collect()",
+                "}",
+            ]
+        }
         .join("\n")
     }
 
@@ -561,11 +584,19 @@ impl FunctionDefinition for QueueNextFunction {
             .dynamic_deadlines
             .iter()
             .map(|dl| {
+                if f.no_std_info.is_some() {
+                format!(
+                    "{} => {{for v in v {{ current_event.{}.push(v.clone()).map_err(|_| todo!())?; }} }}",
+                    DeadlineEnum::dynamic_variant(*dl, "v", f),
+                    f.dynamic_deadline_event_name(*dl)
+                )
+                } else {
                 format!(
                     "{} => {{current_event.{}.extend(v)}}",
                     DeadlineEnum::dynamic_variant(*dl, "v", f),
                     f.dynamic_deadline_event_name(*dl)
                 )
+                }
             })
             .chain(f.static_deadlines.iter().map(|dl| {
                 format!(
@@ -586,7 +617,7 @@ impl FunctionDefinition for QueueNextFunction {
             ),
             "if (!inclusive && state.time >= end) || state.time > end {",
             &format!("{}?;", f.call_self_function(QueuePushFunction, &["state"])),
-            "return current;",
+            "return Ok(current);",
             "}",
             "if let Some(current_event) = &current {",
             &format!(
@@ -594,7 +625,7 @@ impl FunctionDefinition for QueueNextFunction {
                 f.time_argument_name()
             ),
             &format!("{}?;", f.call_self_function(QueuePushFunction, &["state"])),
-            "return current;",
+            "return Ok(current);",
             "}",
             "}",
             "let State { time, deadline } = state;",
@@ -614,7 +645,7 @@ impl FunctionDefinition for QueueNextFunction {
                 f.call_self_function(QueuePushFunction, &["new_state"])
             ),
             "}",
-            "current",
+            "Ok(current)",
         ]
         .join("\n")
     }
@@ -627,7 +658,7 @@ impl FunctionDefinition for QueueNextFunction {
     }
 
     fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
-        Some(RustType::Option(Box::new(InternalEventStruct.as_ty(_f))))
+        Some(InternalEventStruct.as_ty(_f).optional().result())
     }
 
     fn method_of(&self, _f: &RustFormatter) -> Option<String> {
@@ -712,7 +743,7 @@ impl FunctionDefinition for ScheduleClearFunction {
         if !f.dynamic_deadlines.is_empty() || !f.static_deadlines.is_empty() {
             r.extend([
                 format!(
-                    "self.{};",
+                    "self.{}?;",
                     f.call_function(
                         QueueCollectAndAddFunction,
                         &[

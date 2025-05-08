@@ -52,7 +52,7 @@ impl Requirement<RustFormatter> for MonitorError {
         let too_many_deadlines = formatter
             .no_std_info
             .as_ref()
-            .is_some_and(|i| !i.max_instances.is_empty())
+            .is_some()
             .then_some("\nTooManyDeadlines,")
             .unwrap_or("");
         let instance_not_found = if formatter.no_std_info.is_some() {

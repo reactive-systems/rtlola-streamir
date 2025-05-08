@@ -253,7 +253,7 @@ impl Requirement<RustFormatter> for VerdictDisplay {
                 if memory.parameters().is_some() {
                     // TODO: we can't display parameterized streams in csv
                     // for now, simply display a symbol indicating if any instance was updated
-                        format!("write!(f, \"{{}},\", if self.{}.is_empty() {{\"#\"}} else {{\"!\"}});", name)
+                        format!("write!(f, \"{{}},\", if self.{}.is_empty() {{\"#\"}} else {{\"!\"}})?;", name)
                 } else {
                     format!(
                         "write!(f, \"{{}},\", self.{}.as_ref().map(|v|{}).unwrap_or_else(||\"#\".into()))?;",

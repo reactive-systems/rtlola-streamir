@@ -82,13 +82,13 @@ impl DefaultStmtFormatter for RustFormatter {
                     period,
                     &if with.is_some() {
                         format!(
-                            "vec![StreamReference::{}({})]",
+                            "{{ let mut v = Vec::new();v.push(StreamReference::{}({}));v }}",
                             self.stream_reference_variant(sr.sr()),
                             self.cycle_parameters_variable(sr.sr())
                         )
                     } else {
                         format!(
-                            "vec![StreamReference::{}]",
+                            "{{ let mut v = Vec::new();v.push(StreamReference::{});v }}",
                             self.stream_reference_variant(sr.sr())
                         )
                     },
@@ -325,7 +325,7 @@ impl FunctionDefinition for CycleFunction {
                 f.call_self_function::<_, String>(VerdictConstructor, &[])
             ),
             &format!(
-                "{};",
+                "{}?;",
                 f.call_self_function::<_, String>(ScheduleClearFunction, &[])
             ),
             &format!(

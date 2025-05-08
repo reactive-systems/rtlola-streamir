@@ -103,7 +103,7 @@ impl FunctionDefinition for AcceptTimeFunction {
         [
             "let mut verdicts = Vec::new();",
             &format!(
-                "while let Some(timed_event) = {} {{",
+                "while let Some(timed_event) = {}? {{",
                 f.call_function(
                     QueueNextFunction,
                     &["self.queue".into(), f.time_argument_name(), "false".into()]
@@ -257,7 +257,7 @@ impl FunctionDefinition for CloseMonitorFunction {
         [
             "let mut verdicts = Vec::new();",
             &format!(
-                "while let Some(timed_event) = self.{} {{",
+                "while let Some(timed_event) = self.{}? {{",
                 f.call_function(
                     QueueNextFunction,
                     &[

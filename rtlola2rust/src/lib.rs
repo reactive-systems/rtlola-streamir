@@ -264,6 +264,9 @@ impl StructDefinition for MonitorStruct {
     fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         f.require_struct(StreamMemoryStruct);
         f.require_enum(DeadlineEnum);
+        if f.no_std_info.is_some() {
+            f.import("heapless::Vec", self.file(f));
+        }
         f.call_function::<_, String>(MonitorConstructor, &[]);
         [
             Some(StreamMemoryStruct.as_argument(f)),
