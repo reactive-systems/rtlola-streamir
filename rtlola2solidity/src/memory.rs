@@ -134,7 +134,7 @@ impl Requirement<SolidityFormatter> for Memory {
             }
             StreamMemory::Static(buffer) => formatter.format_static_memory(self.0, buffer),
             StreamMemory::Dynamic { buffer, .. } => format!(
-                "{}\n{name}_spawned;",
+                "{}\nbool {name}_spawned;",
                 formatter.format_static_memory(self.0, buffer)
             ),
             StreamMemory::Instances { buffer, parameter } => {

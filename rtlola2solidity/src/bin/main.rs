@@ -2,15 +2,15 @@ use anyhow::Context;
 use rtlola2solidity::{
     interface::InterfaceConfig, SolidityFormatter, TriggerAction, TriggerFunctionMode,
 };
-use std::{path::PathBuf, process::exit};
+use std::path::PathBuf;
 use streamir_lib::{
-    optimize, optimize_all, parse,
+    optimize, parse,
     rewrite_rules::{
         CombineIf, CombineIterate, CombineNestedIf, CombineSeq, ImpliedGuards, IterateAssign,
         MemoryOptimizations, MoveCommonGuardsOutside, MoveIfOutside, RemoveClose, RemoveIfs,
         RemoveShift, RemoveSpawn, SimplifyGuard,
     },
-    translate, MemoryBoundMode, ParserConfig, ParserConfigExt,
+    translate, ParserConfig,
 };
 
 use clap::{Parser, ValueEnum};
