@@ -64,7 +64,10 @@ impl EnumDefinition for DeadlineEnum {
                 format!(
                     "Dynamic{}({})",
                     f.format_duration_name(*d),
-                    f.rust_ty(RustType::Vec(Box::new(StreamReferenceEnum.as_ty(f))))
+                    f.rust_ty(RustType::Vec(
+                        Box::new(StreamReferenceEnum.as_ty(f)),
+                        f.no_std_info.as_ref().map(|i| i.max_dynamic_deadlines)
+                    ))
                 )
             }))
             .collect()
@@ -211,13 +214,13 @@ impl Requirement<RustFormatter> for StateTraitImplementations {
     fn format(self, _formatter: &RustFormatter) -> String {
         format!(
             "impl Ord for {0} {{
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {{
         other.time.cmp(&self.time)
     }}
 }}
 
 impl PartialOrd for {0} {{
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {{
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {{
         Some(self.cmp(other))
     }}
 }}",
@@ -241,13 +244,21 @@ impl StructDefinition for QueueStruct {
         _f.queue_struct_name()
     }
 
-    fn fields(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
+    fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         vec![(
             "heap".into(),
-            RustType::Other(format!(
-                "std::collections::BinaryHeap<{}>",
-                StateStruct.struct_name(_f)
-            )),
+            if f.no_std_info.is_some() {
+                RustType::Other(format!(
+                    "heapless::binary_heap::BinaryHeap<{}, heapless::binary_heap::Max, {}>",
+                    StateStruct.struct_name(f),
+                    f.no_std_info.as_ref().unwrap().max_queue_size
+                ))
+            } else {
+                RustType::Other(format!(
+                    "std::collections::BinaryHeap<{}>",
+                    StateStruct.struct_name(f)
+                ))
+            },
         )]
     }
 }
@@ -260,22 +271,35 @@ impl FunctionDefinition for QueueConstructor {
     }
 
     fn body(self, f: &RustFormatter) -> String {
-        let init = f
-            .static_deadlines
-            .iter()
-            .map(|dl| {
-                format!(
-                    "State {{\n
+        let mut init = f.static_deadlines.iter().map(|dl| {
+            format!(
+                "State {{\n
             time: {} + {},
             deadline: {}
         \n}}",
-                    f.start_time_argument_name(),
-                    f.format_duration(*dl),
-                    DeadlineEnum::static_variant(*dl, f)
-                )
-            })
-            .join(",\n");
-        format!("Self{{heap: std::collections::BinaryHeap::from(vec![\n{init}\n])}}")
+                f.start_time_argument_name(),
+                f.format_duration(*dl),
+                DeadlineEnum::static_variant(*dl, f)
+            )
+        });
+        if f.no_std_info.is_some() {
+            if f.static_deadlines.len() > f.no_std_info.as_ref().unwrap().max_queue_size {
+                panic!("too many static deadlines for heap size")
+            }
+            [
+                "let heap = heapless::binary_heap::BinaryHeap::new();",
+                &init
+                    .map(|i| format!("heap.insert({i}).expect(\"checked at compile time\");"))
+                    .join("\n"),
+                "Self{heap}",
+            ]
+            .join("\n")
+        } else {
+            format!(
+                "Self{{heap: std::collections::BinaryHeap::from(vec![\n{init}\n])}}",
+                init = init.join(", ")
+            )
+        }
     }
 
     fn key(&self) -> RequirementKey {
@@ -342,8 +366,12 @@ impl FunctionDefinition for QueuePushFunction {
         _f.queue_push_function_name()
     }
 
-    fn body(self, _f: &RustFormatter) -> String {
-        "self.heap.push(state)".into()
+    fn body(self, f: &RustFormatter) -> String {
+        if f.no_std_info.is_some() {
+            "self.heap.push(state).map_err(|_| MonitorError::TooManyDeadlines)".into()
+        } else {
+            "Ok(self.heap.push(state))".into()
+        }
     }
 
     fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
@@ -352,6 +380,10 @@ impl FunctionDefinition for QueuePushFunction {
 
     fn mut_self(&self) -> bool {
         true
+    }
+
+    fn returns(&self, _f: &RustFormatter) -> Option<RustType> {
+        Some(RustType::Unit.result())
     }
 
     fn method_of(&self, _f: &RustFormatter) -> Option<String> {
@@ -416,13 +448,16 @@ impl FunctionDefinition for QueueCollectAndAddFunction {
         true
     }
 
-    fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
+    fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
         vec![
             (
                 "mut spawned_streams".into(),
-                RustType::Vec(Box::new(DeadlineEnum.as_ty(_f))),
+                RustType::Vec(
+                    Box::new(DeadlineEnum.as_ty(f)),
+                    f.no_std_info.as_ref().map(|i| i.max_spawned),
+                ),
             ),
-            _f.time_argument(),
+            f.time_argument(),
         ]
     }
 
@@ -490,7 +525,10 @@ impl FunctionDefinition for QueueRemoveFunction {
     fn arguments(&self, _f: &RustFormatter) -> Vec<(String, RustType)> {
         vec![(
             "closed_streams".into(),
-            RustType::Vec(Box::new(StreamReferenceEnum.as_ty(_f))),
+            RustType::Vec(
+                Box::new(StreamReferenceEnum.as_ty(_f)),
+                _f.no_std_info.as_ref().map(|i| i.max_closed),
+            ),
         )]
     }
 
@@ -547,7 +585,7 @@ impl FunctionDefinition for QueueNextFunction {
                 f.call_self_function::<_, String>(QueuePopFunction, &[])
             ),
             "if (!inclusive && state.time >= end) || state.time > end {",
-            &format!("{};", f.call_self_function(QueuePushFunction, &["state"])),
+            &format!("{}?;", f.call_self_function(QueuePushFunction, &["state"])),
             "return current;",
             "}",
             "if let Some(current_event) = &current {",
@@ -555,7 +593,7 @@ impl FunctionDefinition for QueueNextFunction {
                 "if state.{0} > current_event.{0} {{",
                 f.time_argument_name()
             ),
-            &format!("{};", f.call_self_function(QueuePushFunction, &["state"])),
+            &format!("{}?;", f.call_self_function(QueuePushFunction, &["state"])),
             "return current;",
             "}",
             "}",
@@ -572,7 +610,7 @@ impl FunctionDefinition for QueueNextFunction {
                 f.call_function(StateNewAfterFunction, &["deadline", "time"])
             ),
             &format!(
-                "{};",
+                "{}?;",
                 f.call_self_function(QueuePushFunction, &["new_state"])
             ),
             "}",
@@ -650,12 +688,20 @@ impl FunctionDefinition for ScheduleClearFunction {
         let match_cases = match_cases.join(",\n");
         let mut r = vec![
             format!(
-                "let spawned: Vec<_> = std::mem::take(self.{}.as_mut());",
-                f.spawned_argument_name()
+                "let spawned: {} = core::mem::take(self.{}.as_mut());",
+                f.rust_ty(RustType::Vec(
+                    Box::new(RustType::Other("_".into())),
+                    f.no_std_info.as_ref().map(|i| i.max_spawned)
+                )),
+                f.spawned_argument_name(),
             ),
             format!(
-                "let closed: Vec<StreamReference> = std::mem::take(self.{}.as_mut());",
-                f.closed_argument_name()
+                "let closed: {} = core::mem::take(self.{}.as_mut());",
+                f.rust_ty(RustType::Vec(
+                    Box::new(StreamReferenceEnum.as_ty(f)),
+                    f.no_std_info.as_ref().map(|i| i.max_closed)
+                )),
+                f.closed_argument_name(),
             ),
             "for &sr in closed.iter() {".into(),
             "match sr {".into(),

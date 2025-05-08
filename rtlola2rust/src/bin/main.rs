@@ -1,9 +1,9 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use itertools::Itertools;
-use rtlola2rust::{MainFunction, RustFormatter};
+use rtlola2rust::{MainFunction, NoStdInfo, RustFormatter};
 use streamir_lib::{ir::StreamReference, optimize_all, parse, translate, ParserConfig};
 
 #[derive(Parser)]
@@ -22,6 +22,12 @@ struct Args {
     #[clap(long)]
     /// Only output the following streams
     output_streams: Vec<String>,
+    #[clap(long)]
+    /// Generate code without using the std library
+    no_std: bool,
+    #[clap(long, requires = "no_std")]
+    /// Specify the maximal number of instances of periodic streams
+    num_instances: Vec<String>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -41,6 +47,8 @@ fn main() -> anyhow::Result<()> {
         main,
         verbosity,
         output_streams,
+        no_std,
+        num_instances,
     } = Args::parse();
 
     let config = ParserConfig::from_path(spec).context("Loading specification file")?;
@@ -72,6 +80,60 @@ fn main() -> anyhow::Result<()> {
         }
     };
 
-    let formatter = RustFormatter::new(&ir, output_dir, overwrite, main, verdict_streams);
+    let no_std_info = if no_std {
+        let max_instances = num_instances
+            .iter()
+            .flat_map(|s| s.split(","))
+            .map(|s| {
+                s.split_once("=").ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "could not parse \"{s}\" as stream-number assignment. Equals required."
+                    )
+                })
+            })
+            .map_ok(|(stream, num)| {
+                let sr = ir.stream_by_name(stream).ok_or_else(|| {
+                    anyhow::anyhow!("stream {stream} not found in specification.")
+                })?;
+                if ir.stream_memory(sr).num_parameters() == 0 {
+                    anyhow::bail!("stream {stream} is not an parameterized output.")
+                }
+                let num_instances: usize = num
+                    .parse()
+                    .with_context(|| format!("parsing number of instances for stream {stream}"))?;
+                Ok((sr.out_idx(), num_instances))
+            })
+            .collect::<anyhow::Result<anyhow::Result<HashMap<_, _>>>>()??;
+
+        let missing_outputs = ir
+            .parameterized_outputs()
+            .filter(|sr| !max_instances.contains_key(sr))
+            .map(|sr| ir.name(sr.sr()))
+            .collect::<Vec<_>>();
+        if !missing_outputs.is_empty() {
+            anyhow::bail!("the no_std option requires number of instances for the following parameterized output streams: {missing_outputs:?}")
+        }
+
+        Some(NoStdInfo {
+            max_instances,
+            max_spawned: 10,
+            max_closed: 10,
+            max_verdict_periodic: 10,
+            max_dynamic_deadlines: 10,
+            max_dynamic_instances: 10,
+            max_queue_size: 10,
+        })
+    } else {
+        None
+    };
+
+    let formatter = RustFormatter::new(
+        &ir,
+        output_dir,
+        overwrite,
+        main,
+        verdict_streams,
+        no_std_info,
+    );
     translate(ir, formatter).context("generating rust code")
 }

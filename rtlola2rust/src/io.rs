@@ -69,7 +69,10 @@ impl StructDefinition for InternalEventStruct {
             .chain(f.dynamic_deadlines.iter().map(|dl| {
                 (
                     f.dynamic_deadline_event_name(*dl),
-                    RustType::Vec(Box::new(StreamReferenceEnum.as_ty(f))),
+                    RustType::Vec(
+                        Box::new(StreamReferenceEnum.as_ty(f)),
+                        f.no_std_info.as_ref().map(|i| i.max_dynamic_instances),
+                    ),
                 )
             }))
             .chain(std::iter::once(f.time_argument()))
@@ -199,7 +202,9 @@ impl StructDefinition for VerdictStruct {
     }
 
     fn fields(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
-        f.add_requirement(VerdictDisplay);
+        if f.no_std_info.is_none() {
+            f.add_requirement(VerdictDisplay);
+        }
         f.verdict_streams
             .iter()
             .map(|sr| {
@@ -213,6 +218,7 @@ impl StructDefinition for VerdictStruct {
                         RustType::HashMap(
                             Box::new(f.parameter_ty(*sr).unwrap()),
                             Box::new(f.sr2ty[sr].clone().into()),
+                            f.no_std_num_instances(sr.out_idx()),
                         ),
                     )
                 }
@@ -238,7 +244,7 @@ impl Requirement<RustFormatter> for VerdictDisplay {
     }
 
     fn format(self, formatter: &RustFormatter) -> String {
-        formatter.import("std::fmt::Display", self.file(formatter));
+        formatter.import("core::fmt::Display", self.file(formatter));
         let fields = formatter
             .verdict_streams.iter()
             .map(|sr| {
@@ -264,7 +270,7 @@ impl Requirement<RustFormatter> for VerdictDisplay {
         format!(
             "
 impl Display for Verdict {{
-	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{
+	fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {{
         {fields}
 		writeln!(f, \"{{}}\", self.time.as_secs_f64())
         }}

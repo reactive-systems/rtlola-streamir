@@ -222,11 +222,19 @@ pub(crate) struct InstanceStreamBuffer;
 impl InstanceStreamBuffer {
     fn ty(sr: StreamReference, ty: RustType, len: usize, f: &RustFormatter) -> String {
         let parameter = f.parameter_ty(sr).unwrap();
-        format!(
-            "InstanceStreamBuffer<{}, {}, {len}>",
-            f.rust_ty(parameter),
-            f.rust_ty(ty),
-        )
+        if let Some(num_instances) = f.no_std_num_instances(sr.out_idx()) {
+            format!(
+                "InstanceStreamBuffer<{}, {}, {len}, {num_instances}>",
+                f.rust_ty(parameter),
+                f.rust_ty(ty),
+            )
+        } else {
+            format!(
+                "InstanceStreamBuffer<{}, {}, {len}>",
+                f.rust_ty(parameter),
+                f.rust_ty(ty),
+            )
+        }
     }
 
     fn constructor() -> String {
@@ -240,11 +248,15 @@ impl Requirement<RustFormatter> for InstanceStreamBuffer {
     }
 
     fn format(self, formatter: &RustFormatter) -> String {
+        if formatter.no_std_info.is_some() {
+            formatter.import("heapless::Vec", self.file(formatter));
+        }
         formatter.add_requirement(StreamBufferTrait);
-        formatter.import("std::collections::HashMap", self.file(formatter));
+        let mut context = Context::new();
+        context.insert("heapless", &formatter.no_std_info.is_some());
         formatter
             .tera
-            .render("stream_buffer/instance.rs", &Context::new())
+            .render("stream_buffer/instance.rs", &context)
             .unwrap()
     }
 

@@ -2,6 +2,7 @@ use itertools::Itertools;
 
 use crate::{
     constructs::{FunctionDefinition, FunctionVisibility, RequirementKey},
+    error::MonitorError,
     io::{ExternalEventStruct, InternalEventFromExternal, VerdictStruct},
     memory::StreamMemoryConstructor,
     schedule::{QueueConstructor, QueueNextFunction},
@@ -11,7 +12,11 @@ use crate::{
 };
 
 pub(crate) fn verdicts_result_ty(f: &RustFormatter) -> RustType {
-    RustType::Other(format!("Vec<{}>", VerdictStruct.struct_name(f))).result()
+    RustType::Vec(
+        Box::new(VerdictStruct.as_ty(f)),
+        f.no_std_info.as_ref().map(|i| i.max_verdict_periodic),
+    )
+    .result()
 }
 
 pub(crate) struct AcceptEventFunction;
@@ -39,7 +44,15 @@ impl FunctionDefinition for AcceptEventFunction {
                 "let mut verdicts = {}?;",
                 f.call_self_function(AcceptTimeFunction, &[f.time_argument_name()])
             ),
-            &format!("verdicts.push(self.{}(event)?);", f.cycle_function_name()),
+            &if f.no_std_info.is_some() {
+                format!(
+                    "verdicts.push(self.{}(event)?).map_err(|_| {})?;",
+                    f.cycle_function_name(),
+                    MonitorError::too_many_deadlines(f)
+                )
+            } else {
+                format!("verdicts.push(self.{}(event)?);", f.cycle_function_name())
+            },
             "Ok(verdicts)",
         ]
         .join("\n")
@@ -100,7 +113,14 @@ impl FunctionDefinition for AcceptTimeFunction {
                 "let verdict = self.{}(timed_event)?;",
                 f.cycle_function_name()
             ),
-            "verdicts.push(verdict)",
+            &if f.no_std_info.is_some() {
+                format!(
+                    "verdicts.push(verdict).map_err(|_| {})?;",
+                    MonitorError::too_many_deadlines(f)
+                )
+            } else {
+                "verdicts.push(verdict)".into()
+            },
             "}",
             "return Ok(verdicts);",
         ]
@@ -174,7 +194,6 @@ impl FunctionDefinition for MonitorConstructor {
     }
 
     fn arguments(&self, f: &RustFormatter) -> Vec<(String, RustType)> {
-        f.import("std::time::Duration", self.file(f));
         vec![f.start_time_argument()]
     }
 
@@ -249,7 +268,14 @@ impl FunctionDefinition for CloseMonitorFunction {
                 )
             ),
             "let verdict = self.cycle(timed_event)?;",
-            "verdicts.push(verdict)",
+            &if f.no_std_info.is_some() {
+                format!(
+                    "verdicts.push(verdict).map_err(|_| {})?;",
+                    MonitorError::too_many_deadlines(f)
+                )
+            } else {
+                "verdicts.push(verdict)".into()
+            },
             "}",
             "return Ok(verdicts);",
         ]

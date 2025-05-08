@@ -16,7 +16,7 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
     SlidingWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>
 {
     fn new(start_time: Duration, bucket_size: Duration) -> Self {
-        let buckets = std::array::from_fn(|_| AggregationFunction::initial_value(start_time));
+        let buckets = core::array::from_fn(|_| AggregationFunction::initial_value(start_time));
 
         SlidingWindowBuffer {
             buckets,

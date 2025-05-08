@@ -19,6 +19,7 @@ use crate::{error::MonitorError, RustFormatter};
 ///
 /// Constructs with keys listed higher at the enum declaration below are sorted higher in the resulting output files.
 pub enum RequirementKey {
+    NoStd,
     Import(String),
     MonitorError,
     MonitorStruct,
@@ -392,8 +393,8 @@ pub(crate) enum RustType {
     Unit,
     SelfTy,
     MutRef(Box<RustType>),
-    Vec(Box<RustType>),
-    HashMap(Box<RustType>, Box<RustType>),
+    Vec(Box<RustType>, Option<usize>),
+    HashMap(Box<RustType>, Box<RustType>, Option<usize>),
     Duration,
     Bool,
 }
@@ -429,15 +430,25 @@ impl RustFormatter {
             },
             RustType::SelfTy => "Self".into(),
             RustType::MutRef(ty) => format!("&mut {}", self.rust_ty(*ty)),
-            RustType::Vec(inner) => format!("Vec<{}>", self.rust_ty(*inner)),
-            RustType::HashMap(from, to) => {
+            RustType::Vec(inner, Some(capacity)) => {
+                format!("Vec<{}, {capacity}>", self.rust_ty(*inner))
+            }
+            RustType::Vec(inner, None) => format!("Vec<{}>", self.rust_ty(*inner)),
+            RustType::HashMap(from, to, Some(capacity)) => {
+                format!(
+                    "heapless::FnvIndexMap<{}, {}, {capacity}>",
+                    self.rust_ty(*from),
+                    self.rust_ty(*to)
+                )
+            }
+            RustType::HashMap(from, to, None) => {
                 format!(
                     "std::collections::HashMap<{}, {}>",
                     self.rust_ty(*from),
                     self.rust_ty(*to)
                 )
             }
-            RustType::Duration => "std::time::Duration".into(),
+            RustType::Duration => "core::time::Duration".into(),
             RustType::Bool => "bool".into(),
         }
     }
@@ -515,7 +526,7 @@ impl RustFormatter {
 
     pub(crate) fn format_duration(&self, duration: Duration) -> String {
         format!(
-            "Duration::new({}, {})",
+            "core::time::Duration::new({}, {})",
             duration.as_secs(),
             duration.subsec_nanos()
         )

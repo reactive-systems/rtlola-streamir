@@ -7,7 +7,7 @@ pub(crate) struct StreamBuffer<StreamType, const STREAM_SIZE: usize> {
 
 impl<StreamType, const STREAM_SIZE: usize> StreamBuffer<StreamType, STREAM_SIZE> {
     pub(crate) fn new() -> Self {
-        let values = std::array::from_fn(|_| None);
+        let values = core::array::from_fn(|_| None);
         Self {
             values,
             current: 0,

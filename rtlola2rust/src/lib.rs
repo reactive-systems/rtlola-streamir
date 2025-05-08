@@ -50,11 +50,22 @@ use streamir_lib::{
         expressions::Expr,
         memory::{Memory, Parameter, StreamMemory},
         windows::Window,
-        LocalFreq, LocalFreqRef, StreamIr, StreamReference, Type, WindowReference,
+        LocalFreq, LocalFreqRef, OutputReference, StreamIr, StreamReference, Type, WindowReference,
     },
 };
 use tera::Tera;
 use windows::WindowMemory;
+
+#[derive(Debug, Clone)]
+pub struct NoStdInfo {
+    pub max_instances: HashMap<OutputReference, usize>,
+    pub max_spawned: usize,
+    pub max_closed: usize,
+    pub max_verdict_periodic: usize,
+    pub max_dynamic_deadlines: usize,
+    pub max_dynamic_instances: usize,
+    pub max_queue_size: usize,
+}
 
 #[derive(Debug)]
 /// The main struct holding the required information for generating Rust code
@@ -78,6 +89,7 @@ pub struct RustFormatter {
     tera: Tera,
     main: MainFunction,
     verdict_streams: Vec<StreamReference>,
+    no_std_info: Option<NoStdInfo>,
 }
 
 impl StreamIrFormatter for RustFormatter {
@@ -93,6 +105,9 @@ impl StreamIrFormatter for RustFormatter {
         let _ = self.call_self_function::<_, String>(AcceptEventFunction, &[]);
         self.require_struct(MonitorStruct);
         self.main.insert_requirement(&self);
+        if self.no_std_info.is_some() {
+            self.add_requirement_string_all(RequirementKey::NoStd, "#![no_std]".into());
+        }
         self.generate_files()
     }
 }
@@ -108,6 +123,7 @@ impl RustFormatter {
         overwrite: bool,
         main: MainFunction,
         verdict_streams: Vec<StreamReference>,
+        no_std_info: Option<NoStdInfo>,
     ) -> Self {
         let (sr2name, sr2ty, sr2parameters, sr2memory) = ir
             .sr2memory
@@ -162,6 +178,7 @@ impl RustFormatter {
             overwrite,
             main,
             verdict_streams,
+            no_std_info,
         }
     }
 
@@ -227,6 +244,10 @@ impl RustFormatter {
             _ => None,
         })
     }
+
+    pub(crate) fn no_std_num_instances(&self, sr: OutputReference) -> Option<usize> {
+        self.no_std_info.as_ref().map(|m| m.max_instances[&sr])
+    }
 }
 
 struct MonitorStruct;
@@ -252,11 +273,17 @@ impl StructDefinition for MonitorStruct {
             Some(f.time_argument()),
             Some((
                 f.spawned_argument_name(),
-                RustType::Vec(Box::new(DeadlineEnum.as_ty(f))),
+                RustType::Vec(
+                    Box::new(DeadlineEnum.as_ty(f)),
+                    f.no_std_info.as_ref().map(|i| i.max_spawned),
+                ),
             )),
             Some((
                 f.closed_argument_name(),
-                RustType::Vec(Box::new(StreamReferenceEnum.as_ty(f))),
+                RustType::Vec(
+                    Box::new(StreamReferenceEnum.as_ty(f)),
+                    f.no_std_info.as_ref().map(|i| i.max_closed),
+                ),
             )),
         ]
         .into_iter()
