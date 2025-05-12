@@ -1,3 +1,6 @@
+//! Contains the representation returned by the monitor after evaluating one evaluation cycle.
+//! Contains the newly computed stream values and triggers.
+
 use std::fmt::{Display, Formatter};
 use std::time::Duration;
 
@@ -8,9 +11,11 @@ use crate::closuregen::{EvaluationContext, InstanceCollection};
 use crate::value::Value;
 use crate::Time;
 
+/// A parameter of a parameterized stream's instance or None, if the stream is not parameterized
 pub type Parameters = Option<Vec<Value>>;
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
+/// A change that can occur to a stream's instance during the evaluation cycle
 pub enum Change {
     /// Indicates that a new instance of a stream was created with the given values as parameters.
     Spawn(Parameters),
@@ -40,7 +45,7 @@ impl Display for Change {
 }
 
 #[derive(Debug, Clone)]
-pub struct VerdictFactory {
+pub(crate) struct VerdictFactory {
     num_outputs: usize,
     static_outputs: Vec<usize>,
     dynamic_outputs: Vec<usize>,
@@ -68,6 +73,7 @@ impl VerdictFactory {
 }
 
 #[derive(Debug, Clone)]
+/// The verdict representation returned by the monitor after one evaluation cycle
 pub struct TotalIncremental {
     /// The set of changed inputs.
     pub inputs: Vec<(InputReference, Value)>,
@@ -200,19 +206,26 @@ impl TotalIncremental {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The representation returned by the monitor after accepting a new event.
+///
+/// Contains all the time-based cycles evaluated inbetween, followed by the single event-based cycle.
 pub struct Verdict {
+    /// All the time-based cycles up until the given event (together with the corresponding timestamp)
     pub timed: Vec<(Time, TotalIncremental)>,
+    /// The timestamp of the final, event-based cycle
     pub ts: Time,
+    /// The verdict of the final, event-based cycle
     pub event: TotalIncremental,
 }
 
 impl Verdict {
+    /// Returns the final event-based verdict
     pub fn event(&self) -> (Duration, &TotalIncremental) {
         (self.ts, &self.event)
     }
 
     #[cfg(test)]
-    pub fn only_value(self) -> Self {
+    pub(crate) fn only_value(self) -> Self {
         let Verdict { timed, ts, event } = self;
         Verdict {
             timed: timed

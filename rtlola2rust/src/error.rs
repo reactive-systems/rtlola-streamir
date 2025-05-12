@@ -43,18 +43,20 @@ impl Requirement<RustFormatter> for MonitorError {
     }
 
     fn format(self, formatter: &RustFormatter) -> String {
-        let too_many_instances = formatter
+        let too_many_instances = if formatter
             .no_std_info
             .as_ref()
             .is_some_and(|i| !i.max_instances.is_empty())
-            .then_some("\nTooManyInstances,")
-            .unwrap_or("");
-        let too_many_deadlines = formatter
-            .no_std_info
-            .as_ref()
-            .is_some()
-            .then_some("\nTooManyDeadlines,")
-            .unwrap_or("");
+        {
+            "\nTooManyInstances,"
+        } else {
+            ""
+        };
+        let too_many_deadlines = if formatter.no_std_info.as_ref().is_some() {
+            "\nTooManyDeadlines,"
+        } else {
+            ""
+        };
         let instance_not_found = if formatter.no_std_info.is_some() {
             "InstanceNotFound { stream: &'static str },"
         } else {

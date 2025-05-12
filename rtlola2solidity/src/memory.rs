@@ -43,8 +43,10 @@ impl SolidityFormatter {
             .parameters()
             .map(|p| {
                 p.iter()
-                    .map(|Parameter { name, ty: _ }| format!("[{name}]"))
-                    .collect()
+                    .fold(String::new(), |mut res, Parameter { name, ty: _ }| {
+                        write!(res, "[{name}]").unwrap();
+                        res
+                    })
             })
             .unwrap_or_default()
     }
@@ -153,12 +155,14 @@ impl Requirement<SolidityFormatter> for Memory {
                 );
                 writeln!(res, "{mapping} {name}_buffer;").unwrap();
                 if formatter.streams_with_iteration.contains(&self.0.out_idx()) {
-                    let param_struct_fields = parameter
-                        .iter()
-                        .map(|Parameter { name, ty }| {
-                            format!("{ty} {name};", ty = formatter.ty(ty.clone()))
-                        })
-                        .collect::<String>();
+                    let param_struct_fields =
+                        parameter
+                            .iter()
+                            .fold(String::new(), |mut res, Parameter { name, ty }| {
+                                writeln!(res, "{ty} {name};", ty = formatter.ty(ty.clone()))
+                                    .unwrap();
+                                res
+                            });
                     writeln!(res, "struct {name}Param {{ {param_struct_fields} }}\n{name}Param[] {name}_params;\n").unwrap();
                 }
                 res

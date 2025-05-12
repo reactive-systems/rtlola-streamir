@@ -110,6 +110,7 @@ impl SolidityFormatter {
     ///
     /// The `config` arguments specifies the general interface for the resulting contract, while `trigger_action` the interaction if a trigger is violated
     /// that are included in the verdict.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         streamir: &StreamIr,
         config: InterfaceConfig,

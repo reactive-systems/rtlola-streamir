@@ -1,6 +1,7 @@
 pub(crate) mod get_access;
 
 use get_access::GetAccessFunction;
+use std::fmt::Write;
 use streamir_lib::{
     formatter::{
         expressions::{
@@ -22,10 +23,10 @@ impl DefaultExprFormatter for SolidityFormatter {
                 self.name(sr).into()
             }
             StreamReference::Out(OutputReference::Parameterized(_)) => {
-                let parameters = parameters
-                    .into_iter()
-                    .map(|p| format!("[{}]", self.expr(p)))
-                    .collect::<String>();
+                let parameters = parameters.into_iter().fold(String::new(), |mut res, p| {
+                    write!(res, "[{}]", self.expr(p)).unwrap();
+                    res
+                });
                 self.access_buffer_value(sr, "0", parameters)
             }
         }

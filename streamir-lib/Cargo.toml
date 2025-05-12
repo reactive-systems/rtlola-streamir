@@ -15,7 +15,7 @@ path = "src/bin/main.rs"
 clap = { version = "4.5.32", features = ["derive"] }
 disjoint = "0.8.0"
 itertools = "0.14.0"
-rtlola-frontend = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Frontend.git", branch = "add_aggregates_field", features = [
+rtlola-frontend = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Frontend.git", branch = "development", features = [
   "shift_layer",
 ] }
 thiserror = "2.0.12"

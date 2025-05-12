@@ -57,13 +57,22 @@ use tera::Tera;
 use windows::WindowMemory;
 
 #[derive(Debug, Clone)]
+/// Allows to specify the memory bounds when compiling to embedded Rust.
 pub struct NoStdInfo {
+    /// The maximal number of instances accomodated for each stream
     pub max_instances: HashMap<OutputReference, usize>,
+    /// The maximal number of stream instances that can be spawned during a single evaluation cycle
+    /// (can never be larger than the number of parameterized outputs)
     pub max_spawned: usize,
+    /// The maximal number of stream instances that can be closed during a single evaluation cycle
     pub max_closed: usize,
+    /// The maximal number of periodic cycles that can be evaluated before evaluating the event-based cycle
     pub max_verdict_periodic: usize,
+    /// The maximal number of streams that are due at a single dynamic deadline
     pub max_dynamic_deadlines: usize,
+    /// The maximal number of stream instances of a single stream that can be part of a dynamic deadline
     pub max_dynamic_instances: usize,
+    /// The maximal number of deadline that can be part of the queue
     pub max_queue_size: usize,
 }
 

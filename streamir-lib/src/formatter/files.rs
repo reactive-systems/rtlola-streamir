@@ -13,13 +13,26 @@ use thiserror::Error;
 #[derive(Debug)]
 /// A datastructure for holding the additional requirements during compilation.
 /// Needs to be part of the formatter to be used.
-pub struct ConstructStore<F: FilesFormatter>(
-    Mutex<(HashMap<PathBuf, FileConstructs<F>>, FileConstructs<F>)>,
-);
+pub struct ConstructStore<F: FilesFormatter>(Mutex<InnerConstructStore<F>>);
 
 impl<F: FilesFormatter> Default for ConstructStore<F> {
     fn default() -> Self {
-        Self(Mutex::new((HashMap::new(), FileConstructs::default())))
+        Self(Mutex::new(Default::default()))
+    }
+}
+
+#[derive(Debug)]
+struct InnerConstructStore<F: FilesFormatter> {
+    file_constructs: HashMap<PathBuf, FileConstructs<F>>,
+    all_constructs: FileConstructs<F>,
+}
+
+impl<F: FilesFormatter> Default for InnerConstructStore<F> {
+    fn default() -> Self {
+        Self {
+            file_constructs: Default::default(),
+            all_constructs: Default::default(),
+        }
     }
 }
 
@@ -59,12 +72,12 @@ where
     fn add_requirement_string<P: AsRef<Path>>(&self, file: P, key: Self::Key, requirement: String) {
         let store = self.get_construct_store();
         let mut store = store.0.lock().unwrap();
-        if !store.0.contains_key(file.as_ref()) {
+        if !store.file_constructs.contains_key(file.as_ref()) {
             store
-                .0
+                .file_constructs
                 .insert(file.as_ref().to_owned(), FileConstructs::default());
         }
-        let file = store.0.get_mut(file.as_ref()).unwrap();
+        let file = store.file_constructs.get_mut(file.as_ref()).unwrap();
         file.0.entry(key).or_insert(requirement);
     }
 
@@ -72,7 +85,7 @@ where
     fn add_requirement_string_all(&self, key: Self::Key, requirement: String) {
         let store = self.get_construct_store();
         let mut store = store.0.lock().unwrap();
-        store.1 .0.entry(key).or_insert(requirement);
+        store.all_constructs.0.entry(key).or_insert(requirement);
     }
 
     /// Adds a requirement to the construct store (inside the given `file`)
@@ -91,9 +104,12 @@ where
     /// Consumes the formatter and generates the output files.
     fn generate_files(self) -> Result<(), ConstructWriteError> {
         let mut store = self.get_construct_store().0.lock().unwrap();
-        let (files, all) = &mut *store;
-        for (path, mut content) in files.drain() {
-            content.0.extend(all.0.clone());
+        let InnerConstructStore {
+            file_constructs,
+            all_constructs,
+        } = &mut *store;
+        for (path, mut content) in file_constructs.drain() {
+            content.0.extend(all_constructs.0.clone());
             if path.exists() && !self.overwrite() {
                 return Err(ConstructWriteError::AlreadyExist(path));
             }

@@ -49,7 +49,7 @@ impl<F: FunctionDefinition> Requirement<SolidityFormatter> for (F,) {
             self.0.header(formatter),
             self.0.visibility(),
             self.0.mutability(),
-            self.0.payable().then_some(" payable").unwrap_or(""),
+            if self.0.payable() { " payable" } else { "" },
             returns
         );
         writeln!(&mut res, "{}", self.0.body(formatter)).unwrap();
@@ -171,7 +171,7 @@ impl FunctionDefinition for SingleTriggerFunction {
 
     fn body(self, f: &SolidityFormatter) -> String {
         match f.trigger_action {
-            TriggerAction::Revert => format!("revert();"),
+            TriggerAction::Revert => "revert();".into(),
             TriggerAction::EmitSingle => {
                 f.add_requirement(SingleTriggerEvent);
                 "emit Trigger();".into()

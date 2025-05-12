@@ -75,7 +75,7 @@ impl<R: Read> CsvEventSource<R> {
             .map(|p| Ok(p(record.next().ok_or(CsvError::MissingColumn)?)?))
             .collect::<Result<Vec<_>, CsvError>>()?;
 
-        let ts = record.next().ok_or_else(|| CsvError::MissingColumn)?;
+        let ts = record.next().ok_or(CsvError::MissingColumn)?;
         let ts: f64 = String::from_utf8_lossy(ts).trim().parse().unwrap();
         let ts = Duration::from_secs_f64(ts);
 

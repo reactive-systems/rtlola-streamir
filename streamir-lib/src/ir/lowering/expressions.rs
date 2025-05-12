@@ -157,14 +157,6 @@ fn translate_constant(c: mir::Constant, ty: &Type) -> Constant {
         (mir::Constant::Int(i), Type::Int(b)) => Constant::Int(i, *b),
         (mir::Constant::Float(i), Type::Float32) => Constant::Float32(i),
         (mir::Constant::Float(i), Type::Float64) => Constant::Float64(i),
-        (mir::Constant::Tuple(inner), Type::Tuple(tys)) => {
-            let translated_inner = inner
-                .into_iter()
-                .zip(tys)
-                .map(|(c, ty)| translate_constant(c, ty))
-                .collect();
-            Constant::Tuple(translated_inner)
-        }
         (c, t) => unreachable!("ensured by type checker: {c}: {t:?}"),
     }
 }

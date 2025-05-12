@@ -7,6 +7,7 @@ use crate::{
     functions::{FunctionDefinition, FunctionStateMutability},
     RequirementKey,
 };
+use std::fmt::Write;
 
 pub(crate) struct GetAccessFunction {
     pub sr: StreamReference,
@@ -22,8 +23,10 @@ impl FunctionDefinition for GetAccessFunction {
             .stream_parameter(self.sr)
             .map(|p| {
                 p.iter()
-                    .map(|Parameter { name, ty }| format!("{} {name}, ", f.ty(ty.clone())))
-                    .collect::<String>()
+                    .fold(String::new(), |mut res, Parameter { name, ty }| {
+                        write!(res, "{} {name}, ", f.ty(ty.clone())).unwrap();
+                        res
+                    })
             })
             .unwrap_or_default();
 
