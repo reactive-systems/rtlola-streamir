@@ -6,6 +6,12 @@ authors = [
   "Jan Baumeister <jan.baumeister@cispa.de>",
   "Frederik Scheerer <frederik.scheerer@cispa.de>",
 ]
+description = "A framework for the compilation of stream-based languages through an intermediate representation"
+readme = "README.md"
+homepage = "https://rtlola.org"
+repository = "https://github.com/reactive-systems/rtlola-streamir"
+license = "Apache-2.0"
+keywords = ["verification", "compiler", "monitoring", "optimization"]
 
 [[bin]]
 name = "streamir-lib"

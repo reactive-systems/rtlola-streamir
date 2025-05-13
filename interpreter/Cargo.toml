@@ -7,6 +7,12 @@ authors = [
   "Frederik Scheerer <frederik.scheerer@cispa.de>",
 
 ]
+description = "An interpreter for RTLola through StreamIR"
+readme = "README.md"
+homepage = "https://rtlola.org"
+repository = "https://github.com/reactive-systems/rtlola-streamir"
+license = "Apache-2.0"
+keywords = ["verification", "compiler", "monitoring", "interpreter"]
 
 [[bin]]
 name = "rtlola-jit-interpreter"
