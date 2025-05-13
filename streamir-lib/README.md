@@ -12,7 +12,9 @@ Furthermore, it provides a framework for easily translating the StreamIR into ta
 The following crates build upon this StreamIR framework:
 * rtlola2rust: A compilation from RTLola to Rust
 * rtlola2solidity: A compilation from RTLola to Solidity
-* rtlola-jit-interpreter: A interpretation of the StreamIR through JIT compilation 
+* rtlola-streamir-interpreter: A interpretation of the StreamIR through JIT compilation 
+
+For more information we refer the the [accompaning paper](https://arxiv.org/abs/2504.21458).
 
 ## Binary
 The `streamir-lib` provides a binary for displaying and debugging the resulting StreamIR when implementing new rewriting rules.
