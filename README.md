@@ -7,6 +7,10 @@ RTLola is a stream-based runtime verification framework. This repository contain
 * `rtlola2solidity`: A compiler from RTLola to Solidity using the StreamIR.
 * `rtlola-streamir-interpreter`: An RTLola StreamIR-based interpreter.
 
+As well as two testing frameworks:
+* `backend-comparison`: For comparison between Rust compilations and interpretations.
+* `solidity-test-generator`: For the comparison between Solidity compilation and interpretation.
+
 For more information we refer the the [accompaning paper](https://arxiv.org/abs/2504.21458).
 
 # Copyright
