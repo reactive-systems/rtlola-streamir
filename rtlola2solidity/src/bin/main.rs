@@ -10,7 +10,7 @@ use streamir_lib::{
         MemoryOptimizations, MoveCommonGuardsOutside, MoveIfOutside, RemoveClose, RemoveIfs,
         RemoveShift, RemoveSpawn, SimplifyGuard,
     },
-    translate, ParserConfig,
+    translate, Handler, ParseError, ParserConfig,
 };
 
 use clap::{Parser, ValueEnum};
@@ -54,35 +54,20 @@ enum OptimizationLevel {
     All,
 }
 
-fn main() -> anyhow::Result<()> {
+fn run(config: &ParserConfig, args: Args) -> anyhow::Result<()> {
     let Args {
-        spec_path,
+        spec_path: _,
         config_file,
         contract_name,
         optimize: optimize_level,
         trigger_action,
+        trigger_function_mode,
         output_file,
         overwrite,
-        trigger_function_mode,
         output_streams,
-    } = Args::parse();
+    } = args;
 
-    if trigger_action == TriggerAction::EmitMultiple
-        && trigger_function_mode == TriggerFunctionMode::Single
-    {
-        anyhow::bail!("Conflicting command line arguments: --trigger-action emit-multiple with --trigger-function-mode single")
-    }
-
-    let parser_config = ParserConfig::from_path(spec_path).context("loading specification file")?;
-    // let parser_config = if optimize_level == OptimizationLevel::All
-    //     || optimize_level == OptimizationLevel::Memory
-    // {
-    //     parser_config.with_memory_bound_mode(MemoryBoundMode::Static)
-    // } else {
-    //     parser_config.with_memory_bound_mode(MemoryBoundMode::Static)
-    // };
-
-    let ir = parse(&parser_config).context("parsing specification to StreamIR")?;
+    let ir = parse(config).context("parsing specification to StreamIR")?;
 
     let optimized_ir = match optimize_level {
         OptimizationLevel::PartialEval => Ok(ir),
@@ -136,8 +121,11 @@ fn main() -> anyhow::Result<()> {
     }
     .context("optimizing specification")?;
 
-    let config = std::fs::read_to_string(config_file).context("reading config file")?;
-    let config = InterfaceConfig::from_toml(&config).map_err(anyhow::Error::msg)?;
+    let config = std::fs::read_to_string(config_file.clone())
+        .with_context(|| format!("reading config file: {}", config_file.display()))?;
+    let config = InterfaceConfig::from_toml(&config)
+        .map_err(anyhow::Error::msg)
+        .context("loading function interface")?;
 
     let output_streams = output_streams
         .iter()
@@ -165,5 +153,30 @@ fn main() -> anyhow::Result<()> {
         output_streams,
     );
 
-    translate(optimized_ir, formatter).map_err(anyhow::Error::msg)
+    Ok(translate(optimized_ir, formatter)?)
+}
+
+fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+
+    if args.trigger_action == TriggerAction::EmitMultiple
+        && args.trigger_function_mode == TriggerFunctionMode::Single
+    {
+        anyhow::bail!("Conflicting command line arguments: --trigger-action emit-multiple with --trigger-function-mode single")
+    }
+
+    let parser_config = ParserConfig::from_path(args.spec_path.clone())
+        .with_context(|| format!("loading specification file: {}", args.spec_path.display()))?;
+
+    if let Err(e) = run(&parser_config, args) {
+        if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
+            let handler = Handler::from(&parser_config);
+            handler.emit_error(e);
+            std::process::exit(1);
+        } else {
+            Err(e)
+        }
+    } else {
+        Ok(())
+    }
 }

@@ -9,7 +9,7 @@ use clap::{Parser, ValueEnum};
 use interpreter::csv::{CsvEventSource, CsvVerdictSink};
 use interpreter::Monitor;
 use streamir_lib::ir::StreamReference;
-use streamir_lib::{parse, ParserConfig};
+use streamir_lib::{parse, Handler, ParseError, ParserConfig};
 
 #[derive(Parser, Debug, Clone)]
 struct Args {
@@ -23,8 +23,6 @@ struct Args {
     optimize: bool,
     #[arg(long)]
     benchmark: bool,
-    // #[arg(long)]
-    // cache: Option<PathBuf>,
 }
 
 #[derive(ValueEnum, Clone, Debug)]
@@ -34,13 +32,6 @@ enum Verbosity {
     Outputs,
     Streams,
 }
-
-// fn load_cache(config: &ParserConfig, cache: &PathBuf) -> anyhow::Result<Option<RtLolaMir>> {
-//     let file = File::open(cache)?;
-//     let hashed_mir: HashedMir =
-//         serde_json::from_reader(file).map_err(|e| anyhow::anyhow!("Hash Error: {e:?}"))?;
-//     Ok(hashed_mir.check(config).ok())
-// }
 
 fn build(
     config: &ParserConfig,
@@ -89,18 +80,23 @@ fn run(
     mut csv_source: CsvEventSource<File>,
     mut csv_writer: CsvVerdictSink<Stderr>,
     benchmark: bool,
-) {
+) -> anyhow::Result<()> {
     let start = Instant::now();
     let mut last_ts = Duration::new(0, 0);
-    while let Some((inputs, ts)) = csv_source.next_event().unwrap() {
+    while let Some((inputs, ts)) = csv_source
+        .next_event()
+        .context("getting next event from csv source")?
+    {
         let verdict = monitor.accept_event(inputs, ts);
         if !benchmark {
             for (ts, timed_verdict) in verdict.timed {
-                csv_writer.accept_verdict(ts, timed_verdict).unwrap();
+                csv_writer
+                    .accept_verdict(ts, timed_verdict)
+                    .context("writing timed verdicts to csv")?;
             }
             csv_writer
                 .accept_verdict(verdict.ts, verdict.event)
-                .unwrap();
+                .context("writing event verdict to csv")?;
         } else {
             unsafe {
                 std::mem::forget(ptr::read_volatile(&verdict));
@@ -111,7 +107,9 @@ fn run(
     let verdicts = monitor.finish(last_ts);
     if !benchmark {
         for (ts, timed_verdict) in verdicts {
-            csv_writer.accept_verdict(ts, timed_verdict).unwrap();
+            csv_writer
+                .accept_verdict(ts, timed_verdict)
+                .context("writing final timed verdicts to csv")?;
         }
     } else {
         unsafe {
@@ -119,6 +117,7 @@ fn run(
         }
         println!("{}", start.elapsed().as_secs_f64());
     }
+    Ok(())
 }
 
 fn main() -> anyhow::Result<()> {
@@ -129,18 +128,21 @@ fn main() -> anyhow::Result<()> {
         output_streams,
         optimize,
         benchmark,
-        // cache,
     } = Args::parse();
 
-    let config = match ParserConfig::from_path(spec).context("loading specification file") {
-        Ok(config) => config,
-        Err(e) => {
-            eprintln!("{e}");
-            std::process::exit(1);
+    let config = ParserConfig::from_path(spec).context("loading specification file")?;
+    match build(&config, trace, verbosity, output_streams, optimize) {
+        Ok((monitor, source, sink)) => {
+            run(monitor, source, sink, benchmark).context("running monitor")
         }
-    };
-
-    let (monitor, source, sink) = build(&config, trace, verbosity, output_streams, optimize)?;
-    run(monitor, source, sink, benchmark);
-    Ok(())
+        Err(e) => {
+            if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
+                let handler = Handler::from(&config);
+                handler.emit_error(e);
+                std::process::exit(1);
+            } else {
+                Err(e)
+            }
+        }
+    }
 }

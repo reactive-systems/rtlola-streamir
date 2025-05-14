@@ -18,6 +18,7 @@ name = "streamir-lib"
 path = "src/bin/main.rs"
 
 [dependencies]
+anyhow = "1.0.98"
 clap = { version = "4.5.32", features = ["derive"] }
 disjoint = "0.8.0"
 itertools = "0.14.0"

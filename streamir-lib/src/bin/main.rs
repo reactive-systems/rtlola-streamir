@@ -1,5 +1,6 @@
-use std::{path::PathBuf, process::exit};
+use std::path::PathBuf;
 
+use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use rtlola_frontend::{Handler, ParserConfig};
 use streamir_lib::{ir::DebugFormatter, parse, translate, ParseError};
@@ -14,10 +15,10 @@ struct Args {
 #[derive(ValueEnum, Clone)]
 enum Optimization {}
 
-fn print(config: &ParserConfig, optimize_all: bool) -> Result<String, ParseError> {
-    let streamir = parse(config)?;
+fn print(config: &ParserConfig, optimize_all: bool) -> anyhow::Result<String> {
+    let streamir = parse(config).context("parsing specification to StreamIR")?;
     let streamir = if optimize_all {
-        streamir_lib::optimize_all(streamir).expect("optimize error")
+        streamir_lib::optimize_all(streamir).context("optimizing StreamIR")?
     } else {
         streamir
     };
@@ -25,20 +26,23 @@ fn print(config: &ParserConfig, optimize_all: bool) -> Result<String, ParseError
     Ok(translate(streamir, formatter))
 }
 
-fn main() {
+fn main() -> anyhow::Result<()> {
     let Args { spec, optimize_all } = Args::parse();
 
-    let config = ParserConfig::from_path(spec).unwrap();
+    let config = ParserConfig::from_path(spec.clone())
+        .with_context(|| format!("loading specification file: {}", spec.display()))?;
+
     match print(&config, optimize_all) {
-        Ok(s) => println!("{s}"),
-        Err(ParseError::FrontendError(e)) => {
-            let handler = Handler::from(&config);
-            handler.emit_error(&e);
-            exit(1)
+        Ok(res) => {
+            println!("{res}")
         }
-        Err(other) => {
-            eprintln!("{other}");
-            exit(1)
+        Err(e) => {
+            if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
+                let handler = Handler::from(&config);
+                handler.emit_error(e);
+                std::process::exit(1);
+            }
         }
     }
+    Ok(())
 }

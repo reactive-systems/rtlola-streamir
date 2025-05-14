@@ -29,11 +29,11 @@ use std::{
 };
 
 use clap::ValueEnum;
-use interface::InterfaceConfig;
+use interface::{InterfaceConfig, PartialEvaluationError};
 use memory::Memory;
 use streamir_lib::{
     formatter::{
-        files::{ConstructStore, FilesFormatter},
+        files::{ConstructStore, ConstructWriteError, FilesFormatter},
         StreamIrFormatter,
     },
     ir::{
@@ -41,6 +41,7 @@ use streamir_lib::{
         Accesses, OutputReference, StreamIr, StreamReference, Type,
     },
 };
+use thiserror::Error;
 
 #[derive(Debug)]
 /// The main struct holding the required information for generating Rust code
@@ -177,8 +178,19 @@ impl SolidityFormatter {
     }
 }
 
+#[derive(Error, Debug)]
+/// An error returned when translating RTLola to Solidity
+pub enum SolidityFormatterError {
+    #[error("Error writing output contract: {0}")]
+    /// Error writing output contract
+    ConstructWrite(#[from] ConstructWriteError),
+    #[error("Error partially evaluating StreamIR: {0}")]
+    /// Error during partial evaluation
+    PartialEvaluation(#[from] PartialEvaluationError),
+}
+
 impl StreamIrFormatter for SolidityFormatter {
-    type Return = Result<(), String>;
+    type Return = Result<(), SolidityFormatterError>;
 
     fn id(&self) -> String {
         "solidity-formatter".into()
@@ -199,7 +211,7 @@ impl StreamIrFormatter for SolidityFormatter {
         }
         self.format_cycle_functions(&self.config, ir)?;
 
-        self.generate_files().unwrap();
+        self.generate_files()?;
         Ok(())
     }
 }

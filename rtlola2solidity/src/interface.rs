@@ -9,16 +9,28 @@ use streamir_lib::{
     optimize,
     rewrite_rules::EvaluateGuards,
 };
+use thiserror::Error;
 
 use crate::{
     functions::{FunctionDefinition, OutputsVerdict, Visibility},
     RequirementKey, SolidityFormatter,
 };
 
+#[derive(Error, Debug)]
+/// An error that occurs during partial evaluation
+pub enum PartialEvaluationError {
+    #[error("The stream {0} is expected to be an input stream, but was an output stream.")]
+    /// A stream is expected to be an input
+    ExpectedInput(String),
+    #[error("The stream {0} does not exist in the specification.")]
+    /// A stream does not exist in the specification
+    NotExisting(String),
+}
+
 pub(crate) fn partial_evaluation(
     config: &InterfaceConfig,
     lir: &StreamIr,
-) -> Result<Vec<(InterfaceFunction, Stmt)>, String> {
+) -> Result<Vec<(InterfaceFunction, Stmt)>, PartialEvaluationError> {
     let functions = config.check(lir)?;
     let functions_with_stmts = functions
         .into_iter()
@@ -102,7 +114,7 @@ impl SolidityFormatter {
         &self,
         config: &InterfaceConfig,
         lir: StreamIr,
-    ) -> Result<(), String> {
+    ) -> Result<(), PartialEvaluationError> {
         let functions = partial_evaluation(config, &lir)?;
         for function in functions {
             self.add_requirement((function,));
@@ -200,7 +212,7 @@ impl InterfaceConfig {
 }
 
 impl InterfaceConfig {
-    fn check(&self, lir: &StreamIr) -> Result<Vec<InterfaceFunction>, String> {
+    fn check(&self, lir: &StreamIr) -> Result<Vec<InterfaceFunction>, PartialEvaluationError> {
         let InterfaceConfig {
             function,
             additional_input,
@@ -211,7 +223,7 @@ impl InterfaceConfig {
                 let function = function.check(additional_input, lir)?;
                 Ok(function)
             })
-            .collect::<Result<Vec<InterfaceFunction>, String>>()?;
+            .collect::<Result<Vec<InterfaceFunction>, _>>()?;
 
         Ok(functions)
     }
@@ -231,7 +243,7 @@ impl FunctionConfig {
         &self,
         global_additional_inputs: &[AdditionalInput],
         ir: &StreamIr,
-    ) -> Result<InterfaceFunction, String> {
+    ) -> Result<InterfaceFunction, PartialEvaluationError> {
         let FunctionConfig {
             name,
             stream_name,
@@ -243,13 +255,13 @@ impl FunctionConfig {
         let arguments: Vec<_> = argument
             .iter()
             .map(|argument| argument.to_input(ir))
-            .collect::<Result<Vec<InputSource>, String>>()?;
+            .collect::<Result<Vec<InputSource>, _>>()?;
 
         let additional_inputs: Vec<_> = global_additional_inputs
             .iter()
             .chain(additional_input)
             .map(|input| input.check(ir))
-            .collect::<Result<Vec<InputSource>, String>>()?;
+            .collect::<Result<Vec<InputSource>, _>>()?;
 
         let inputs: Vec<_> = arguments.iter().cloned().chain(additional_inputs).collect();
 
@@ -261,8 +273,10 @@ impl FunctionConfig {
         if let Some(stream_name) = stream_name {
             let idx = match ir.stream_by_name(stream_name) {
                 Some(StreamReference::In(idx)) => idx,
-                Some(StreamReference::Out(_)) => return Err(format!("Function \"{}\": The stream \"{}\" is expected to be an input stream, but was an output stream instead.", name, stream_name)),
-                None => return Err(format!("Function \"{}\": The stream \"{}\" does not exist in the specification.", name, stream_name)),
+                Some(StreamReference::Out(_)) => {
+                    return Err(PartialEvaluationError::ExpectedInput(stream_name.clone()))
+                }
+                None => return Err(PartialEvaluationError::NotExisting(stream_name.clone())),
             };
             inputs.insert(idx, "()".into());
         }
@@ -276,7 +290,7 @@ impl FunctionConfig {
 }
 
 impl ParameterConfig {
-    fn to_input(&self, lir: &StreamIr) -> Result<InputSource, String> {
+    fn to_input(&self, lir: &StreamIr) -> Result<InputSource, PartialEvaluationError> {
         let ParameterConfig {
             name,
             stream_name,
@@ -293,21 +307,13 @@ impl ParameterConfig {
 }
 
 impl AdditionalInput {
-    fn check(&self, lir: &StreamIr) -> Result<InputSource, String> {
+    fn check(&self, lir: &StreamIr) -> Result<InputSource, PartialEvaluationError> {
         let sr = match lir.stream_by_name(&self.input) {
             Some(StreamReference::Out(_)) => {
-                return Err(format!(
-                    "The stream \"{}\" is expected to be an input stream, but is output stream instead.",
-                    self.input
-                ))
-            },
+                return Err(PartialEvaluationError::ExpectedInput(self.input.clone()))
+            }
             Some(StreamReference::In(idx)) => idx,
-            None => {
-                return Err(format!(
-                    "The stream \"{}\" does not exist in specification.",
-                    self.input,
-                ))
-            },
+            None => return Err(PartialEvaluationError::NotExisting(self.input.clone())),
         };
         Ok(InputSource {
             source: self.source.clone(),

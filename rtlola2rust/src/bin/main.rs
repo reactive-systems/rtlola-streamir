@@ -4,7 +4,9 @@ use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use itertools::Itertools;
 use rtlola2rust::{MainFunction, NoStdInfo, RustFormatter};
-use streamir_lib::{ir::StreamReference, optimize_all, parse, translate, ParserConfig};
+use streamir_lib::{
+    ir::StreamReference, optimize_all, parse, translate, Handler, ParseError, ParserConfig,
+};
 
 #[derive(Parser)]
 struct Args {
@@ -38,9 +40,9 @@ enum Verbosity {
     Silent,
 }
 
-fn main() -> anyhow::Result<()> {
+fn run(config: &ParserConfig, args: Args) -> anyhow::Result<()> {
     let Args {
-        spec,
+        spec: _,
         optimize,
         output_dir,
         overwrite,
@@ -49,10 +51,9 @@ fn main() -> anyhow::Result<()> {
         output_streams,
         no_std,
         num_instances,
-    } = Args::parse();
+    } = args;
 
-    let config = ParserConfig::from_path(spec).context("Loading specification file")?;
-    let mut ir = parse(&config).context("parsing specification")?;
+    let mut ir = parse(config).context("parsing specification")?;
     if optimize {
         ir = optimize_all(ir).context("optimizing StreamIR")?;
     }
@@ -70,7 +71,8 @@ fn main() -> anyhow::Result<()> {
                         anyhow::anyhow!("stream {stream_name} does not exist in the specification")
                     })
             })
-            .collect::<anyhow::Result<_>>()?
+            .collect::<anyhow::Result<_>>()
+            .context("finding output streams")?
     } else {
         match verbosity {
             Verbosity::Silent => Vec::new(),
@@ -136,4 +138,23 @@ fn main() -> anyhow::Result<()> {
         no_std_info,
     );
     translate(ir, formatter).context("generating rust code")
+}
+
+fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+
+    let parser_config = ParserConfig::from_path(args.spec.clone())
+        .with_context(|| format!("loading specification file: {}", args.spec.display()))?;
+
+    if let Err(e) = run(&parser_config, args) {
+        if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
+            let handler = Handler::from(&parser_config);
+            handler.emit_error(e);
+            std::process::exit(1);
+        } else {
+            Err(e)
+        }
+    } else {
+        Ok(())
+    }
 }
