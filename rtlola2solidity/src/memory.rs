@@ -1,9 +1,9 @@
-use std::fmt::Write;
-use streamir_lib::formatter::{files::Requirement, types::TypeFormatter};
-use streamir_lib::ir::{
+use rtlola_streamir::formatter::{files::Requirement, types::TypeFormatter};
+use rtlola_streamir::ir::{
     memory::{Parameter, StreamBuffer, StreamMemory},
     Accesses, StreamReference,
 };
+use std::fmt::Write;
 
 use crate::{RequirementKey, SolidityFormatter};
 
@@ -116,7 +116,7 @@ impl SolidityFormatter {
 pub(crate) struct Memory(pub StreamReference);
 
 impl Requirement<SolidityFormatter> for Memory {
-    fn key(&self) -> <SolidityFormatter as streamir_lib::formatter::files::FilesFormatter>::Key {
+    fn key(&self) -> <SolidityFormatter as rtlola_streamir::formatter::files::FilesFormatter>::Key {
         RequirementKey::Memory(self.0)
     }
 

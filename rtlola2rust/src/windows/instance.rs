@@ -1,4 +1,4 @@
-use streamir_lib::formatter::files::{FilesFormatter, Requirement};
+use rtlola_streamir::formatter::files::{FilesFormatter, Requirement};
 
 use crate::{
     constructs::{RequirementKey, WindowsKey},

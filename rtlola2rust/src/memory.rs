@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         files::{FilesFormatter, Requirement},
         names::GetStreamName,
@@ -30,11 +30,11 @@ impl StructDefinition for StreamMemoryStruct {
                 let m = f.stream_memory(sr);
                 let ty = f.stream_type(sr);
                 let ty = match m {
-                    streamir_lib::ir::memory::StreamMemory::NoMemory => {
+                    rtlola_streamir::ir::memory::StreamMemory::NoMemory => {
                         f.add_requirement(StaticStreamBuffer);
                         StaticStreamBuffer::ty(ty, 1, f)
                     }
-                    streamir_lib::ir::memory::StreamMemory::Static(buffer) => {
+                    rtlola_streamir::ir::memory::StreamMemory::Static(buffer) => {
                         f.add_requirement(StaticStreamBuffer);
                         StaticStreamBuffer::ty(
                             ty,
@@ -42,7 +42,7 @@ impl StructDefinition for StreamMemoryStruct {
                             f,
                         )
                     }
-                    streamir_lib::ir::memory::StreamMemory::Dynamic {
+                    rtlola_streamir::ir::memory::StreamMemory::Dynamic {
                         buffer,
                         has_spawn: _,
                         has_close: _,
@@ -54,7 +54,7 @@ impl StructDefinition for StreamMemoryStruct {
                             f,
                         )
                     }
-                    streamir_lib::ir::memory::StreamMemory::Instances { buffer, .. } => {
+                    rtlola_streamir::ir::memory::StreamMemory::Instances { buffer, .. } => {
                         f.add_requirement(InstanceStreamBuffer);
                         InstanceStreamBuffer::ty(
                             sr,
@@ -103,14 +103,14 @@ impl FunctionDefinition for StreamMemoryConstructor {
             .map(|sr| {
                 let m = f.stream_memory(sr);
                 let constructor = match m {
-                    streamir_lib::ir::memory::StreamMemory::NoMemory => {
+                    rtlola_streamir::ir::memory::StreamMemory::NoMemory => {
                         StaticStreamBuffer::constructor()
                     }
-                    streamir_lib::ir::memory::StreamMemory::Static(_) => {
+                    rtlola_streamir::ir::memory::StreamMemory::Static(_) => {
                         f.add_requirement(StaticStreamBuffer);
                         StaticStreamBuffer::constructor()
                     }
-                    streamir_lib::ir::memory::StreamMemory::Dynamic {
+                    rtlola_streamir::ir::memory::StreamMemory::Dynamic {
                         buffer: _,
                         has_spawn,
                         has_close: _,
@@ -118,7 +118,7 @@ impl FunctionDefinition for StreamMemoryConstructor {
                         f.add_requirement(DynamicStreamBuffer);
                         DynamicStreamBuffer::constructor(*has_spawn)
                     }
-                    streamir_lib::ir::memory::StreamMemory::Instances { .. } => {
+                    rtlola_streamir::ir::memory::StreamMemory::Instances { .. } => {
                         f.add_requirement(InstanceStreamBuffer);
                         InstanceStreamBuffer::constructor()
                     }

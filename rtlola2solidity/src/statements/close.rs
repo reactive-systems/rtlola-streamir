@@ -1,12 +1,12 @@
 use itertools::Itertools;
-use std::fmt::Write;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::types::TypeFormatter,
     ir::{
         memory::{Parameter, StreamBuffer, StreamMemory},
         OutputReference, StreamReference,
     },
 };
+use std::fmt::Write;
 
 use crate::{functions::FunctionDefinition, RequirementKey, SolidityFormatter};
 

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::names::GetStreamName,
     function_names,
     ir::{StreamReference, WindowReference},

@@ -1,7 +1,7 @@
 use eval::EvalStatement;
 use input::InputStatement;
 use itertools::Itertools;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         expressions::ExprFormatter,
         guards::GuardFormatter,

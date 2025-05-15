@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{expressions::ExprFormatter, guards::DefaultGuardFormatter},
     ir::{expressions::Expr, LocalFreqRef, StreamReference},
 };

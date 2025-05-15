@@ -4,7 +4,7 @@ use std::{
 };
 
 use itertools::Itertools;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         files::{FilesFormatter, Requirement},
         types::TypeFormatter,
@@ -98,7 +98,7 @@ pub enum StatementType {
 impl FilesFormatter for RustFormatter {
     type Key = RequirementKey;
 
-    fn get_construct_store(&self) -> &streamir_lib::formatter::files::ConstructStore<Self> {
+    fn get_construct_store(&self) -> &rtlola_streamir::formatter::files::ConstructStore<Self> {
         &self.construct_store
     }
 

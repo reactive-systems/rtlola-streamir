@@ -1,12 +1,12 @@
 use clap::ValueEnum;
-use serde_json::json;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         files::{FilesFormatter, Requirement},
         names::GetStreamName,
     },
     ir::Type,
 };
+use serde_json::json;
 use tera::Context;
 
 use crate::{constructs::RequirementKey, io::VerdictHeaderFunction, RustFormatter};

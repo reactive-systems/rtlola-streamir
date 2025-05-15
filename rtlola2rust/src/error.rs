@@ -1,4 +1,4 @@
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         files::{FilesFormatter, Requirement},
         names::GetStreamName,

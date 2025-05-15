@@ -1,8 +1,7 @@
 pub(crate) mod get_access;
 
 use get_access::GetAccessFunction;
-use std::fmt::Write;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         expressions::{
             DefaultConstantFormatter, DefaultExprFormatter, DefaultFunctionFormatter,
@@ -13,6 +12,7 @@ use streamir_lib::{
     },
     ir::{expressions::Expr, OutputReference, StreamReference, Type, WindowReference},
 };
+use std::fmt::Write;
 
 use crate::{types::TupleType, SolidityFormatter};
 

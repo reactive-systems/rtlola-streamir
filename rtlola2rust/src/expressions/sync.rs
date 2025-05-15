@@ -1,4 +1,4 @@
-use streamir_lib::ir::StreamReference;
+use rtlola_streamir::ir::StreamReference;
 
 use crate::{
     constructs::{FunctionDefinition, RequirementKey},

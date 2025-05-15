@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::types::TypeFormatter,
     ir::{memory::Parameter, OutputReference, StreamReference},
 };

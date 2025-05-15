@@ -2,10 +2,7 @@ use close::CloseFunction;
 use eval::EvalFunction;
 use input::EvalInputFunction;
 use itertools::Itertools;
-use shift::ShiftFunction;
-use spawn::SpawnFunction;
-use std::fmt::Write;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         expressions::ExprFormatter,
         guards::GuardFormatter,
@@ -18,6 +15,9 @@ use streamir_lib::{
         InputReference, Origin, OutputReference, StreamAccessKind, StreamReference,
     },
 };
+use shift::ShiftFunction;
+use spawn::SpawnFunction;
+use std::fmt::Write;
 mod close;
 mod eval;
 mod input;
@@ -54,8 +54,8 @@ impl DefaultStmtFormatter for SolidityFormatter {
         &self,
         sr: OutputReference,
         with: Option<Vec<Expr>>,
-        local_frequencies: Vec<streamir_lib::ir::LocalFreqRef>,
-        windows: Vec<streamir_lib::ir::WindowReference>,
+        local_frequencies: Vec<rtlola_streamir::ir::LocalFreqRef>,
+        windows: Vec<rtlola_streamir::ir::WindowReference>,
     ) -> String {
         assert!(windows.is_empty());
         assert!(local_frequencies.is_empty());
@@ -124,8 +124,8 @@ impl DefaultStmtFormatter for SolidityFormatter {
     fn close(
         &self,
         sr: OutputReference,
-        local_frequencies: Vec<streamir_lib::ir::LocalFreqRef>,
-        windows: Vec<streamir_lib::ir::WindowReference>,
+        local_frequencies: Vec<rtlola_streamir::ir::LocalFreqRef>,
+        windows: Vec<rtlola_streamir::ir::WindowReference>,
     ) -> String {
         assert!(local_frequencies.is_empty());
         assert!(windows.is_empty());
@@ -135,9 +135,9 @@ impl DefaultStmtFormatter for SolidityFormatter {
 
     fn r#if(
         &self,
-        guard: streamir_lib::ir::Guard,
-        cons: streamir_lib::ir::Stmt,
-        alt: Option<streamir_lib::ir::Stmt>,
+        guard: rtlola_streamir::ir::Guard,
+        cons: rtlola_streamir::ir::Stmt,
+        alt: Option<rtlola_streamir::ir::Stmt>,
     ) -> String {
         let cond = self.guard(guard);
         let cons = self.stmt(cons);
@@ -149,7 +149,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         }
     }
 
-    fn iterate(&self, sr: Vec<OutputReference>, inner: streamir_lib::ir::Stmt) -> String {
+    fn iterate(&self, sr: Vec<OutputReference>, inner: rtlola_streamir::ir::Stmt) -> String {
         assert!(sr.iter().all(|sr| self.streams_with_iteration.contains(sr)));
         assert!(sr
             .iter()
@@ -174,7 +174,7 @@ impl DefaultStmtFormatter for SolidityFormatter {
         &self,
         sr: Vec<OutputReference>,
         parameter_expr: Vec<Expr>,
-        inner: streamir_lib::ir::Stmt,
+        inner: rtlola_streamir::ir::Stmt,
     ) -> String {
         assert!(sr
             .iter()

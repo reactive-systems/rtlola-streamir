@@ -1,9 +1,9 @@
 use itertools::Itertools;
-use sliding::{ParameterizedSlidingWindowBuffer, SlidingWindowBuffer};
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{files::Requirement, names::GetStreamName},
     ir::WindowReference,
 };
+use sliding::{ParameterizedSlidingWindowBuffer, SlidingWindowBuffer};
 use tera::Context;
 
 use crate::{

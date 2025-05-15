@@ -1,12 +1,19 @@
-# RTLola to Rust Compiler (TODO: badges, streamir link)
-[![Crate](https://img.shields.io/crates/v/rtlola-frontend.svg)](https://crates.io/crates/rtlola-frontend)
-[![API](https://docs.rs/rtlola-frontend/badge.svg)](https://docs.rs/rtlola-frontend)
-[![License](https://img.shields.io/crates/l/rtlola-frontend)](https://crates.io/crates/rtlola-frontend)
+# RTLola to Rust Compiler
+[![Crate](https://img.shields.io/crates/v/rtlola2rust.svg)](https://crates.io/crates/rtlola2rust)
+[![API](https://docs.rs/rtlola2rust/badge.svg)](https://docs.rs/rtlola2rust)
+[![License](https://img.shields.io/crates/l/rtlola2rust)](https://crates.io/crates/rtlola2rust)
 
 RTLola is a stream-based runtime verification framework.
-This crate provides a compiler from RTLola to Rust through the use of the [StreamIR library](https://crates.io/rtlola-streamir).
+This crate provides a compiler from RTLola to Rust through the use of the [StreamIR library](https://crates.io/crates/rtlola-streamir).
 
-For more information we refer the the [accompaning paper](https://arxiv.org/abs/2504.21458).
+For detailed usage instructions try:
+```
+rtlola2rust --help
+```
+
+For more information about StreamIR we refer the the [accompaning paper](https://arxiv.org/abs/2504.21458).
+
+For more information on the RTLola framework make sure to visit our Website: rtlola.org
 
 ## Embedded Rust
 

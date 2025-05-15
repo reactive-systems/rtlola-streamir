@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use streamir_lib::formatter::types::TypeFormatter;
+use rtlola_streamir::formatter::types::TypeFormatter;
 
 use crate::RustFormatter;
 
@@ -32,11 +32,11 @@ impl TypeFormatter for RustFormatter {
         "f64".into()
     }
 
-    fn type_option(&self, inner: streamir_lib::ir::Type) -> Self::Return {
+    fn type_option(&self, inner: rtlola_streamir::ir::Type) -> Self::Return {
         format!("Option<{}>", self.ty(inner))
     }
 
-    fn type_tuple(&self, inner: Vec<streamir_lib::ir::Type>) -> Self::Return {
+    fn type_tuple(&self, inner: Vec<rtlola_streamir::ir::Type>) -> Self::Return {
         format!("({})", inner.into_iter().map(|ty| self.ty(ty)).join(", "))
     }
 

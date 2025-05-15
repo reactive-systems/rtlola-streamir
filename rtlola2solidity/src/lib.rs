@@ -31,7 +31,7 @@ use std::{
 use clap::ValueEnum;
 use interface::{InterfaceConfig, PartialEvaluationError};
 use memory::Memory;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         files::{ConstructStore, ConstructWriteError, FilesFormatter},
         StreamIrFormatter,

@@ -2,13 +2,13 @@
 use std::collections::HashMap;
 
 use itertools::Itertools;
-use serde::{Deserialize, Serialize};
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{files::FilesFormatter, statements::StmtFormatter, types::TypeFormatter},
     ir::{InputReference, Stmt, StreamIr, StreamReference},
     optimize,
     rewrite_rules::EvaluateGuards,
 };
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{

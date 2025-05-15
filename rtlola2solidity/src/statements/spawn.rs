@@ -1,9 +1,9 @@
 use itertools::Itertools;
-use std::fmt::Write;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::types::TypeFormatter,
     ir::{memory::Parameter, OutputReference},
 };
+use std::fmt::Write;
 
 use crate::{functions::FunctionDefinition, RequirementKey, SolidityFormatter};
 
@@ -14,7 +14,7 @@ pub(super) struct SpawnFunction {
 impl FunctionDefinition for SpawnFunction {
     fn header(&self, f: &SolidityFormatter) -> String {
         let parameter = f
-            .stream_parameter(streamir_lib::ir::StreamReference::Out(self.sr))
+            .stream_parameter(rtlola_streamir::ir::StreamReference::Out(self.sr))
             .map(|p| {
                 p.iter()
                     .map(|Parameter { name, ty }| format!("{} {name}", f.ty(ty.clone())))
@@ -25,18 +25,19 @@ impl FunctionDefinition for SpawnFunction {
     }
 
     fn body(self, f: &SolidityFormatter) -> String {
-        let name = f.name(streamir_lib::ir::StreamReference::Out(self.sr));
+        let name = f.name(rtlola_streamir::ir::StreamReference::Out(self.sr));
         match self.sr {
             OutputReference::Unparameterized(_) => format!("{name}_spawned = true;"),
             OutputReference::Parameterized(_) => {
-                let param_access = f.param_access(streamir_lib::ir::StreamReference::Out(self.sr));
+                let param_access =
+                    f.param_access(rtlola_streamir::ir::StreamReference::Out(self.sr));
 
                 let mut res = String::new();
                 if f.streams_with_iteration.contains(&self.sr) {
                     writeln!(res, "if (!{name}_buffer{param_access}.{name}_spawned) {{").unwrap();
                     let p = &format!(
                         "{name}Param({{ {} }})",
-                        f.stream_parameter(streamir_lib::ir::StreamReference::Out(self.sr))
+                        f.stream_parameter(rtlola_streamir::ir::StreamReference::Out(self.sr))
                             .unwrap()
                             .iter()
                             .map(|Parameter { name, .. }| format!("{name}: {name}"))
@@ -52,13 +53,13 @@ impl FunctionDefinition for SpawnFunction {
     }
 
     fn key(&self) -> RequirementKey {
-        RequirementKey::SpawnFunction(streamir_lib::ir::StreamReference::Out(self.sr))
+        RequirementKey::SpawnFunction(rtlola_streamir::ir::StreamReference::Out(self.sr))
     }
 
     fn name(&self, f: &SolidityFormatter) -> String {
         format!(
             "spawn_{}",
-            f.name(streamir_lib::ir::StreamReference::Out(self.sr))
+            f.name(rtlola_streamir::ir::StreamReference::Out(self.sr))
         )
     }
 }

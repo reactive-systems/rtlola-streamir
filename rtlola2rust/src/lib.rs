@@ -39,9 +39,7 @@ use include_dir::{include_dir, Dir, DirEntry};
 use itertools::Itertools;
 pub use main_function::MainFunction;
 use memory::StreamMemoryStruct;
-use schedule::{DeadlineEnum, QueueStruct, StreamReferenceEnum};
-use statements::CycleFunction;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         files::{ConstructStore, ConstructWriteError, FilesFormatter},
         StreamIrFormatter,
@@ -53,6 +51,8 @@ use streamir_lib::{
         LocalFreq, LocalFreqRef, OutputReference, StreamIr, StreamReference, Type, WindowReference,
     },
 };
+use schedule::{DeadlineEnum, QueueStruct, StreamReferenceEnum};
+use statements::CycleFunction;
 use tera::Tera;
 use windows::WindowMemory;
 

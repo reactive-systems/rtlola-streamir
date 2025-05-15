@@ -2,8 +2,7 @@ use anyhow::Context;
 use rtlola2solidity::{
     interface::InterfaceConfig, SolidityFormatter, TriggerAction, TriggerFunctionMode,
 };
-use std::path::PathBuf;
-use streamir_lib::{
+use rtlola_streamir::{
     optimize, parse,
     rewrite_rules::{
         CombineIf, CombineIterate, CombineNestedIf, CombineSeq, ImpliedGuards, IterateAssign,
@@ -12,6 +11,7 @@ use streamir_lib::{
     },
     translate, Handler, ParseError, ParserConfig,
 };
+use std::path::PathBuf;
 
 use clap::{Parser, ValueEnum};
 

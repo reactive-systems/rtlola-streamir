@@ -1,9 +1,9 @@
 use itertools::Itertools;
-use std::fmt::Write;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{expressions::ExprFormatter, types::TypeFormatter},
     ir::{expressions::Expr, memory::Parameter, OutputReference, StreamReference},
 };
+use std::fmt::Write;
 
 use crate::{functions::FunctionDefinition, RequirementKey, SolidityFormatter};
 
@@ -57,7 +57,7 @@ impl FunctionDefinition for EvalFunction {
         format!("eval_{}_{}", f.name(self.sr.sr()), self.idx)
     }
 
-    fn returns(&self, f: &SolidityFormatter) -> Vec<(streamir_lib::ir::Type, String)> {
+    fn returns(&self, f: &SolidityFormatter) -> Vec<(rtlola_streamir::ir::Type, String)> {
         vec![(
             f.stream_type(self.sr.sr()).clone(),
             f.name(self.sr.sr()).to_string(),

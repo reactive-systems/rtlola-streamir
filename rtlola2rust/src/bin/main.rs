@@ -4,7 +4,7 @@ use anyhow::Context;
 use clap::{Args, Parser, ValueEnum};
 use itertools::Itertools;
 use rtlola2rust::{MainFunction, NoStdInfo, RustFormatter};
-use streamir_lib::{
+use rtlola_streamir::{
     ir::StreamReference, optimize_all, parse, translate, Handler, ParseError, ParserConfig,
 };
 

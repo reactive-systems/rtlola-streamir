@@ -4,7 +4,7 @@ use hold::HoldAccess;
 use is_fresh::IsFresh;
 use itertools::Itertools;
 use offset::OffsetAccess;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         expressions::{
             DefaultConstantFormatter, DefaultExprFormatter, DefaultFunctionFormatter,

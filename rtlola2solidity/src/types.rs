@@ -1,6 +1,5 @@
 use itertools::Itertools;
-use std::fmt::Write;
-use streamir_lib::{
+use rtlola_streamir::{
     formatter::{
         expressions::ExprFormatter,
         files::{FilesFormatter, Requirement},
@@ -8,6 +7,7 @@ use streamir_lib::{
     },
     ir::{expressions::Expr, Type},
 };
+use std::fmt::Write;
 
 use crate::{RequirementKey, SolidityFormatter};
 

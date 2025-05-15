@@ -1,3 +1,3 @@
 [workspace]
-
-members = [ "interpreter", "rtlola2rust", "streamir-lib", "backend-comparison", "rtlola2solidity", "solidity-test-generator"]
+resolver = "2"
+members = ["rtlola-streamir-interpreter", "rtlola2rust", "rtlola-streamir", "backend-comparer", "rtlola2solidity", "solidity-backend-comparer"]
