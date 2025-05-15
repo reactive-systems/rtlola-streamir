@@ -19,7 +19,7 @@ name = "rtlola-streamir-interpreter"
 path = "src/bin/main.rs"
 
 [dependencies]
-rtlola-streamir = "0.1.0"
+rtlola-streamir = { path = "../rtlola-streamir" }
 ordered-float = "5.0.0"
 thiserror = "2.0.12"
 bit-set = "0.8.0"
