@@ -6,9 +6,9 @@
 RTLola is a stream-based runtime verification framework.
 This crate provides a compilation of RTLola to Solidity through the use of the [StreamIR framework](https://crates.io/crates/rtlola-streamir).
 
-For more information about StreamIR we refer the the [accompaning paper](https://arxiv.org/abs/2504.21458).
+For more information about StreamIR we refer to the [accompaning paper](https://arxiv.org/abs/2504.21458).
 
-For more information on the RTLola framework make sure to visit our Website: rtlola.org
+For more information on the RTLola framework make sure to visit our website: [rtlola.org](https://rtlola.org)
 
 For detailed usage instructions try:
 ```

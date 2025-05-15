@@ -19,7 +19,7 @@ path = "src/bin/main.rs"
 
 [dependencies]
 tera = "1.20.0"
-rtlola-streamir = { path = "../rtlola-streamir" }
+rtlola-streamir = "0.1.0"
 include_dir = { version = "0.7.4", features = ["glob"] }
 itertools = "0.14.0"
 serde = { version = "1.0.219", features = ["derive"] }

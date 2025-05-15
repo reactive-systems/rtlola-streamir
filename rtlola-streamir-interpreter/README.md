@@ -8,7 +8,7 @@ This crate provides a interpretation of RTLola through the use of JIT compilatio
 
 For more information about StreamIR we refer the the [accompaning paper](https://arxiv.org/abs/2504.21458).
 
-For more information on the RTLola framework make sure to visit our Website: rtlola.org
+For more information on the RTLola framework make sure to visit our website: [rtlola.org](https://rtlola.org)
 
 # Copyright
 
