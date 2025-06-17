@@ -37,6 +37,16 @@ impl<E: 'static> FromIterator<CompiledStmt<E>> for CompiledStmt<E> {
     }
 }
 
+impl<E: Event> Closuregen<E> {
+    fn requires_activation(wref: &WindowReference) -> bool {
+        match wref {
+            WindowReference::Sliding(_) | WindowReference::All(_) => true,
+            WindowReference::Discrete(_) => unimplemented!(),
+            WindowReference::Instance(_) => false,
+        }
+    }
+}
+
 impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
     type Return = CompiledStmt<E>;
 

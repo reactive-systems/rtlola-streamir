@@ -48,6 +48,8 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             global_tags,
         } = value;
 
+        assert!(all_aggregations.is_empty());
+
         let outputs: Vec<_> = unparameterized_outputs
             .into_iter()
             .map(Either::Left)

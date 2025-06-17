@@ -179,7 +179,11 @@ macro_rules! construct_all_window2 {
             Type::Int(_) => {
                 construct_all_window3!($op<Signed>, $ts)
             }
+<<<<<<< HEAD
             Type::Float(_) => {
+=======
+            Type::Float32 | Type::Float64 => {
+>>>>>>> 8fd348b (add support for unparameterized all aggregations)
                 construct_all_window3!(aggregations::$op<Float>, $ts)
             }
             ty => unimplemented!("window operation over unsupported type: {:?}", ty),
