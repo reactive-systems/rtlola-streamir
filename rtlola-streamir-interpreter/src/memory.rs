@@ -282,7 +282,8 @@ pub(crate) struct Memory {
     pub(crate) sliding_windows: Vec<Box<dyn SlidingWindowTrait>>,
     pub(crate) instanced_sliding_windows: Vec<HashMap<Arc<Instance>, Box<dyn SlidingWindowTrait>>>,
     instance_windows: Vec<Box<dyn InstanceWindowTrait>>,
-    all_aggregations: Vec<Box<dyn SlidingWindowTrait>>,
+    pub(crate) all_aggregations: Vec<Box<dyn SlidingWindowTrait>>,
+    pub(crate) instanced_all_aggregations: Vec<HashMap<Rc<Instance>, Box<dyn SlidingWindowTrait>>>,
 }
 
 impl Memory {
@@ -386,6 +387,18 @@ impl Memory {
         self.all_aggregations[wref.idx()].accept_value(v, ts);
     }
 
+    pub(crate) fn instance_all_aggregation_accept_value(
+        &mut self,
+        wref: WindowReference,
+        v: Value,
+        instance: &Instance,
+        ts: Time,
+    ) {
+        if let Some(window) = self.instanced_all_aggregations[wref.idx()].get_mut(instance) {
+            window.accept_value(v, ts);
+        }
+    }
+
     pub(crate) fn sliding_window_get_value(&self, idx: usize, ts: Time) -> Value {
         self.sliding_windows[idx].get_value(ts)
     }
@@ -404,6 +417,18 @@ impl Memory {
 
     pub(crate) fn all_aggregation_get_value(&self, idx: usize, ts: Time) -> Value {
         self.all_aggregations[idx].get_value(ts)
+    }
+
+    pub(crate) fn instance_all_aggregation_get_value(
+        &self,
+        idx: usize,
+        instance: &Instance,
+        ts: Time,
+    ) -> Value {
+        self.instanced_all_aggregations[idx]
+            .get(instance)
+            .unwrap()
+            .get_value(ts)
     }
 
     pub(crate) fn instance_window_get_value(
@@ -429,6 +454,7 @@ impl<E: Event + 'static> Closuregen<E> {
         let mut instanced_sliding_windows = Vec::new();
         let mut instance_windows = Vec::new();
         let mut all_aggregations = Vec::new();
+        let mut instanced_all_aggregations = Vec::new();
 
         self.wref2window
             .iter()
@@ -443,7 +469,8 @@ impl<E: Event + 'static> Closuregen<E> {
                     instance_windows.push(self.instance_window(w.clone()))
                 }
                 WindowReference::All(_) => {
-                    all_aggregations.push(self.all_aggregation(w, Duration::new(0, 0)))
+                    all_aggregations.push(self.all_aggregation(w, Duration::new(0, 0)));
+                    instanced_all_aggregations.push(HashMap::new())
                 }
             });
         let (inputs, outputs): (Vec<_>, Vec<_>) =
@@ -476,6 +503,7 @@ impl<E: Event + 'static> Closuregen<E> {
             instanced_sliding_windows,
             instance_windows,
             all_aggregations,
+            instanced_all_aggregations,
         }
     }
 }

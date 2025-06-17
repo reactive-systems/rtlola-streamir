@@ -380,26 +380,24 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     .all_aggregation_get_value(wref, ctx.ts)
                     .unwrap_or_else(|| d.execute(ctx))
             }),
-            (Some(_d), true) => CompiledExpr::new(move |_ctx| {
-                // ctx.memory
-                //     .instance_sliding_window_get_value(
-                //         wref,
-                //         ctx.parameter.as_ref().unwrap(),
-                //         ctx.ts,
-                //     )
-                //     .unwrap_or_else(|| d.execute(ctx))
-                todo!()
+            (Some(d), true) => CompiledExpr::new(move |ctx| {
+                ctx.memory
+                    .instance_all_aggregation_get_value(
+                        wref,
+                        ctx.parameter.as_ref().unwrap(),
+                        ctx.ts,
+                    )
+                    .unwrap_or_else(|| d.execute(ctx))
             }),
             (None, false) => {
                 CompiledExpr::new(move |ctx| ctx.memory.all_aggregation_get_value(wref, ctx.ts))
             }
-            (None, true) => CompiledExpr::new(move |_ctx| {
-                // ctx.memory.instance_sliding_window_get_value(
-                //     idx,
-                //     ctx.parameter.as_ref().unwrap(),
-                //     ctx.ts,
-                // )
-                todo!()
+            (None, true) => CompiledExpr::new(move |ctx| {
+                ctx.memory.instance_all_aggregation_get_value(
+                    wref,
+                    ctx.parameter.as_ref().unwrap(),
+                    ctx.ts,
+                )
             }),
         }
     }

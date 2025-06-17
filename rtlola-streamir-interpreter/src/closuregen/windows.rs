@@ -369,6 +369,22 @@ impl<E: Event> Closuregen<E> {
             WindowReference::All(_)
                 if matches!(
                     window.caller,
+                    StreamReference::Out(OutputReference::Parameterized(_))
+                ) =>
+            {
+                let wref = window.wref;
+                CompiledAcceptValues::new(move |v, ctx| {
+                    ctx.memory.instance_all_aggregation_accept_value(
+                        wref,
+                        v.clone(),
+                        ctx.parameter.as_ref().unwrap(),
+                        ctx.ts,
+                    )
+                })
+            }
+            WindowReference::All(_)
+                if matches!(
+                    window.caller,
                     StreamReference::Out(OutputReference::Unparameterized(_))
                 ) =>
             {
@@ -378,10 +394,10 @@ impl<E: Event> Closuregen<E> {
                         .all_aggregation_accept_value(wref, v.clone(), ctx.ts)
                 })
             }
-            WindowReference::All(_) => todo!(),
             WindowReference::Discrete(_)
             | WindowReference::Sliding(_)
-            | WindowReference::Instance(_) => unreachable!(),
+            | WindowReference::Instance(_)
+            | WindowReference::All(_) => unreachable!(),
         }
     }
 }
@@ -429,6 +445,38 @@ impl<E: Event + 'static> Closuregen<E> {
                     _ => unreachable!(),
                 }
             }
+            WindowReference::All(idx) => {
+                let Window {
+                    wref: _,
+                    op: _,
+                    target,
+                    caller: _,
+                    origin: _,
+                    origin_pacing: _,
+                    kind: _,
+                    ty: _,
+                } = &self.wref2window[&wref];
+                let target_idx = target.out_idx().parameterized_idx();
+                CompiledStmt::new(move |_, ctx| {
+                    let ts = ctx.ts;
+                    let mut base = ctx.memory.all_aggregations[idx].clone();
+                    base.activate(ts);
+                    ctx.memory.instanced_all_aggregations[idx]
+                        .insert(ctx.parameter.clone().unwrap(), base);
+                    if ctx.instances[target_idx]
+                        .eval
+                        .iter()
+                        .any(|i| **i == ctx.parameter.as_ref().unwrap().as_slice())
+                    {
+                        let v = ctx.memory.get_output_instance_value(
+                            target_idx,
+                            ctx.parameter.as_ref().unwrap(),
+                            0,
+                        );
+                        ctx.memory.all_aggregations[idx].accept_value(v, ctx.ts);
+                    }
+                })
+            }
             _ => unreachable!(),
         }
     }
@@ -473,6 +521,38 @@ impl<E: Event + 'static> Closuregen<E> {
                     }),
                     _ => unreachable!(),
                 }
+            }
+            WindowReference::All(idx) => {
+                let Window {
+                    origin_pacing: _,
+                    target,
+                    ..
+                } = &self.wref2window[&wref];
+
+                let add_fresh_value = match *target {
+                    StreamReference::In(i) => CompiledStmt::new(move |_ev, ctx| {
+                        if ctx.fresh_inputs.contains(i) {
+                            let v = ctx.memory.get_input_value(i, 0);
+                            ctx.memory.all_aggregations[idx].accept_value(v, ctx.ts);
+                        }
+                    }),
+                    StreamReference::Out(OutputReference::Unparameterized(o)) => {
+                        CompiledStmt::new(move |_ev, ctx| {
+                            if ctx.fresh_outputs.contains(o) {
+                                let v = ctx.memory.get_output_value(o, 0);
+                                ctx.memory.all_aggregations[idx].accept_value(v, ctx.ts);
+                            }
+                        })
+                    }
+                    StreamReference::Out(OutputReference::Parameterized(_)) => {
+                        unreachable!()
+                    }
+                };
+
+                CompiledStmt::new(move |_ev, ctx| {
+                    ctx.memory.all_aggregations[idx].activate(Duration::new(0, 0));
+                    add_fresh_value.execute(_ev, ctx);
+                })
             }
             _ => unreachable!(),
         }
