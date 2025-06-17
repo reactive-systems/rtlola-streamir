@@ -368,6 +368,42 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
         }
     }
 
+    fn all_aggregation(&self, wref: usize, default: Option<Expr>) -> Self::Return {
+        let default = default.map(|d| self.expr(d));
+        let instanced = matches!(
+            self.wref2window[&WindowReference::All(wref)].caller,
+            StreamReference::Out(OutputReference::Parameterized(_))
+        );
+        match (default, instanced) {
+            (Some(d), false) => CompiledExpr::new(move |ctx| {
+                ctx.memory
+                    .all_aggregation_get_value(wref, ctx.ts)
+                    .unwrap_or_else(|| d.execute(ctx))
+            }),
+            (Some(_d), true) => CompiledExpr::new(move |_ctx| {
+                // ctx.memory
+                //     .instance_sliding_window_get_value(
+                //         wref,
+                //         ctx.parameter.as_ref().unwrap(),
+                //         ctx.ts,
+                //     )
+                //     .unwrap_or_else(|| d.execute(ctx))
+                todo!()
+            }),
+            (None, false) => {
+                CompiledExpr::new(move |ctx| ctx.memory.all_aggregation_get_value(wref, ctx.ts))
+            }
+            (None, true) => CompiledExpr::new(move |_ctx| {
+                // ctx.memory.instance_sliding_window_get_value(
+                //     idx,
+                //     ctx.parameter.as_ref().unwrap(),
+                //     ctx.ts,
+                // )
+                todo!()
+            }),
+        }
+    }
+
     fn parameter_access(&self, _sr: StreamReference, p: usize) -> Self::Return {
         CompiledExpr::new(move |ctx| ctx.parameter.as_ref().unwrap()[p].clone())
     }

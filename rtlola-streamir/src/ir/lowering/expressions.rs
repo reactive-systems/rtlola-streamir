@@ -67,7 +67,8 @@ pub(super) fn convert_stream_expression(
             access_kind:
                 StreamAccessKind::SlidingWindow(window)
                 | StreamAccessKind::DiscreteWindow(window)
-                | StreamAccessKind::InstanceAggregation(window),
+                | StreamAccessKind::InstanceAggregation(window)
+                | StreamAccessKind::AllAggregation(window),
         } => translate_window(target, parameters, window, default),
 
         mir::ExpressionKind::StreamAccess {

@@ -251,6 +251,10 @@ impl DefaultExprFormatter for RustFormatter {
             }
         }
     }
+
+    fn all_aggregation(&self, _wref: usize, _default: Option<Expr>) -> String {
+        unimplemented!()
+    }
 }
 
 impl DefaultConstantFormatter for RustFormatter {

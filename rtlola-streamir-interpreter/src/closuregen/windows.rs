@@ -1,6 +1,7 @@
 use std::{fmt::Debug, time::Duration};
 
 use aggregations::*;
+use all::AllAggregation;
 use dyn_clone::DynClone;
 use instances::{ConditionalInstanceWindow, InstanceWindow};
 use rtlola_io_plugins::value::Value;
@@ -19,6 +20,7 @@ use crate::Time;
 use super::{statements::CompiledStmt, Closuregen, EvaluationContext, Event};
 
 mod aggregations;
+mod all;
 mod instances;
 mod sliding;
 
@@ -134,6 +136,71 @@ impl<E: Event> Closuregen<E> {
             ts,
             bucket_duration
         )
+    }
+}
+
+macro_rules! construct_all_window1 {
+    ($op:expr, $ty:expr, $ts:expr) => {
+        match $op {
+            WindowOperation::Sum => {
+                construct_all_window2!(Sum, $ty, $ts)
+            }
+            WindowOperation::Count => {
+                construct_all_window3!(Count, $ts)
+            }
+            WindowOperation::Average => {
+                construct_all_window2!(Avg, $ty, $ts)
+            }
+            WindowOperation::Conjunction => {
+                construct_all_window3!(Conjunction, $ts)
+            }
+            WindowOperation::Disjunction => {
+                construct_all_window3!(Disjunction, $ts)
+            }
+            WindowOperation::Min => {
+                construct_all_window2!(Min, $ty, $ts)
+            }
+            WindowOperation::Max => {
+                construct_all_window2!(Max, $ty, $ts)
+            }
+            WindowOperation::Integral => {
+                construct_all_window2!(Integral, $ty, $ts)
+            }
+            op => unimplemented!("window operation not supported: {:?}", op),
+        }
+    };
+}
+
+macro_rules! construct_all_window2 {
+    ($op:ident, $ty:expr, $ts:expr) => {
+        match $ty.inner_ty() {
+            Type::UInt(_) => {
+                construct_all_window3!($op<Unsigned>, $ts)
+            }
+            Type::Int(_) => {
+                construct_all_window3!($op<Signed>, $ts)
+            }
+            Type::Float32 | Type::Float64 => {
+                construct_all_window3!(aggregations::$op<Float>, $ts)
+            }
+            ty => unimplemented!("window operation over unsupported type: {:?}", ty),
+        }
+    };
+}
+
+macro_rules! construct_all_window3 {
+    ($t:ty, $ts:expr) => {
+        Box::new(AllAggregation::<$t>::new($ts))
+    };
+}
+
+impl<E: Event> Closuregen<E> {
+    pub(crate) fn all_aggregation(
+        &self,
+        window: &Window,
+        ts: Duration,
+    ) -> Box<dyn SlidingWindowTrait> {
+        construct_all_window1!(window.op, window.ty.clone(), ts)
     }
 }
 
@@ -254,7 +321,12 @@ impl<E: Event> Closuregen<E> {
         self.wref2window
             .iter()
             .filter(|(_, w)| w.target == sr)
-            .filter(|(_, w)| matches!(w.wref, WindowReference::Sliding(_)))
+            .filter(|(_, w)| {
+                matches!(
+                    w.wref,
+                    WindowReference::Sliding(_) | WindowReference::All(_)
+                )
+            })
             .map(|(_, w)| self.accept_value(w))
             .fold(CompiledAcceptValues::new(move |_, _| {}), |init, cur| {
                 CompiledAcceptValues::new(move |v, ctx| {
@@ -294,6 +366,19 @@ impl<E: Event> Closuregen<E> {
                         .sliding_window_accept_value(wref, v.clone(), ctx.ts)
                 })
             }
+            WindowReference::All(_)
+                if matches!(
+                    window.caller,
+                    StreamReference::Out(OutputReference::Unparameterized(_))
+                ) =>
+            {
+                let wref = window.wref;
+                CompiledAcceptValues::new(move |v, ctx| {
+                    ctx.memory
+                        .all_aggregation_accept_value(wref, v.clone(), ctx.ts)
+                })
+            }
+            WindowReference::All(_) => todo!(),
             WindowReference::Discrete(_)
             | WindowReference::Sliding(_)
             | WindowReference::Instance(_) => unreachable!(),

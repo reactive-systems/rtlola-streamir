@@ -63,6 +63,9 @@ pub trait ExprFormatter {
     /// Returns the code, that is used to access an instance aggregation window.
     fn instance_aggregation(&self, wref: usize, default: Option<Expr>) -> Self::Return;
 
+    /// Returns the code, that is used to access an all aggregation.
+    fn all_aggregation(&self, wref: usize, default: Option<Expr>) -> Self::Return;
+
     /// Returns the code, that is used to access a streams parameter.
     fn parameter_access(&self, sr: StreamReference, p: usize) -> Self::Return;
 
@@ -119,6 +122,7 @@ pub trait ExprFormatter {
                 WindowReference::Sliding(w) => self.sliding_window_access(w, default.map(|b| *b)),
                 WindowReference::Discrete(w) => self.discrete_window_access(w, default.map(|b| *b)),
                 WindowReference::Instance(w) => self.instance_aggregation(w, default.map(|b| *b)),
+                WindowReference::All(w) => self.all_aggregation(w, default.map(|b| *b)),
             },
             ExprKind::Cast(ty, inner) => self.cast(ty, *inner),
             ExprKind::ParameterAccess(sr, p) => self.parameter_access(sr, p),
@@ -194,6 +198,9 @@ where
 
     /// Returns the code, that is used to access an instance aggregation window.
     fn instance_aggregation(&self, wref: usize, default: Option<Expr>) -> String;
+
+    /// Returns the code, that is used to access an all aggregation.
+    fn all_aggregation(&self, wref: usize, default: Option<Expr>) -> String;
 
     /// Returns the code, that is used to access a streams parameter.
     fn parameter_access(&self, sr: StreamReference, p: usize) -> String;
@@ -290,6 +297,10 @@ where
 
     fn instance_aggregation(&self, window_idx: usize, default: Option<Expr>) -> Self::Return {
         <Self as DefaultExprFormatter>::instance_aggregation(self, window_idx, default)
+    }
+
+    fn all_aggregation(&self, window_idx: usize, default: Option<Expr>) -> Self::Return {
+        <Self as DefaultExprFormatter>::all_aggregation(self, window_idx, default)
     }
 
     fn parameter_access(&self, sr: StreamReference, p: usize) -> Self::Return {

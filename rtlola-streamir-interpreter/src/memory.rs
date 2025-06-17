@@ -282,6 +282,7 @@ pub(crate) struct Memory {
     pub(crate) sliding_windows: Vec<Box<dyn SlidingWindowTrait>>,
     pub(crate) instanced_sliding_windows: Vec<HashMap<Arc<Instance>, Box<dyn SlidingWindowTrait>>>,
     instance_windows: Vec<Box<dyn InstanceWindowTrait>>,
+    all_aggregations: Vec<Box<dyn SlidingWindowTrait>>,
 }
 
 impl Memory {
@@ -376,6 +377,15 @@ impl Memory {
         }
     }
 
+    pub(crate) fn all_aggregation_accept_value(
+        &mut self,
+        wref: WindowReference,
+        v: Value,
+        ts: Time,
+    ) {
+        self.all_aggregations[wref.idx()].accept_value(v, ts);
+    }
+
     pub(crate) fn sliding_window_get_value(&self, idx: usize, ts: Time) -> Value {
         self.sliding_windows[idx].get_value(ts)
     }
@@ -390,6 +400,10 @@ impl Memory {
             .get(instance)
             .unwrap()
             .get_value(ts)
+    }
+
+    pub(crate) fn all_aggregation_get_value(&self, idx: usize, ts: Time) -> Value {
+        self.all_aggregations[idx].get_value(ts)
     }
 
     pub(crate) fn instance_window_get_value(
@@ -414,6 +428,7 @@ impl<E: Event + 'static> Closuregen<E> {
         let mut sliding_windows = Vec::new();
         let mut instanced_sliding_windows = Vec::new();
         let mut instance_windows = Vec::new();
+        let mut all_aggregations = Vec::new();
 
         self.wref2window
             .iter()
@@ -426,6 +441,9 @@ impl<E: Event + 'static> Closuregen<E> {
                 WindowReference::Discrete(_) => unimplemented!(),
                 WindowReference::Instance(_) => {
                     instance_windows.push(self.instance_window(w.clone()))
+                }
+                WindowReference::All(_) => {
+                    all_aggregations.push(self.all_aggregation(w, Duration::new(0, 0)))
                 }
             });
         let (inputs, outputs): (Vec<_>, Vec<_>) =
@@ -457,6 +475,7 @@ impl<E: Event + 'static> Closuregen<E> {
             sliding_windows,
             instanced_sliding_windows,
             instance_windows,
+            all_aggregations,
         }
     }
 }
