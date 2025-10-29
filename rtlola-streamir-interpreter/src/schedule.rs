@@ -1,12 +1,12 @@
 use std::{
     cmp::Ordering,
     collections::{BinaryHeap, HashMap, HashSet},
-    rc::Rc,
+    sync::Arc,
     time::Duration,
 };
 
 use bit_set::BitSet;
-use rtlola_streamir::ir::{self, OutputReference, StreamIr};
+use rtlola_streamir::ir::{self, StreamIr};
 
 use crate::{memory::Instance, Time};
 
@@ -29,15 +29,15 @@ impl PartialOrd for State {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
-struct Deadline {
-    sr: OutputReference,
-    instance: Option<Rc<Instance>>,
+enum Deadline {
+    Parameterized(usize, Arc<Instance>),
+    Unparameterized(usize),
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct DynamicDeadlines {
     pub(crate) streams: BitSet,
-    pub(crate) instances: Vec<HashSet<Rc<Instance>>>,
+    pub(crate) instances: Vec<HashSet<Arc<Instance>>>,
     pub time: Time,
 }
 
@@ -86,12 +86,13 @@ impl DynamicSchedule {
 
             self.current.time = state.time;
             state.time += self.sr2period[&state.deadline];
-            if let Some(inst) = &state.deadline.instance {
-                self.current.instances[state.deadline.sr.parameterized_idx()].insert(inst.clone());
-            } else {
-                self.current
-                    .streams
-                    .insert(state.deadline.sr.unparameterized_idx());
+            match &state.deadline {
+                Deadline::Parameterized(idx, inst) => {
+                    self.current.instances[*idx].insert(inst.clone());
+                }
+                Deadline::Unparameterized(idx) => {
+                    self.current.streams.insert(*idx);
+                }
             }
 
             has_event = true;
@@ -113,8 +114,8 @@ impl DynamicSchedule {
             .for_each(|inst| inst.clear());
     }
 
-    pub(crate) fn add_stream(&mut self, time: Time, period: Time, sr: OutputReference) {
-        let dl = Deadline { sr, instance: None };
+    pub(crate) fn add_stream(&mut self, time: Time, period: Time, sr: usize) {
+        let dl = Deadline::Unparameterized(sr);
         self.sr2period.insert(dl.clone(), period);
         self.queue.push(State { time, deadline: dl });
     }
@@ -123,26 +124,21 @@ impl DynamicSchedule {
         &mut self,
         time: Time,
         period: Time,
-        sr: OutputReference,
-        instance: Rc<Instance>,
+        sr: usize,
+        instance: Arc<Instance>,
     ) {
-        let dl = Deadline {
-            sr,
-            instance: Some(instance),
-        };
+        let dl = Deadline::Parameterized(sr, instance);
         self.sr2period.insert(dl.clone(), period);
         self.queue.push(State { time, deadline: dl });
     }
 
-    pub(crate) fn remove_stream(&mut self, sr: OutputReference) {
-        self.sr2period.remove(&Deadline { sr, instance: None });
+    pub(crate) fn remove_stream(&mut self, sr: usize) {
+        self.sr2period.remove(&Deadline::Unparameterized(sr));
     }
 
-    pub(crate) fn remove_instance(&mut self, sr: OutputReference, instance: &Rc<Instance>) {
-        self.sr2period.remove(&Deadline {
-            sr,
-            instance: Some(instance.clone()),
-        });
+    pub(crate) fn remove_instance(&mut self, sr: usize, instance: &Arc<Instance>) {
+        self.sr2period
+            .remove(&Deadline::Parameterized(sr, instance.clone()));
     }
 }
 

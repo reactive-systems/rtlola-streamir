@@ -1,6 +1,6 @@
 use crate::ir::{
     memory::{StreamBuffer, StreamMemory},
-    StreamReference,
+    StreamReference, Tags,
 };
 
 use super::{ChangeSet, RewriteError, RewriteRule};
@@ -14,6 +14,7 @@ impl RewriteRule for MemoryOptimizations {
         &self,
         _sr: StreamReference,
         memory: StreamMemory,
+        _tags: &Tags,
     ) -> Result<(StreamMemory, ChangeSet), RewriteError> {
         match memory {
             StreamMemory::Dynamic {

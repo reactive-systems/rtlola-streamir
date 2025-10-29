@@ -5,12 +5,12 @@ use std::io::{Read, Write};
 use std::time::Duration;
 
 use itertools::Itertools;
+use rtlola_io_plugins::outputs::{Change, TotalIncremental};
 use rtlola_streamir::ir::{StreamIr, StreamReference};
 use thiserror::Error;
 
-use crate::value::{Value, ValueConvertError};
-use crate::verdict::{Change, TotalIncremental};
 use crate::Inputs;
+use rtlola_io_plugins::value::{Value, ValueConvertError};
 
 pub(crate) type ParseValueFn = Box<dyn Fn(&[u8]) -> Result<Option<Value>, ValueConvertError>>;
 
@@ -51,7 +51,16 @@ impl<R: Read> CsvEventSource<R> {
             .sorted()
             .map(|i| {
                 let ty = ir.stream_memory(StreamReference::In(i)).ty.clone();
-                Value::bytes_parser(ty)
+                let v: Box<dyn Fn(&[u8]) -> Result<Option<Value>, ValueConvertError>> =
+                    Box::new(move |s| {
+                        let v = Value::try_from_bytes(s, &ty)?;
+                        if v == Value::None {
+                            Ok(None)
+                        } else {
+                            Ok(Some(v))
+                        }
+                    });
+                v
             })
             .collect();
 

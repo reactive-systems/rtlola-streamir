@@ -1,55 +1,25 @@
 //! Contains the representation returned by the monitor after evaluating one evaluation cycle.
 //! Contains the newly computed stream values and triggers.
 
-use std::fmt::{Display, Formatter};
-use std::time::Duration;
+use std::collections::HashMap;
 
-use itertools::Itertools;
-use rtlola_streamir::ir::{InputReference, OutputReference, StreamIr};
+#[cfg(test)]
+use rtlola_io_plugins::outputs::Verdicts;
+use rtlola_io_plugins::outputs::{Change, TotalIncremental};
+use rtlola_io_plugins::rtlola_frontend::mir::TriggerReference;
+#[cfg(test)]
+use rtlola_io_plugins::time::RelativeFloat;
+use rtlola_streamir::ir::{OutputReference, StreamIr};
 
 use crate::closuregen::{EvaluationContext, InstanceCollection};
-use crate::value::Value;
-use crate::Time;
-
-/// A parameter of a parameterized stream's instance or None, if the stream is not parameterized
-pub type Parameters = Option<Vec<Value>>;
-
-#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
-/// A change that can occur to a stream's instance during the evaluation cycle
-pub enum Change {
-    /// Indicates that a new instance of a stream was created with the given values as parameters.
-    Spawn(Parameters),
-    /// Indicates that an instance got a new value. The instance is identified through the given [Parameters].
-    Value(Parameters, Value),
-    /// Indicates that an instance was closed. The given values are the parameters of the closed instance.
-    Close(Parameters),
-}
-
-impl Display for Change {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Change::Spawn(para) => match para {
-                Some(para) => write!(f, "Spawn<{}>", para.iter().join(", ")),
-                None => write!(f, "Spawn"),
-            },
-            Change::Close(para) => match para {
-                Some(para) => write!(f, "Close<{}>", para.iter().join(", ")),
-                None => write!(f, "Close"),
-            },
-            Change::Value(para, value) => match para {
-                Some(para) => write!(f, "Instance<{}> = {}", para.iter().join(", "), value),
-                None => write!(f, "Value = {}", value),
-            },
-        }
-    }
-}
 
 #[derive(Debug, Clone)]
 pub(crate) struct VerdictFactory {
     num_outputs: usize,
-    static_outputs: Vec<usize>,
-    dynamic_outputs: Vec<usize>,
-    parameterized_outputs: Vec<usize>,
+    static_outputs: HashMap<usize, OutputReference>,
+    dynamic_outputs: HashMap<usize, OutputReference>,
+    parameterized_outputs: HashMap<usize, OutputReference>,
+    triggers: HashMap<OutputReference, TriggerReference>,
 }
 
 impl VerdictFactory {
@@ -58,40 +28,30 @@ impl VerdictFactory {
             num_outputs: ir.num_outputs(),
             static_outputs: ir
                 .static_outputs()
-                .map(|sr| sr.unparameterized_idx())
+                .map(|sr| (sr.unparameterized_idx(), sr))
                 .collect(),
             dynamic_outputs: ir
                 .dynamic_outputs()
-                .map(|sr| sr.unparameterized_idx())
+                .map(|sr| (sr.unparameterized_idx(), sr))
                 .collect(),
             parameterized_outputs: ir
                 .parameterized_outputs()
-                .map(|sr| sr.parameterized_idx())
+                .map(|sr| (sr.parameterized_idx(), sr))
                 .collect(),
+            triggers: ir.triggers.clone(),
         }
     }
 }
 
-#[derive(Debug, Clone)]
-/// The verdict representation returned by the monitor after one evaluation cycle
-pub struct TotalIncremental {
-    /// The set of changed inputs.
-    pub inputs: Vec<(InputReference, Value)>,
-    /// The set of changed outputs.
-    pub outputs: Vec<(OutputReference, Vec<Change>)>,
+pub(crate) struct RawVerdict<'a> {
+    pub ctx: &'a EvaluationContext<'a>,
+    pub factory: &'a VerdictFactory,
 }
 
-impl PartialEq for TotalIncremental {
-    fn eq(&self, other: &Self) -> bool {
-        self.sorted_inputs() == other.sorted_inputs()
-            && self.sorted_outputs() == other.sorted_outputs()
-    }
-}
+impl rtlola_io_plugins::outputs::RawVerdict for RawVerdict<'_> {}
 
-impl Eq for TotalIncremental {}
-
-impl TotalIncremental {
-    pub(crate) fn create(data: &EvaluationContext<'_>, factory: &VerdictFactory) -> Self {
+impl<'a> From<RawVerdict<'a>> for TotalIncremental {
+    fn from(RawVerdict { ctx: data, factory }: RawVerdict) -> Self {
         let inputs = data
             .fresh_inputs
             .iter()
@@ -99,144 +59,127 @@ impl TotalIncremental {
             .collect();
 
         let mut outputs = Vec::with_capacity(factory.num_outputs);
+        let mut trigger = Vec::new();
 
-        for &output_ref in &factory.static_outputs {
-            if data.fresh_outputs.contains(output_ref) {
+        for (&idx, &sr) in &factory.static_outputs {
+            if data.fresh_outputs.contains(idx) {
                 outputs.push((
-                    OutputReference::Unparameterized(output_ref),
-                    vec![Change::Value(
-                        None,
-                        data.memory.get_output_value(output_ref, 0),
-                    )],
+                    sr,
+                    vec![Change::Value(None, data.memory.get_output_value(idx, 0))],
                 ));
+                if let Some(idx) = factory.triggers.get(&sr) {
+                    trigger.push(*idx);
+                }
             }
         }
 
-        for &output_ref in &factory.dynamic_outputs {
+        for (&idx, &sr) in &factory.dynamic_outputs {
             let mut res = Vec::with_capacity(data.fresh_outputs.len());
-            if data.fresh_outputs.contains(output_ref) {
-                res.push(Change::Value(
-                    None,
-                    data.memory.get_output_value(output_ref, 0),
-                ));
+            if data.fresh_outputs.contains(idx) {
+                res.push(Change::Value(None, data.memory.get_output_value(idx, 0)));
+                if let Some(idx) = factory.triggers.get(&sr) {
+                    trigger.push(*idx);
+                }
             }
-            if data.spawned_streams.contains(output_ref) {
-                res.push(Change::Spawn(None));
+            if data.spawned_streams.contains(idx) {
+                res.push(Change::Spawn(Vec::new()));
             }
-            if data.closing_streams.contains(output_ref) {
-                res.push(Change::Close(None));
+            if data.closing_streams.contains(idx) {
+                res.push(Change::Close(Vec::new()));
             }
             if !res.is_empty() {
-                outputs.push((OutputReference::Unparameterized(output_ref), res))
+                outputs.push((sr, res))
             }
         }
-        for &output_ref in &factory.parameterized_outputs {
+        for (&idx, &sr) in &factory.parameterized_outputs {
             let InstanceCollection {
                 spawned,
                 eval,
                 closed,
-            } = &data.instances[output_ref];
+            } = &data.instances[idx];
 
             let mut res = Vec::with_capacity(eval.len() + 2);
+            let mut evaluated = false;
 
             if let Some(spawned) = spawned {
                 let spawned = (**spawned).clone();
-                res.push(Change::Spawn(Some(spawned)))
+                res.push(Change::Spawn(spawned))
             }
             for eval in eval {
-                let v = data.memory.get_output_instance_value(output_ref, eval, 0);
+                let v = data.memory.get_output_instance_value(idx, eval, 0);
                 let instance = (**eval).clone();
                 res.push(Change::Value(Some(instance), v));
+                evaluated = true;
             }
             for close in closed {
                 let close = (**close).clone();
-                res.push(Change::Close(Some(close)));
+                res.push(Change::Close(close));
             }
             if !res.is_empty() {
-                outputs.push((OutputReference::Parameterized(output_ref), res))
+                outputs.push((sr, res))
+            }
+            if evaluated {
+                if let Some(idx) = factory.triggers.get(&sr) {
+                    trigger.push(*idx)
+                }
             }
         }
-        TotalIncremental { inputs, outputs }
-    }
 
-    /// Returns the input vector with sorted inputreferences
-    pub fn sorted_inputs(&self) -> Vec<(InputReference, &Value)> {
-        self.inputs
-            .iter()
-            .sorted_by(|lhs, rhs| lhs.0.cmp(&rhs.0))
-            .map(|(i, v)| (*i, v))
-            .collect::<Vec<_>>()
-    }
-
-    /// Returns the output vector with sorted outputreferences
-    pub fn sorted_outputs(&self) -> Vec<(OutputReference, Vec<&Change>)> {
-        self.outputs
-            .iter()
-            .sorted_by(|lhs, rhs| lhs.0.cmp(&rhs.0))
-            .map(|(i, v)| (*i, v.iter().sorted().collect::<Vec<_>>()))
-            .collect::<Vec<_>>()
-    }
-
-    #[cfg(test)]
-    fn only_value(self) -> Option<Self> {
-        let TotalIncremental { inputs, outputs } = self;
-        let res = TotalIncremental {
+        TotalIncremental {
             inputs,
-            outputs: outputs
-                .into_iter()
-                .flat_map(|(oref, v)| {
-                    let v = v
-                        .into_iter()
-                        .filter(|v| matches!(v, Change::Value(_, _)))
-                        .collect::<Vec<_>>();
-                    if v.is_empty() {
-                        None
-                    } else {
-                        Some((oref, v))
-                    }
-                })
-                .collect(),
-        };
-        if res.inputs.is_empty() && res.outputs.is_empty() {
-            None
-        } else {
-            Some(res)
+            outputs,
+            trigger,
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The representation returned by the monitor after accepting a new event.
-///
-/// Contains all the time-based cycles evaluated inbetween, followed by the single event-based cycle.
-pub struct Verdict {
-    /// All the time-based cycles up until the given event (together with the corresponding timestamp)
-    pub timed: Vec<(Time, TotalIncremental)>,
-    /// The timestamp of the final, event-based cycle
-    pub ts: Time,
-    /// The verdict of the final, event-based cycle
-    pub event: TotalIncremental,
+#[cfg(test)]
+fn only_value(verdict: TotalIncremental) -> Option<TotalIncremental> {
+    let TotalIncremental {
+        inputs,
+        outputs,
+        trigger,
+    } = verdict;
+    let res = TotalIncremental {
+        inputs,
+        outputs: outputs
+            .into_iter()
+            .flat_map(|(oref, v)| {
+                let v = v
+                    .into_iter()
+                    .filter(|v| matches!(v, Change::Value(_, _)))
+                    .collect::<Vec<_>>();
+                if v.is_empty() {
+                    None
+                } else {
+                    Some((oref, v))
+                }
+            })
+            .collect(),
+        trigger,
+    };
+    if res.inputs.is_empty() && res.outputs.is_empty() {
+        None
+    } else {
+        Some(res)
+    }
 }
 
-impl Verdict {
-    /// Returns the final event-based verdict
-    pub fn event(&self) -> (Duration, &TotalIncremental) {
-        (self.ts, &self.event)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn only_value(self) -> Self {
-        let Verdict { timed, ts, event } = self;
-        Verdict {
-            timed: timed
-                .into_iter()
-                .flat_map(|(ts, v)| v.only_value().map(|v| (ts, v)))
-                .collect(),
-            ts,
-            event: event.only_value().unwrap_or_else(|| TotalIncremental {
-                inputs: Vec::new(),
-                outputs: Vec::new(),
-            }),
-        }
+#[cfg(test)]
+pub(crate) fn verdicts_only_values(
+    verdicts: Verdicts<TotalIncremental, RelativeFloat>,
+) -> Verdicts<TotalIncremental, RelativeFloat> {
+    let Verdicts { timed, ts, event } = verdicts;
+    Verdicts {
+        timed: timed
+            .into_iter()
+            .flat_map(|(ts, v)| only_value(v).map(|v| (ts, v)))
+            .collect(),
+        ts,
+        event: only_value(event).unwrap_or_else(|| TotalIncremental {
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            trigger: Vec::new(),
+        }),
     }
 }

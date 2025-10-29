@@ -218,7 +218,7 @@ impl StructDefinition for VerdictStruct {
                         RustType::HashMap(
                             Box::new(f.parameter_ty(*sr).unwrap()),
                             Box::new(f.sr2ty[sr].clone().into()),
-                            f.no_std_num_instances(sr.out_idx()),
+                            f.no_std_num_instances(sr.out_ix()),
                         ),
                     )
                 }

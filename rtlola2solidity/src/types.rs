@@ -5,7 +5,7 @@ use rtlola_streamir::{
         files::{FilesFormatter, Requirement},
         types::TypeFormatter,
     },
-    ir::{expressions::Expr, Type},
+    ir::{expressions::Expr, FixedTy, IntTy, Type, UIntTy},
 };
 use std::fmt::Write;
 
@@ -14,11 +14,11 @@ use crate::{RequirementKey, SolidityFormatter};
 impl TypeFormatter for SolidityFormatter {
     type Return = String;
 
-    fn type_int(&self, bits: u16) -> Self::Return {
+    fn type_int(&self, bits: IntTy) -> Self::Return {
         format!("int{bits}")
     }
 
-    fn type_uint(&self, bits: u16) -> Self::Return {
+    fn type_uint(&self, bits: UIntTy) -> Self::Return {
         format!("uint{bits}")
     }
 
@@ -49,15 +49,23 @@ impl TypeFormatter for SolidityFormatter {
         ty
     }
 
-    fn type_fixed(&self, _bits: u16) -> Self::Return {
+    fn type_fixed(&self, _bits: FixedTy) -> Self::Return {
         unimplemented!()
     }
 
-    fn type_ufixed(&self, _bits: u16) -> Self::Return {
+    fn type_ufixed(&self, _bits: FixedTy) -> Self::Return {
         unimplemented!()
     }
 
     fn type_bytes(&self) -> Self::Return {
+        unimplemented!()
+    }
+
+    fn type_vec2(&self) -> Self::Return {
+        unimplemented!()
+    }
+
+    fn type_vec3(&self) -> Self::Return {
         unimplemented!()
     }
 }

@@ -1,10 +1,11 @@
 //! Contains traits for formatting stream expressions in the target language
 
 use itertools::Itertools;
+use rtlola_frontend::mir::{IntTy, Type, UIntTy};
 
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Function, Operator},
-    StreamReference, Type, WindowReference,
+    StreamReference, WindowReference,
 };
 
 /// A trait definining how the parts of the stream expression are represented in the target language.
@@ -78,7 +79,7 @@ pub trait ExprFormatter {
     fn tuple_access(&self, expr: Expr, idx: usize) -> Self::Return;
 
     /// Returns the code, that is used to call a function.
-    fn function_call(&self, function: Function, args: Vec<Expr>) -> Self::Return;
+    fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> Self::Return;
 
     /// Formats any expression in the target language.
     fn expr(&self, expr: Expr) -> Self::Return {
@@ -121,7 +122,7 @@ pub trait ExprFormatter {
             },
             ExprKind::Cast(ty, inner) => self.cast(ty, *inner),
             ExprKind::ParameterAccess(sr, p) => self.parameter_access(sr, p),
-            ExprKind::FunctionCall(f, args) => self.function_call(f, args),
+            ExprKind::FunctionCall(f, args) => self.function_call(f, args, &expr.ty),
             ExprKind::Tuple(inner) => self.tuple(inner),
             ExprKind::TupleAccess(tuple, idx) => self.tuple_access(*tuple, idx),
             ExprKind::LambdaParameterAccess(window_reference, idx) => {
@@ -214,9 +215,10 @@ where
     }
 
     /// Returns the code, that is used to call a function.
-    fn function_call(&self, function: Function, args: Vec<Expr>) -> String {
+    fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> String {
+        let arg_tys = args.iter().map(|e| e.ty.clone()).collect::<Vec<_>>();
         let args = args.into_iter().map(|e| self.expr(e)).join(", ");
-        format!("{}({})", self.function(function), args)
+        format!("{}({})", self.function(function, &arg_tys, ty), args)
     }
 }
 
@@ -310,8 +312,8 @@ where
         <Self as DefaultExprFormatter>::tuple_access(self, expr, i)
     }
 
-    fn function_call(&self, function: Function, args: Vec<Expr>) -> Self::Return {
-        <Self as DefaultExprFormatter>::function_call(self, function, args)
+    fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> Self::Return {
+        <Self as DefaultExprFormatter>::function_call(self, function, args, ty)
     }
 }
 
@@ -630,48 +632,56 @@ pub trait FunctionFormatter {
     type Return;
 
     /// Returns the name of the squareroot function in the target language.
-    fn function_sqrt(&self) -> Self::Return;
+    fn function_sqrt(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Returns the name of the absolute value function in the target language.
-    fn function_abs(&self) -> Self::Return;
+    fn function_abs(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Returns the name of the sin function in the target language.
-    fn function_sin(&self) -> Self::Return;
+    fn function_sin(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Returns the name of the arcsin function in the target language.
-    fn function_arcsin(&self) -> Self::Return;
+    fn function_arcsin(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Returns the name of the cos function in the target language.
-    fn function_cos(&self) -> Self::Return;
+    fn function_cos(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Returns the name of the arccos function in the target language.
-    fn function_arccos(&self) -> Self::Return;
+    fn function_arccos(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Returns the name of the tan function in the target language.
-    fn function_tan(&self) -> Self::Return;
+    fn function_tan(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Returns the name of the arctan function in the target language.
-    fn function_arctan(&self) -> Self::Return;
+    fn function_arctan(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Returns the name of the min function in the target language.
-    fn function_min(&self) -> Self::Return;
+    fn function_min(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Returns the name of the max function in the target language.
-    fn function_max(&self) -> Self::Return;
+    fn function_max(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
+
+    /// Returns the name of the ln function in the target language.
+    fn function_ln(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
+
+    /// Returns the name of the log function in the target language.
+    fn function_log(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
     /// Formats a function in the target language.
-    fn function(&self, f: Function) -> Self::Return {
+    fn function(&self, f: Function, arg_ty: &[Type], return_ty: &Type) -> Self::Return {
         match f {
-            Function::Sqrt => self.function_sqrt(),
-            Function::Abs => self.function_abs(),
-            Function::Sin => self.function_sin(),
-            Function::Arcsin => self.function_arcsin(),
-            Function::Cos => self.function_cos(),
-            Function::Arccos => self.function_arccos(),
-            Function::Tan => self.function_tan(),
-            Function::Arctan => self.function_arctan(),
-            Function::Min => self.function_min(),
-            Function::Max => self.function_max(),
+            Function::Sqrt => self.function_sqrt(arg_ty, return_ty),
+            Function::Abs => self.function_abs(arg_ty, return_ty),
+            Function::Sin => self.function_sin(arg_ty, return_ty),
+            Function::Arcsin => self.function_arcsin(arg_ty, return_ty),
+            Function::Cos => self.function_cos(arg_ty, return_ty),
+            Function::Arccos => self.function_arccos(arg_ty, return_ty),
+            Function::Tan => self.function_tan(arg_ty, return_ty),
+            Function::Arctan => self.function_arctan(arg_ty, return_ty),
+            Function::Min => self.function_min(arg_ty, return_ty),
+            Function::Max => self.function_max(arg_ty, return_ty),
+            Function::Log => self.function_log(arg_ty, return_ty),
+            Function::Ln => self.function_ln(arg_ty, return_ty),
         }
     }
 }
@@ -679,53 +689,63 @@ pub trait FunctionFormatter {
 /// A convenience trait for [FunctionFormatter] that returns strings with default implementations.
 pub trait DefaultFunctionFormatter {
     /// Returns the name of the squareroot function in the target language.
-    fn function_sqrt(&self) -> String {
+    fn function_sqrt(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "sqrt".into()
     }
 
     /// Returns the name of the absolute value function in the target language.
-    fn function_abs(&self) -> String {
+    fn function_abs(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "abs".into()
     }
 
     /// Returns the name of the sin function in the target language.
-    fn function_sin(&self) -> String {
+    fn function_sin(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "sin".into()
     }
 
     /// Returns the name of the arcsin function in the target language.
-    fn function_arcsin(&self) -> String {
+    fn function_arcsin(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "arcsin".into()
     }
 
     /// Returns the name of the cos function in the target language.
-    fn function_cos(&self) -> String {
+    fn function_cos(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "cos".into()
     }
 
     /// Returns the name of the arccos function in the target language.
-    fn function_arccos(&self) -> String {
+    fn function_arccos(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "arccos".into()
     }
 
     /// Returns the name of the tan function in the target language.
-    fn function_tan(&self) -> String {
+    fn function_tan(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "tan".into()
     }
 
     /// Returns the name of the arctan function in the target language.
-    fn function_arctan(&self) -> String {
+    fn function_arctan(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "arctan".into()
     }
 
     /// Returns the name of the min function in the target language.
-    fn function_min(&self) -> String {
+    fn function_min(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "min".into()
     }
 
     /// Returns the name of the max function in the target language.
-    fn function_max(&self) -> String {
+    fn function_max(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "max".into()
+    }
+
+    /// Returns the name of the log function in the target language.
+    fn function_log(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
+        "log".into()
+    }
+
+    /// Returns the name of the ln function in the target language.
+    fn function_ln(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
+        "ln".into()
     }
 }
 
@@ -735,44 +755,52 @@ where
 {
     type Return = String;
 
-    fn function_sqrt(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_sqrt(self)
+    fn function_sqrt(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_sqrt(self, arg_ty, areturn_ty)
     }
 
-    fn function_abs(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_abs(self)
+    fn function_abs(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_abs(self, arg_ty, areturn_ty)
     }
 
-    fn function_sin(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_sin(self)
+    fn function_sin(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_sin(self, arg_ty, areturn_ty)
     }
 
-    fn function_arcsin(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_arcsin(self)
+    fn function_arcsin(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_arcsin(self, arg_ty, areturn_ty)
     }
 
-    fn function_cos(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_cos(self)
+    fn function_cos(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_cos(self, arg_ty, areturn_ty)
     }
 
-    fn function_arccos(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_arccos(self)
+    fn function_arccos(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_arccos(self, arg_ty, areturn_ty)
     }
 
-    fn function_tan(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_tan(self)
+    fn function_tan(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_tan(self, arg_ty, areturn_ty)
     }
 
-    fn function_arctan(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_arctan(self)
+    fn function_arctan(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_arctan(self, arg_ty, areturn_ty)
     }
 
-    fn function_min(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_min(self)
+    fn function_min(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_min(self, arg_ty, areturn_ty)
     }
 
-    fn function_max(&self) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_max(self)
+    fn function_max(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_max(self, arg_ty, areturn_ty)
+    }
+
+    fn function_log(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_log(self, arg_ty, areturn_ty)
+    }
+
+    fn function_ln(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_ln(self, arg_ty, areturn_ty)
     }
 }
 
@@ -788,10 +816,10 @@ pub trait ConstantFormatter {
     fn constant_string(&self, s: String) -> Self::Return;
 
     /// Returns the Self::Return that the given language uses to format the uint
-    fn constant_uint(&self, i: u64, _bits: u16) -> Self::Return;
+    fn constant_uint(&self, i: u64, _bits: UIntTy) -> Self::Return;
 
     /// Returns the Self::Return that the given language uses to format the int
-    fn constant_int(&self, i: i64, _bits: u16) -> Self::Return;
+    fn constant_int(&self, i: i64, _bits: IntTy) -> Self::Return;
 
     /// Returns the Self::Return that the given language uses to format the float
     fn constant_float32(&self, f: f64) -> Self::Return;
@@ -836,12 +864,12 @@ where
     }
 
     /// Returns the string that the given language uses to format the uint
-    fn constant_uint(&self, i: u64, _bits: u16) -> String {
+    fn constant_uint(&self, i: u64, _bits: UIntTy) -> String {
         i.to_string()
     }
 
     /// Returns the string that the given language uses to format the int
-    fn constant_int(&self, i: i64, _bits: u16) -> String {
+    fn constant_int(&self, i: i64, _bits: IntTy) -> String {
         i.to_string()
     }
 
@@ -876,11 +904,11 @@ where
         <Self as DefaultConstantFormatter>::constant_string(self, s)
     }
 
-    fn constant_uint(&self, i: u64, _bits: u16) -> Self::Return {
+    fn constant_uint(&self, i: u64, _bits: UIntTy) -> Self::Return {
         <Self as DefaultConstantFormatter>::constant_uint(self, i, _bits)
     }
 
-    fn constant_int(&self, i: i64, _bits: u16) -> Self::Return {
+    fn constant_int(&self, i: i64, _bits: IntTy) -> Self::Return {
         <Self as DefaultConstantFormatter>::constant_int(self, i, _bits)
     }
 

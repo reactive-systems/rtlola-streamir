@@ -7,12 +7,12 @@ use crate::error::Error;
 
 use super::{RunOutput, Runner};
 
-pub(crate) struct NewInterpreter {
+pub(crate) struct StreamIrInterpreter {
     binary: PathBuf,
     spec: PathBuf,
     optimized: bool,
 }
-impl NewInterpreter {
+impl StreamIrInterpreter {
     pub(crate) fn new(binary: &Path, spec: &Path, optimized: bool) -> Result<Self, Error> {
         Ok(Self {
             binary: binary.into(),
@@ -24,7 +24,7 @@ impl NewInterpreter {
 
 /// Runs the rtlola-interpreter on the given specification and trace
 /// and returns the log output.
-impl Runner for NewInterpreter {
+impl Runner for StreamIrInterpreter {
     fn run(&self, trace: &Path, streams: Option<&[String]>) -> Result<RunOutput, Error> {
         let mut cmd = Command::new(&self.binary);
         cmd.arg(&self.spec).arg(trace);

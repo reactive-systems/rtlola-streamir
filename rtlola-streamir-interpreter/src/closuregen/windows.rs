@@ -3,16 +3,18 @@ use std::{fmt::Debug, time::Duration};
 use aggregations::*;
 use dyn_clone::DynClone;
 use instances::{ConditionalInstanceWindow, InstanceWindow};
+use rtlola_io_plugins::value::Value;
+use rtlola_streamir::ir::Type;
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
     ir::{
         windows::{InstanceSelection, Window, WindowKind, WindowOperation},
-        Guard, OutputReference, StreamReference, Type, WindowReference,
+        Guard, OutputReference, StreamReference, WindowReference,
     },
 };
 use sliding::SlidingWindow;
 
-use crate::{value::Value, Time};
+use crate::Time;
 
 use super::{statements::CompiledStmt, Closuregen, EvaluationContext, Event};
 
@@ -20,7 +22,7 @@ mod aggregations;
 mod instances;
 mod sliding;
 
-pub(crate) trait SlidingWindowTrait: DynClone + Debug {
+pub(crate) trait SlidingWindowTrait: DynClone + Debug + Send + Sync {
     fn get_value(&self, ts: Time) -> Value;
     fn accept_value(&mut self, v: Value, ts: Time);
     fn activate(&mut self, ts: Time);
@@ -81,7 +83,7 @@ macro_rules! construct_sliding_window2 {
             Type::Int(_) => {
                 construct_sliding_window3!($op<Signed>, $wait, $bucket_count, $ts, $bucket_duration)
             }
-            Type::Float32 | Type::Float64 => {
+            Type::Float(_) => {
                 construct_sliding_window3!(
                     aggregations::$op<Float>,
                     $wait,
@@ -159,6 +161,12 @@ macro_rules! construct_instance_aggregation1 {
             WindowOperation::Max => {
                 construct_instance_aggregation2!(Max, $ty, $selection, $idx, $s)
             }
+            WindowOperation::ArgMin => {
+                construct_instance_aggregation2!(ArgMin, $ty, $selection, $idx, $s)
+            }
+            WindowOperation::ArgMax => {
+                construct_instance_aggregation2!(ArgMax, $ty, $selection, $idx, $s)
+            }
             other => unimplemented!("unsupported instance aggregation function: {other:?}"),
         }
     };
@@ -166,10 +174,10 @@ macro_rules! construct_instance_aggregation1 {
 
 macro_rules! construct_instance_aggregation2 {
     ($op:ident, $ty:expr, $selection:expr, $idx:expr, $s:expr) => {
-        match $ty {
+        match $ty.inner_ty() {
             Type::UInt(_) => construct_instance_aggregation3!($op<Unsigned>, $selection, $idx, $s),
             Type::Int(_) => construct_instance_aggregation3!($op<Signed>, $selection, $idx, $s),
-            Type::Float32 | Type::Float64 => {
+            Type::Float(_) => {
                 construct_instance_aggregation3!($op<Float>, $selection, $idx, $s)
             }
             other => unimplemented!("unsupported type for instance aggregation: {other:?}"),
@@ -198,7 +206,7 @@ macro_rules! construct_instance_aggregation3 {
     };
 }
 
-pub(crate) trait InstanceWindowTrait: Debug {
+pub(crate) trait InstanceWindowTrait: Debug + Send + Sync {
     fn get_value(&self, ctx: &EvaluationContext<'_>) -> Value;
 }
 
@@ -222,17 +230,17 @@ impl<E: Event + 'static> Closuregen<E> {
             window.op,
             ty,
             selection,
-            target.out_idx().parameterized_idx(),
+            target.out_ix().parameterized_idx(),
             self
         )
     }
 }
 
-type CompiledAcceptValuesFn = Box<dyn Fn(&Value, &mut EvaluationContext)>;
+type CompiledAcceptValuesFn = Box<dyn Fn(&Value, &mut EvaluationContext) + Send + Sync>;
 pub(crate) struct CompiledAcceptValues(CompiledAcceptValuesFn);
 
 impl CompiledAcceptValues {
-    pub(crate) fn new(f: impl Fn(&Value, &mut EvaluationContext) + 'static) -> Self {
+    pub(crate) fn new(f: impl Fn(&Value, &mut EvaluationContext) + Send + Sync + 'static) -> Self {
         Self(Box::new(f))
     }
 
@@ -307,7 +315,7 @@ impl<E: Event + 'static> Closuregen<E> {
                     kind: _,
                     ty: _,
                 } = &self.wref2window[&wref];
-                let target_idx = target.out_idx().parameterized_idx();
+                let target_idx = target.out_ix().parameterized_idx();
                 let spawn_window_instance = move |ctx: &mut EvaluationContext, ts| {
                     let mut base = ctx.memory.sliding_windows[idx].clone();
                     base.activate(ts);

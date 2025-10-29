@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 
-use crate::value::Value;
+use rtlola_io_plugins::value::Value;
+
 use crate::Time;
 
 use super::aggregations::Aggregation;

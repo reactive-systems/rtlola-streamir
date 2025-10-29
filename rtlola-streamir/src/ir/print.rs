@@ -1,7 +1,7 @@
 use std::{collections::HashMap, fmt::Write, time::Duration};
 
 use itertools::Itertools;
-use rtlola_frontend::mir::InputReference;
+use rtlola_frontend::mir::{FixedTy, InputReference, IntTy, Type, UIntTy};
 
 use crate::formatter::{
     expressions::{
@@ -15,7 +15,7 @@ use crate::formatter::{
 };
 
 use super::{
-    Expr, Guard, LocalFreq, LocalFreqRef, OutputReference, Stmt, StreamIr, StreamReference, Type,
+    Expr, Guard, LocalFreq, LocalFreqRef, OutputReference, Stmt, StreamIr, StreamReference,
     WindowReference,
 };
 
@@ -440,11 +440,11 @@ impl DefaultConstantFormatter for StreamIrPrinter<'_> {}
 impl TypeFormatter for StreamIrPrinter<'_> {
     type Return = String;
 
-    fn type_int(&self, bits: u16) -> Self::Return {
+    fn type_int(&self, bits: IntTy) -> Self::Return {
         format!("Int{bits}")
     }
 
-    fn type_uint(&self, bits: u16) -> Self::Return {
+    fn type_uint(&self, bits: UIntTy) -> Self::Return {
         format!("UInt{bits}")
     }
 
@@ -473,16 +473,24 @@ impl TypeFormatter for StreamIrPrinter<'_> {
         format!("({inners})")
     }
 
-    fn type_fixed(&self, bits: u16) -> Self::Return {
+    fn type_fixed(&self, bits: FixedTy) -> Self::Return {
         format!("Fixed{bits}")
     }
 
-    fn type_ufixed(&self, bits: u16) -> Self::Return {
+    fn type_ufixed(&self, bits: FixedTy) -> Self::Return {
         format!("UFixed{bits}")
     }
 
     fn type_bytes(&self) -> Self::Return {
         "Bytes".into()
+    }
+
+    fn type_vec2(&self) -> Self::Return {
+        "Vec2".into()
+    }
+
+    fn type_vec3(&self) -> Self::Return {
+        "Vec3".into()
     }
 }
 

@@ -29,13 +29,13 @@ impl Runner for Interpreter {
         assert!(only_output.is_none());
         let output = Command::new(&self.binary)
             .arg("monitor")
-            // absolute timestamp in trace
-            .args(["--offline", "absolute"])
+            // relative timestamp in trace
+            .args(["--offline", "relative"])
             // run the interpreter on the given trace
             .arg("--csv-in")
             .arg(trace)
-            // print the same absolute time as in the input
-            .args(["--output-time-format", "absolute"])
+            // print the same relative time as in the input
+            .args(["--output-time-format", "relative"])
             // print logs about new stream values and triggers
             .args(["--verbosity", "outputs"])
             // print output in csv format

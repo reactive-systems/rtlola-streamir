@@ -2,23 +2,35 @@ trait WindowAggregation {
     type BucketType: Copy;
     type ValueType: Copy;
     type ResultType: Copy;
+    type ParameterType: Copy;
 
     fn aggregate(buffer1: Self::BucketType, buffer2: Self::BucketType) -> Self::BucketType;
-    fn map(value: Self::ValueType, time: Duration) -> Self::BucketType;
+    fn map(value: Self::ValueType, time: core::time::Duration) -> Self::BucketType;
+    fn map_instance(
+        value: Self::ValueType,
+        _instance: &Self::ParameterType,
+        time: core::time::Duration,
+    ) -> Self::BucketType {
+        Self::map(value, time)
+    }
     fn lower(buffer: Self::BucketType) -> Self::ResultType;
-    fn initial_value(time: Duration) -> Self::BucketType;
+    fn initial_value(time: core::time::Duration) -> Self::BucketType;
 }
 
 trait Window<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAIT: bool> {
-    fn shift(&mut self, index: usize, time: Duration);
-    fn accept_value(&mut self, _time: Duration, new_value: AggregationFunction::ValueType);
+    fn shift(&mut self, index: usize, time: core::time::Duration);
+    fn accept_value(
+        &mut self,
+        _time: core::time::Duration,
+        new_value: AggregationFunction::ValueType,
+    );
     fn buckets(&self) -> &[AggregationFunction::BucketType; NUM_BUCKETS];
     fn current_bucket(&self) -> usize;
-    fn index(&self, ts: Duration) -> i32;
-    fn start_time(&self) -> Duration;
-    fn bucket_duration(&self) -> Duration;
+    fn index(&self, ts: core::time::Duration) -> i32;
+    fn start_time(&self) -> core::time::Duration;
+    fn bucket_duration(&self) -> core::time::Duration;
 
-    fn get_value(&mut self, time: Duration) -> Option<AggregationFunction::ResultType> {
+    fn get_value(&mut self, time: core::time::Duration) -> Option<AggregationFunction::ResultType> {
         if WAIT && time < self.start_time() + (self.bucket_duration() * NUM_BUCKETS as u32) {
             return None;
         }

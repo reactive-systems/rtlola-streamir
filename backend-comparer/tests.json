@@ -175,5 +175,12 @@
 		"traces": [
 		  "traces/two-ints.csv"
 		]
+	},
+	{
+		"spec": "specs/argmin.lola",
+		"traces": [
+			"traces/two-ints.csv"
+		],
+		"streams": ["d", "e"]
 	}
 ]

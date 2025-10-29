@@ -1,9 +1,12 @@
 #[derive(Debug, Clone)]
-struct MinAggregation<BucketType>(PhantomData<BucketType>);
-impl<Value: Copy + Debug + PartialOrd> WindowAggregation for MinAggregation<Value> {
+struct MinAggregation<BucketType, ParamTy>(PhantomData<BucketType>, PhantomData<ParamTy>);
+impl<Value: Copy + Debug + PartialOrd, ParamTy: Copy> WindowAggregation
+    for MinAggregation<Value, ParamTy>
+{
     type BucketType = Option<Value>;
     type ResultType = Option<Value>;
     type ValueType = Value;
+    type ParameterType = ParamTy;
 
     fn aggregate(value1: Self::BucketType, value2: Self::BucketType) -> Self::BucketType {
         match (value1, value2) {
@@ -12,7 +15,7 @@ impl<Value: Copy + Debug + PartialOrd> WindowAggregation for MinAggregation<Valu
             (Some(v1), Some(v2)) => Some(v1),
         }
     }
-    fn map(value: Self::ValueType, _time: Duration) -> Self::BucketType {
+    fn map(value: Self::ValueType, _time: core::time::Duration) -> Self::BucketType {
         Some(value)
     }
 
@@ -20,7 +23,7 @@ impl<Value: Copy + Debug + PartialOrd> WindowAggregation for MinAggregation<Valu
         value
     }
 
-    fn initial_value(_time: Duration) -> Self::BucketType {
+    fn initial_value(_time: core::time::Duration) -> Self::BucketType {
         None
     }
 }

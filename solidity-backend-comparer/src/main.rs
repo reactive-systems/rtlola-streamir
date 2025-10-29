@@ -10,10 +10,21 @@ use anyhow::Context;
 use clap::Parser;
 use itertools::Itertools;
 use rtlola_streamir::{
-    ir::{StreamReference, Type},
+    ir::{StreamIr, StreamReference, Type},
     ParserConfig,
 };
-use rtlola_streamir_interpreter::{csv::CsvEventSource, verdict::Change, Monitor};
+use rtlola_streamir_interpreter::{
+    rtlola_io_plugins::{
+        inputs::{
+            csv_plugin::{CsvEventSource, CsvInputSourceKind, CsvRecord},
+            EventFactory, EventSource, MappedFactory,
+        },
+        outputs::Change,
+        rtlola_frontend,
+        time::RelativeFloat,
+    },
+    Inputs, Monitor,
+};
 use std::io::Write;
 
 #[derive(Parser)]
@@ -57,7 +68,7 @@ fn main() -> anyhow::Result<()> {
                     .find(|(_sr, m)| m.name == stream_name)
                     .expect("output stream not found")
                     .0
-                    .out_idx()
+                    .out_ix()
             })
             .collect()
     };
@@ -97,8 +108,18 @@ describe(\"MyTest\", function () {{"
 
     writeln!(test_case, "it(\"should run\", async function () {{",)?;
 
-    let mut reader = CsvEventSource::new(File::open(&trace).context("opening trace")?, &ir);
-
+    let ir = rtlola_frontend::parse(&config)?;
+    let input_map = ir
+        .inputs
+        .iter()
+        .map(|i| (i.name.clone(), i.reference))
+        .collect();
+    let mut event_source =
+        CsvEventSource::<RelativeFloat>::setup(None, CsvInputSourceKind::File(trace.clone()), &ir)
+            .unwrap();
+    let factory =
+        MappedFactory::<CsvRecord>::new(input_map, event_source.init_data().unwrap()).unwrap();
+    let ir: StreamIr = ir.try_into().unwrap();
     let mut monitor = Monitor::build(ir.clone(), true);
 
     let mut values = outputs
@@ -118,7 +139,8 @@ describe(\"MyTest\", function () {{"
         "const contract = await ethers.deployContract(\"Contract\");"
     )?;
 
-    while let Some((event, ts)) = reader.next_event()? {
+    while let Some((event, ts)) = event_source.next_event()? {
+        let event: Inputs = factory.get_event(event).unwrap().into();
         let activation = event.0.iter().map(|i| i.is_some()).collect::<Vec<_>>();
         if event.0.iter().all(|i| i.is_none()) {
             continue;

@@ -32,7 +32,8 @@ impl RewriteRule for RemoveClose {
                     has_spawn: _,
                     has_close: true,
                 }
-                | StreamMemory::Instances { .. } => Ok((stmt, ChangeSet::default())),
+                | StreamMemory::Instances { .. }
+                | StreamMemory::BoundedInstances { .. } => Ok((stmt, ChangeSet::default())),
             },
             other => Ok((other, ChangeSet::default())),
         }

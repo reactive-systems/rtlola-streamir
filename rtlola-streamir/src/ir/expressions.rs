@@ -1,6 +1,8 @@
 //! Contains the internal representation of stream expressions inside the StreamIR
 
-use super::{StreamReference, Type, WindowReference};
+use rtlola_frontend::mir::{IntTy, Type, UIntTy};
+
+use super::{StreamReference, WindowReference};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 /// Represents a stream expression
@@ -119,6 +121,10 @@ pub enum Function {
     Min,
     /// The maximum function
     Max,
+    /// The natural logarithm
+    Ln,
+    /// The logarithm to a given base
+    Log,
 }
 
 /// Represents a constant of a stream expression
@@ -129,9 +135,9 @@ pub enum Constant {
     /// A boolean
     Bool(bool),
     /// An unsigned integer
-    UInt(u64, u16),
+    UInt(u64, UIntTy),
     /// A signed integer
-    Int(i64, u16),
+    Int(i64, IntTy),
     /// A 32-bit floating point number
     Float32(f64),
     /// A 64-bit floating point number

@@ -9,15 +9,21 @@ struct IntegralIv<T> {
 }
 
 #[derive(Debug, Clone)]
-struct IntegralAggregation<BucketType, ResultTy>(PhantomData<BucketType>, PhantomData<ResultTy>);
+struct IntegralAggregation<BucketType, ResultTy, ParamTy>(
+    PhantomData<BucketType>,
+    PhantomData<ResultTy>,
+    PhantomData<ParamTy>,
+);
 impl<
         Value: Copy + Debug + Add + Div<Output = Value> + Into<ResultTy>,
         ResultTy: Copy + Add<Output = ResultTy> + Div<Output = ResultTy> + Mul<Output = ResultTy> + From<f64>,
-    > WindowAggregation for IntegralAggregation<Value, ResultTy>
+        ParameterTy: Copy,
+    > WindowAggregation for IntegralAggregation<Value, ResultTy, ParameterTy>
 {
     type BucketType = IntegralIv<ResultTy>;
     type ResultType = ResultTy;
     type ValueType = Value;
+    type ParameterType = ParameterTy;
 
     fn aggregate(bucket1: Self::BucketType, bucket2: Self::BucketType) -> Self::BucketType {
         // from rtlola interpreter
@@ -25,7 +31,7 @@ impl<
             (false, false) => return bucket1,
             (false, true) => return bucket2,
             (true, false) => return bucket1,
-            (true, true) => {},
+            (true, true) => {}
         }
 
         let start_volume = bucket1.volume + bucket2.volume;
@@ -34,7 +40,8 @@ impl<
             "Time does not behave monotonically!"
         );
         let time_diff_dur = bucket2.start_time - bucket1.end_time;
-        let time_diff = (time_diff_dur.as_secs() as f64) + (time_diff_dur.subsec_nanos() as f64 / 100_000_000 as f64);
+        let time_diff = (time_diff_dur.as_secs() as f64)
+            + (time_diff_dur.subsec_nanos() as f64 / 100_000_000 as f64);
         let value_sum = bucket2.start_value + bucket1.end_value;
 
         let additional_volume = value_sum * ResultTy::from(time_diff) / 2.0.into();

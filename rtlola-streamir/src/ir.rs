@@ -10,19 +10,21 @@ use expressions::Expr;
 pub use lowering::livetime_equivalences::LivetimeEquivalences;
 use memory::{Memory, StreamMemory};
 use rtlola_frontend::mir::{self};
+pub use rtlola_frontend::mir::{InputReference, OutputReference, StreamReference};
 use windows::Window;
-mod display;
 pub mod expressions;
 mod lowering;
 pub mod memory;
-#[cfg(test)]
-pub(crate) mod parse;
 mod print;
 mod schedule;
 pub mod windows;
 pub use lowering::LoweringError;
 pub use print::DebugFormatter;
+pub use rtlola_frontend::mir::{FixedTy, FloatTy, IntTy, Type, UIntTy};
 pub use schedule::{Deadline, StaticSchedule, Task};
+
+#[cfg(test)]
+pub(crate) mod parse;
 
 #[derive(Debug, Clone)]
 /// The internal representation of the StreamIR.
@@ -45,7 +47,13 @@ pub struct StreamIr {
     pub accesses: HashMap<StreamReference, Accesses>,
     /// The collection of streams that access the current stream non-transitively
     pub accessed_by: HashMap<StreamReference, Accesses>,
+    /// The annotations of the streams from the specification
+    pub stream_tags: HashMap<StreamReference, Tags>,
+    /// The global annotations at the top of the specification
+    pub global_tags: Tags,
 }
+
+pub(crate) type Tags = HashMap<String, Option<String>>;
 
 impl StreamIr {
     /// Returns the memory representation for the given stream.
@@ -77,7 +85,7 @@ impl StreamIr {
         self.sr2memory
             .keys()
             .filter(|sr| matches!(sr, StreamReference::In(_)))
-            .map(|sr| sr.in_idx())
+            .map(|sr| sr.in_ix())
     }
 
     /// Returns the number of input streams in the specification
@@ -90,7 +98,7 @@ impl StreamIr {
         self.sr2memory
             .keys()
             .filter(|sr| matches!(sr, StreamReference::Out(_)))
-            .map(|sr| sr.out_idx())
+            .map(|sr| sr.out_ix())
     }
 
     /// Returns an iterator over all the output streams that represent triggers UNSORTED
@@ -108,7 +116,7 @@ impl StreamIr {
         self.outputs().filter(|sr| {
             matches!(
                 self.stream_memory(sr.sr()).buffer,
-                StreamMemory::Static(_) | StreamMemory::NoMemory
+                StreamMemory::Static { .. } | StreamMemory::NoMemory
             )
         })
     }
@@ -128,7 +136,7 @@ impl StreamIr {
         self.outputs().filter(|sr| {
             matches!(
                 self.stream_memory(sr.sr()).buffer,
-                StreamMemory::Instances { .. }
+                StreamMemory::Instances { .. } | StreamMemory::BoundedInstances { .. }
             )
         })
     }
@@ -380,68 +388,6 @@ impl PartialEq for LocalFreq {
 
 impl Eq for LocalFreq {}
 
-/// Allows for referencing an input stream within the specification.
-pub type InputReference = usize;
-
-/// Allows for referencing an output stream within the specification.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd)]
-pub enum OutputReference {
-    /// Un unparameterized stream
-    Unparameterized(usize),
-    /// A parameterized stream
-    Parameterized(usize),
-}
-
-impl OutputReference {
-    /// The index of an unparameterized stream (panics if is is parameterized)
-    pub fn unparameterized_idx(self) -> usize {
-        match self {
-            OutputReference::Parameterized(_) => unreachable!(),
-            OutputReference::Unparameterized(i) => i,
-        }
-    }
-
-    /// The index of an parameterized stream (panics if is is unparameterized)
-    pub fn parameterized_idx(self) -> usize {
-        match self {
-            OutputReference::Unparameterized(_) => unreachable!(),
-            OutputReference::Parameterized(i) => i,
-        }
-    }
-
-    /// Returns the stream reference to that output reference
-    pub fn sr(self) -> StreamReference {
-        StreamReference::Out(self)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd)]
-/// A reference of an input or output stream
-pub enum StreamReference {
-    /// The reference is for an input stream
-    In(InputReference),
-    /// The reference is for an output stream
-    Out(OutputReference),
-}
-
-impl StreamReference {
-    /// Returns the [InputReference] from a Streamreference
-    pub fn in_idx(self) -> InputReference {
-        match self {
-            StreamReference::In(i) => i,
-            StreamReference::Out(_) => unreachable!("Called in_idx on an Outputstream"),
-        }
-    }
-
-    /// Returns the [OutputReference] from a Streamreference
-    pub fn out_idx(self) -> OutputReference {
-        match self {
-            StreamReference::In(_) => unreachable!("Called out_idx on an Inputstream"),
-            StreamReference::Out(o) => o,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// The origin of a stream expression (the clauses of an output stream)
 pub enum Origin {
@@ -484,44 +430,6 @@ impl WindowReference {
             WindowReference::Sliding(i)
             | WindowReference::Discrete(i)
             | WindowReference::Instance(i) => i,
-        }
-    }
-}
-
-/// Represents the type of a stream
-#[derive(Clone, Debug, Hash, Eq, PartialEq, PartialOrd, Ord)]
-pub enum Type {
-    /// An signed integer with a specific number of bits
-    Int(u16),
-    /// An unsigned integer with a specific number of bits
-    UInt(u16),
-    /// A boolean
-    Bool,
-    /// A string
-    String,
-    /// A 32 bit floating point number
-    Float32,
-    /// A 64 bit floating point number
-    Float64,
-    /// A signed fixed point number
-    Fixed(u16),
-    /// An unsigned fixed point number
-    UFixed(u16),
-    /// An optional type
-    Option(Box<Type>),
-    /// A tuple type
-    Tuple(Vec<Type>),
-    /// A bytestring
-    Bytes,
-}
-
-impl Type {
-    /// Returns the type inside an Option, or the type itself, if not an option
-    pub fn inner_ty(&self) -> &Type {
-        if let Type::Option(inner) = self {
-            inner
-        } else {
-            self
         }
     }
 }

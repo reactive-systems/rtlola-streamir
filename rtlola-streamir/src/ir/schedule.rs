@@ -1,8 +1,8 @@
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use rtlola_frontend::mir::{self};
 
-use super::{OutputReference, StreamReference};
+use super::OutputReference;
 
 #[derive(Debug, Clone)]
 /// Represents the precomuted schedule for global periodic output streams
@@ -34,20 +34,14 @@ pub enum Task {
 }
 
 impl StaticSchedule {
-    pub(crate) fn new(
-        mir_schedule: mir::Schedule,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
-    ) -> Option<Self> {
+    pub(crate) fn new(mir_schedule: mir::Schedule) -> Option<Self> {
         let mir::Schedule {
             hyper_period,
             deadlines,
         } = mir_schedule;
 
         let hyper_period = hyper_period?;
-        let deadlines = deadlines
-            .into_iter()
-            .map(|deadline| Deadline::from_mir_dl(deadline, sr2sr))
-            .collect();
+        let deadlines = deadlines.into_iter().map(Deadline::from_mir_dl).collect();
 
         Some(Self {
             hyper_period,
@@ -57,28 +51,19 @@ impl StaticSchedule {
 }
 
 impl Deadline {
-    fn from_mir_dl(
-        dl: mir::Deadline,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
-    ) -> Deadline {
+    fn from_mir_dl(dl: mir::Deadline) -> Deadline {
         let mir::Deadline { pause, due } = dl;
-        let due = due
-            .into_iter()
-            .map(|task| Task::from_mir_task(task, sr2sr))
-            .collect();
+        let due = due.into_iter().map(Task::from_mir_task).collect();
         Self { pause, due }
     }
 }
 
 impl Task {
-    fn from_mir_task(
-        mir_task: mir::Task,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
-    ) -> Task {
+    fn from_mir_task(mir_task: mir::Task) -> Task {
         match mir_task {
-            mir::Task::Evaluate(sr) => Task::Eval(sr2sr[&mir::StreamReference::Out(sr)].out_idx()),
-            mir::Task::Spawn(sr) => Task::Spawn(sr2sr[&mir::StreamReference::Out(sr)].out_idx()),
-            mir::Task::Close(sr) => Task::Close(sr2sr[&mir::StreamReference::Out(sr)].out_idx()),
+            mir::Task::Evaluate(sr) => Task::Eval(sr),
+            mir::Task::Spawn(sr) => Task::Spawn(sr),
+            mir::Task::Close(sr) => Task::Close(sr),
         }
     }
 }

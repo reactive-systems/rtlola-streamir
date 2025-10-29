@@ -27,6 +27,8 @@ pub use rtlola_frontend::{FrontendConfig, MemoryBoundMode, ParserConfigExt};
 pub use rtlola_frontend::{Handler, ParserConfig};
 use thiserror::Error;
 
+use crate::rewrite_rules::BoundedParameterized;
+
 pub mod formatter;
 pub mod ir;
 pub mod rewrite_rules;
@@ -73,6 +75,7 @@ pub fn optimize_all(ir: StreamIr) -> Result<StreamIr, RewriteError> {
             Box::new(MemoryOptimizations),
             Box::new(RemoveSpawn),
             Box::new(RemoveClose),
+            Box::new(BoundedParameterized),
         ],
     )?;
     optimize(ir, vec![Box::new(FastGuards)])

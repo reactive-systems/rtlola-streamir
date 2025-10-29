@@ -1,6 +1,7 @@
 use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub};
 
 use ordered_float::NotNan;
+use rtlola_io_plugins::value::Value;
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
     ir::{
@@ -9,14 +10,12 @@ use rtlola_streamir::{
     },
 };
 
-use crate::value::Value;
-
 use super::{Closuregen, EvaluationContext, Event};
 
-pub(crate) struct CompiledExpr(Box<dyn Fn(&EvaluationContext) -> Value>);
+pub(crate) struct CompiledExpr(Box<dyn Fn(&EvaluationContext) -> Value + Send + Sync>);
 
 impl CompiledExpr {
-    fn new(f: impl Fn(&EvaluationContext) -> Value + 'static) -> Self {
+    fn new(f: impl Fn(&EvaluationContext) -> Value + 'static + Send + Sync) -> Self {
         Self(Box::new(f))
     }
 
@@ -31,7 +30,7 @@ fn translate_constant(c: Constant) -> Value {
         Constant::UInt(u, _) => Value::Unsigned(u),
         Constant::Int(i, _) => Value::Signed(i),
         Constant::Float64(f) | Constant::Float32(f) => Value::Float(NotNan::new(f).unwrap()),
-        Constant::Str(s) => Value::Str(s),
+        Constant::Str(s) => Value::Str(s.into_boxed_str()),
         Constant::Tuple(vec) => Value::Tuple(vec.into_iter().map(translate_constant).collect()),
     }
 }
@@ -446,13 +445,13 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
         match (from_ty, to_ty) {
             (UInt(_), UInt(_)) => f_expr,
             (UInt(_), Int(_)) => create_convert!(Unsigned, Signed, i64),
-            (UInt(_), Float32 | Float64) => create_convert!(Unsigned, Float, f64),
+            (UInt(_), Float(_)) => create_convert!(Unsigned, Float, f64),
             (Int(_), UInt(_)) => create_convert!(Signed, Unsigned, u64),
             (Int(_), Int(_)) => f_expr,
-            (Int(_), Float32 | Float64) => create_convert!(Signed, Float, f64),
-            (Float32 | Float64, UInt(_)) => create_convert!(Float, Unsigned, u64),
-            (Float32 | Float64, Int(_)) => create_convert!(Float, Signed, i64),
-            (Float32 | Float64, Float32 | Float64) => f_expr,
+            (Int(_), Float(_)) => create_convert!(Signed, Float, f64),
+            (Float(_), UInt(_)) => create_convert!(Float, Unsigned, u64),
+            (Float(_), Int(_)) => create_convert!(Float, Signed, i64),
+            (Float(_), Float(_)) => f_expr,
             (from, to) => unreachable!("from: {:?}, to: {:?}", from, to),
         }
     }
@@ -474,11 +473,11 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
             let Value::Tuple(inner) = tuple else {
                 unreachable!()
             };
-            inner.into_iter().nth(idx).unwrap()
+            IntoIterator::into_iter(inner).nth(idx).unwrap()
         })
     }
 
-    fn function_call(&self, function: Function, args: Vec<Expr>) -> Self::Return {
+    fn function_call(&self, function: Function, args: Vec<Expr>, _ty: &Type) -> Self::Return {
         macro_rules! create_floatfn {
             ($fn:ident) => {{
                 let arg = self.expr(args[0].clone());
@@ -536,6 +535,25 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
             Function::Arctan => create_floatfn!(atan),
             Function::Min => create_binary_arith!(min),
             Function::Max => create_binary_arith!(max),
+            Function::Ln => create_floatfn!(ln),
+            Function::Log => {
+                let arg = self.expr(args[0].clone());
+                let base = self.expr(args[1].clone());
+                CompiledExpr::new(move |ctx| {
+                    let arg = arg.execute(ctx);
+                    let base = base.execute(ctx);
+                    let base = match base {
+                        Value::Unsigned(i) => i as f64,
+                        Value::Signed(i) => i as f64,
+                        Value::Float(f) => f.into_inner(),
+                        _ => unreachable!(),
+                    };
+                    match arg {
+                        Value::Float(f) => Value::try_from(f.log(base)).unwrap(),
+                        v => unreachable!("wrong Value type of {:?}, for function abs", v),
+                    }
+                })
+            }
         }
     }
 }

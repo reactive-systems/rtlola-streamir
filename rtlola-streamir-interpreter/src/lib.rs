@@ -15,9 +15,14 @@
 
 use std::time::Duration;
 
+use crate::verdict::RawVerdict;
 use bit_set::BitSet;
 use closuregen::{statements::CompiledStmt, Closuregen, EvaluationContext, InstanceCollection};
 use memory::Memory;
+pub use rtlola_io_plugins;
+use rtlola_io_plugins::outputs::{TotalIncremental, VerdictRepresentation, Verdicts};
+use rtlola_io_plugins::time::RelativeFloat;
+use rtlola_io_plugins::value::Value;
 use rtlola_streamir::{
     formatter::statements::StmtFormatter,
     ir::StreamIr,
@@ -25,16 +30,14 @@ use rtlola_streamir::{
     rewrite_rules::{EvaluateGuards, FastGuards},
 };
 use schedule::{DeadlineEvent, Schedule};
-use value::Value;
-use verdict::{TotalIncremental, Verdict, VerdictFactory};
+use verdict::VerdictFactory;
 
 mod closuregen;
-pub mod csv;
+// pub mod csv;
 mod memory;
 mod schedule;
 #[cfg(test)]
 mod tests;
-mod value;
 pub mod verdict;
 
 type Time = Duration;
@@ -46,6 +49,17 @@ type Time = Duration;
 /// value at that time.
 /// The list is sorted according to the stream reference index.
 pub struct Inputs(pub Vec<Option<Value>>);
+
+impl From<Vec<Value>> for Inputs {
+    fn from(value: Vec<Value>) -> Self {
+        Inputs(
+            value
+                .into_iter()
+                .map(|v| (v != Value::None).then_some(v))
+                .collect(),
+        )
+    }
+}
 
 /// Represents the main monitor struct holding the state of the monitor between evaluation cycles
 pub struct Monitor {
@@ -175,11 +189,15 @@ impl Monitor {
         }
     }
 
-    /// Update the monitor with a new event providing new values to input streams and returns the [Verdict].
+    /// Update the monitor with a new event providing new values to input streams and returns the [Verdicts].
     ///
     /// The given `ts` is used to indicate the timestamp of the inputs.
     /// The function updates all periodic streams that are due since the last update up until (but not including) that timestamp.
-    pub fn accept_event(&mut self, ev: Inputs, ts: Time) -> Verdict {
+    pub fn accept_event(
+        &mut self,
+        ev: Inputs,
+        ts: Time,
+    ) -> Verdicts<TotalIncremental, RelativeFloat> {
         let timed_verdicts = self.accept_time::<false>(ts);
         let mut ctx = EvaluationContext::new(
             ts,
@@ -199,8 +217,11 @@ impl Monitor {
             }
         }
         self.event_prog.execute(&ev, &mut ctx);
-        let event_verdict = TotalIncremental::create(&ctx, &self.verdict_factory);
-        let verdict = Verdict {
+        let event_verdict = TotalIncremental::create(RawVerdict {
+            ctx: &ctx,
+            factory: &self.verdict_factory,
+        });
+        let verdict = Verdicts {
             timed: timed_verdicts,
             ts,
             event: event_verdict,
@@ -235,7 +256,10 @@ impl Monitor {
             self.timed_prog.execute(&deadline, &mut ctx);
             verdicts.push((
                 deadline.ts,
-                TotalIncremental::create(&ctx, &self.verdict_factory),
+                TotalIncremental::create(RawVerdict {
+                    ctx: &ctx,
+                    factory: &self.verdict_factory,
+                }),
             ));
             ctx.clear();
         }

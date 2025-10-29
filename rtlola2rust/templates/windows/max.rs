@@ -1,9 +1,12 @@
 #[derive(Debug, Clone)]
-struct MaxAggregation<BucketType>(PhantomData<BucketType>);
-impl<Value: Copy + Debug + PartialOrd> WindowAggregation for MaxAggregation<Value> {
+struct MaxAggregation<BucketType, ParamTy>(PhantomData<BucketType>, PhantomData<ParamTy>);
+impl<Value: Copy + Debug + PartialOrd, ParamTy: Copy> WindowAggregation
+    for MaxAggregation<Value, ParamTy>
+{
     type BucketType = Option<Value>;
     type ResultType = Option<Value>;
     type ValueType = Value;
+    type ParameterType = ParamTy;
 
     fn aggregate(value1: Self::BucketType, value2: Self::BucketType) -> Self::BucketType {
         match (value1, value2) {
@@ -13,7 +16,7 @@ impl<Value: Copy + Debug + PartialOrd> WindowAggregation for MaxAggregation<Valu
         }
     }
 
-    fn map(value: Self::ValueType, _time: Duration) -> Self::BucketType {
+    fn map(value: Self::ValueType, _time: core::time::Duration) -> Self::BucketType {
         Some(value)
     }
 
@@ -21,7 +24,7 @@ impl<Value: Copy + Debug + PartialOrd> WindowAggregation for MaxAggregation<Valu
         value
     }
 
-    fn initial_value(_time: Duration) -> Self::BucketType {
+    fn initial_value(_time: core::time::Duration) -> Self::BucketType {
         None
     }
 }

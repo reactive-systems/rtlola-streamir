@@ -138,7 +138,9 @@ impl RustFormatter {
             .sr2memory
             .iter()
             .map(|(sr, m)| {
-                let Memory { buffer, ty, name } = m;
+                let Memory {
+                    buffer, ty, name, ..
+                } = m;
                 (
                     (*sr, name.clone()),
                     (*sr, ty.clone()),

@@ -1,14 +1,18 @@
-use std::fs::File;
 use std::io::{stderr, Stderr};
 use std::path::PathBuf;
 use std::ptr;
 use std::time::{Duration, Instant};
 
-use anyhow::Context;
+use anyhow::{anyhow, Context};
 use clap::{Parser, ValueEnum};
-use rtlola_streamir::ir::StreamReference;
-use rtlola_streamir::{parse, Handler, ParseError, ParserConfig};
-use rtlola_streamir_interpreter::csv::{CsvEventSource, CsvVerdictSink};
+use rtlola_io_plugins::inputs::csv_plugin::{CsvEventSource, CsvInputSourceKind, CsvRecord};
+use rtlola_io_plugins::inputs::{EventFactory, EventSource, MappedFactory};
+use rtlola_io_plugins::outputs::csv_plugin::{CsvVerbosity, CsvVerdictSink};
+use rtlola_io_plugins::outputs::{VerbosityAnnotations, VerdictsSink};
+use rtlola_io_plugins::rtlola_frontend;
+use rtlola_io_plugins::time::RelativeFloat;
+use rtlola_streamir::ir::StreamIr;
+use rtlola_streamir::{Handler, ParseError, ParserConfig};
 use rtlola_streamir_interpreter::Monitor;
 
 #[derive(Parser, Debug, Clone)]
@@ -33,52 +37,64 @@ enum Verbosity {
     Streams,
 }
 
+impl From<Verbosity> for CsvVerbosity {
+    fn from(other: Verbosity) -> CsvVerbosity {
+        match other {
+            Verbosity::Silent => CsvVerbosity::Silent,
+            Verbosity::Trigger => CsvVerbosity::Warnings,
+            Verbosity::Outputs => CsvVerbosity::Outputs,
+            Verbosity::Streams => CsvVerbosity::Streams,
+        }
+    }
+}
+
 fn build(
     config: &ParserConfig,
     trace: PathBuf,
     verbosity: Verbosity,
     output_streams: Vec<String>,
     optimize: bool,
-) -> anyhow::Result<(Monitor, CsvEventSource<File>, CsvVerdictSink<Stderr>)> {
-    let streamir = parse(config).context("parsing spec")?;
-    let csv_source = CsvEventSource::new(File::open(trace)?, &streamir);
-
-    let csv_fields: Vec<StreamReference> = if !output_streams.is_empty() {
-        output_streams
-            .iter()
-            .flat_map(|s| s.split(','))
-            .map(|s| s.trim())
-            .map(|stream_name| {
-                streamir
-                    .sr2memory
-                    .iter()
-                    .find_map(|(sr, m)| (m.name == stream_name).then_some(*sr))
-                    .ok_or_else(|| {
-                        anyhow::anyhow!("stream {stream_name} does not exist in the specification")
-                    })
-            })
-            .collect::<anyhow::Result<_>>()?
-    } else {
-        match verbosity {
-            Verbosity::Silent => Vec::new(),
-            Verbosity::Trigger => streamir.triggers().map(StreamReference::Out).collect(),
-            Verbosity::Outputs => streamir.outputs().map(StreamReference::Out).collect(),
-            Verbosity::Streams => streamir.streams().collect(),
-        }
-    };
-
-    let csv_writer = CsvVerdictSink::new(stderr(), &streamir, &csv_fields)
-        .context("building csv output writer")?;
+) -> anyhow::Result<(
+    Monitor,
+    CsvEventSource<RelativeFloat>,
+    MappedFactory<CsvRecord>,
+    CsvVerdictSink<RelativeFloat, Stderr>,
+)> {
+    let ir = rtlola_frontend::parse(config)?;
+    let input_map = ir
+        .inputs
+        .iter()
+        .map(|i| (i.name.clone(), i.reference))
+        .collect();
+    let event_source =
+        CsvEventSource::<RelativeFloat>::setup(None, CsvInputSourceKind::File(trace), &ir)
+            .map_err(|e| anyhow!("{e}"))?;
+    let factory = MappedFactory::<CsvRecord>::new(input_map, event_source.init_data().unwrap())
+        .map_err(|e| anyhow!("{e}"))?;
+    let annotations = VerbosityAnnotations::new_with_debug(&ir, &output_streams)?;
+    let verdict_sink = CsvVerdictSink::<RelativeFloat, _>::for_verbosity(
+        &ir,
+        stderr(),
+        if output_streams.is_empty() {
+            verbosity.into()
+        } else {
+            CsvVerbosity::Silent
+        },
+        annotations,
+    )
+    .map_err(|e| anyhow!(e))?;
+    let streamir: StreamIr = ir.try_into()?;
 
     let monitor = Monitor::build(streamir, optimize);
 
-    Ok((monitor, csv_source, csv_writer))
+    Ok((monitor, event_source, factory, verdict_sink))
 }
 
 fn run(
     mut monitor: Monitor,
-    mut csv_source: CsvEventSource<File>,
-    mut csv_writer: CsvVerdictSink<Stderr>,
+    mut csv_source: CsvEventSource<RelativeFloat>,
+    factory: MappedFactory<CsvRecord>,
+    mut csv_writer: CsvVerdictSink<RelativeFloat, Stderr>,
     benchmark: bool,
 ) -> anyhow::Result<()> {
     let start = Instant::now();
@@ -87,15 +103,11 @@ fn run(
         .next_event()
         .context("getting next event from csv source")?
     {
-        let verdict = monitor.accept_event(inputs, ts);
+        let inputs = factory.get_event(inputs).map_err(|e| anyhow!("{e:?}"))?;
+        let verdict = monitor.accept_event(inputs.into(), ts);
         if !benchmark {
-            for (ts, timed_verdict) in verdict.timed {
-                csv_writer
-                    .accept_verdict(ts, timed_verdict)
-                    .context("writing timed verdicts to csv")?;
-            }
             csv_writer
-                .accept_verdict(verdict.ts, verdict.event)
+                .sink_verdicts(verdict)
                 .context("writing event verdict to csv")?;
         } else {
             unsafe {
@@ -108,7 +120,7 @@ fn run(
     if !benchmark {
         for (ts, timed_verdict) in verdicts {
             csv_writer
-                .accept_verdict(ts, timed_verdict)
+                .sink_verdict(ts, timed_verdict)
                 .context("writing final timed verdicts to csv")?;
         }
     } else {
@@ -130,10 +142,16 @@ fn main() -> anyhow::Result<()> {
         benchmark,
     } = Args::parse();
 
+    let output_streams = output_streams
+        .iter()
+        .flat_map(|s| s.split(","))
+        .map(|s| s.trim().to_string())
+        .collect();
+
     let config = ParserConfig::from_path(spec).context("loading specification file")?;
     match build(&config, trace, verbosity, output_streams, optimize) {
-        Ok((monitor, source, sink)) => {
-            run(monitor, source, sink, benchmark).context("running monitor")
+        Ok((monitor, source, factory, sink)) => {
+            run(monitor, source, factory, sink, benchmark).context("running monitor")
         }
         Err(e) => {
             if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
