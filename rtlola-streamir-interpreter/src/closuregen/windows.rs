@@ -180,7 +180,7 @@ macro_rules! construct_all_window2 {
             Type::Int(_) => {
                 construct_all_window3!($op<Signed>, $ts)
             }
-            Type::Float32 | Type::Float64 => {
+            Type::Float(_) => {
                 construct_all_window3!(aggregations::$op<Float>, $ts)
             }
             ty => unimplemented!("window operation over unsupported type: {:?}", ty),
@@ -456,7 +456,7 @@ impl<E: Event + 'static> Closuregen<E> {
                     kind: _,
                     ty: _,
                 } = &self.wref2window[&wref];
-                let target_idx = target.out_idx().parameterized_idx();
+                let target_idx = target.out_ix().parameterized_idx();
                 CompiledStmt::new(move |_, ctx| {
                     let ts = ctx.ts;
                     let mut base = ctx.memory.all_aggregations[idx].clone();

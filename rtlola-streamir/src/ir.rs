@@ -435,6 +435,15 @@ impl WindowReference {
             | WindowReference::All(i) => i,
         }
     }
+
+    /// Returns whether the window is spawned and closed during runtime
+    pub fn needs_spawn(self) -> bool {
+        match self {
+            WindowReference::Sliding(_) | WindowReference::All(_) => true,
+            WindowReference::Discrete(_) => unimplemented!(),
+            WindowReference::Instance(_) => false,
+        }
+    }
 }
 
 impl StreamIr {

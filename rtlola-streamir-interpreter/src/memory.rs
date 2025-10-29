@@ -283,7 +283,7 @@ pub(crate) struct Memory {
     pub(crate) instanced_sliding_windows: Vec<HashMap<Arc<Instance>, Box<dyn SlidingWindowTrait>>>,
     instance_windows: Vec<Box<dyn InstanceWindowTrait>>,
     pub(crate) all_aggregations: Vec<Box<dyn SlidingWindowTrait>>,
-    pub(crate) instanced_all_aggregations: Vec<HashMap<Rc<Instance>, Box<dyn SlidingWindowTrait>>>,
+    pub(crate) instanced_all_aggregations: Vec<HashMap<Arc<Instance>, Box<dyn SlidingWindowTrait>>>,
 }
 
 impl Memory {

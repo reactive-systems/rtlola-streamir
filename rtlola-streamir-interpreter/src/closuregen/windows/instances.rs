@@ -36,12 +36,16 @@ impl<OP: Aggregation, const FRESH: bool> InstanceWindow<OP, FRESH> {
 
 impl<OP: Aggregation> InstanceWindowTrait for InstanceWindow<OP, false> {
     fn get_value(&self, ctx: &EvaluationContext<'_>) -> Value {
-        let iter = ctx.memory.instances(self.sr).map(|instance| {
-            (
-                instance,
-                ctx.memory.get_output_instance_value(self.sr, instance, 0),
-            )
-        });
+        let iter = ctx
+            .memory
+            .instances(self.sr)
+            .map(|instance| {
+                (
+                    instance,
+                    ctx.memory.get_output_instance_value(self.sr, instance, 0),
+                )
+            })
+            .filter(|(_, v)| *v != Value::None);
         Self::reduce(iter, ctx.ts)
     }
 }

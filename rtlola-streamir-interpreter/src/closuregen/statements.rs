@@ -37,16 +37,6 @@ impl<E: 'static> FromIterator<CompiledStmt<E>> for CompiledStmt<E> {
     }
 }
 
-impl<E: Event> Closuregen<E> {
-    fn requires_activation(wref: &WindowReference) -> bool {
-        match wref {
-            WindowReference::Sliding(_) | WindowReference::All(_) => true,
-            WindowReference::Discrete(_) => unimplemented!(),
-            WindowReference::Instance(_) => false,
-        }
-    }
-}
-
 impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
     type Return = CompiledStmt<E>;
 
@@ -99,7 +89,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
         let windows_activate = |f: &dyn Fn(&Self, WindowReference) -> CompiledStmt<E>| {
             windows
                 .into_iter()
-                .filter(|w| matches!(w, WindowReference::Sliding(_)))
+                .filter(|w| w.needs_spawn())
                 .map(|w| f(self, w))
                 .collect::<CompiledStmt<E>>()
         };
@@ -162,41 +152,11 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                     CompiledStmt::new(move |_ev, ctx| {
                         ctx.schedule
                             .dynamic_schedule
-                            .add_stream(ctx.ts + period, period, sr);
-                    }),
-                    [LocalFreq {
-                        dur: _period_1,
-                        sr: _,
-                        reference: _,
-                    }, LocalFreq {
-                        dur: _period_2,
-                        sr: _,
-                        reference: _,
-                    }] => {
-                        unimplemented!("Eval and close must have the same local frequency");
-                        // CompiledStmt::new(move |_ev, ctx| {
-                        //     ctx.schedule.dynamic_schedule.add_stream(
-                        //         ctx.ts + period_1,
-                        //         period_1,
-                        //         sr,
-                        //     );
-                        //     ctx.schedule.dynamic_schedule.add_stream(
-                        //         ctx.ts + period_2,
-                        //         period_2,
-                        //         sr,
-                        //     );
-                        // })
-                    }
-                    _ => unreachable!(
-                        "Found more than two dynamic deadline {:?} in spawn of {sr:?}",
-                        &dynamic_queue_update[..]
-                    ),
-                };
-                let windows_activate = windows
-                    .into_iter()
-                    .filter(Self::requires_activation)
-                    .map(|w| self.compile_dynamic_spawn(w))
-                    .collect::<CompiledStmt<E>>();
+                            .add_stream(ctx.ts + period, period, idx)
+                    })
+                });
+
+                let windows_activate = windows_activate(&Self::compile_dynamic_spawn);
 
                 CompiledStmt::new(move |ev, ctx| {
                     if ctx.memory.spawn_stream(idx) {
@@ -218,25 +178,9 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                             idx,
                             ctx.parameter.as_ref().unwrap().clone(),
                         );
-                    }),
-                    [LocalFreq {
-                        dur: _period_1,
-                        sr: _,
-                        reference: _,
-                    }, LocalFreq {
-                        dur: _period_2,
-                        sr: _,
-                        reference: _,
-                    }] => {
-                        unimplemented!("Eval and close must have the same local frequency");
-                    }
-                    _ => unreachable!(),
-                };
-                let windows_activate = windows
-                    .into_iter()
-                    .filter(Self::requires_activation)
-                    .map(|w| self.compile_instance_spawn(w))
-                    .collect::<CompiledStmt<E>>();
+                    })
+                });
+                let windows_activate = windows_activate(&Self::compile_instance_spawn);
 
                 CompiledStmt::new(move |ev, ctx| {
                     let instance: Vec<_> = compiled_with

@@ -252,8 +252,35 @@ impl DefaultExprFormatter for RustFormatter {
         }
     }
 
-    fn all_aggregation(&self, _wref: usize, _default: Option<Expr>) -> String {
-        unimplemented!()
+    fn all_aggregation(&self, wref: usize, default: Option<Expr>) -> String {
+        let wref = WindowReference::All(wref);
+        let window = &self.wref2window[&wref];
+        let v = if self.stream_parameter(window.target).is_empty() {
+            format!(
+                "self.{}.{}.get_value(self.{})",
+                WindowMemory.argument_name(self),
+                self.window_name(wref),
+                self.time_argument_name()
+            )
+        } else {
+            format!(
+                "self.{}.{}.get_window(&{}).unwrap().get_value(self.{})",
+                WindowMemory.argument_name(self),
+                self.window_name(wref),
+                self.method_parameters_variable(window.caller),
+                self.time_argument_name()
+            )
+        };
+        if let Some(default) = default {
+            if window.op.returns_option() {
+                format!("{v}.unwrap_or_else(||{})", self.expr(default))
+            } else {
+                // format!("{v}.unwrap_or_else(||{})", self.expr(default))
+                unreachable!()
+            }
+        } else {
+            v
+        }
     }
 }
 

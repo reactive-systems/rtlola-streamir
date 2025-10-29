@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use rtlola_io_plugins::value::Value;
+
 use crate::closuregen::windows::{aggregations::Aggregation, SlidingWindowTrait};
 
 #[derive(Clone, Debug)]
@@ -16,11 +18,11 @@ impl<Inner: Aggregation> AllAggregation<Inner> {
 }
 
 impl<Inner: Aggregation> SlidingWindowTrait for AllAggregation<Inner> {
-    fn get_value(&self, _ts: crate::Time) -> crate::value::Value {
+    fn get_value(&self, _ts: crate::Time) -> Value {
         self.bucket.lower()
     }
 
-    fn accept_value(&mut self, v: crate::value::Value, ts: crate::Time) {
+    fn accept_value(&mut self, v: Value, ts: crate::Time) {
         self.bucket += Inner::from_value(v, ts)
     }
 

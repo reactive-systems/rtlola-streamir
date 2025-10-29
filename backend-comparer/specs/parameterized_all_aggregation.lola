@@ -1,0 +1,12 @@
+input a : Int64
+input b : Int64
+
+output c(p)
+  spawn with a
+  eval when b == a with c(p).last(or: 0) + 1
+
+output d(p)
+  spawn with a
+  eval when b == a with c(p).aggregate(over_discrete: all, using: sum)
+
+output e @a := d.aggregate(over_instances: all, using: sum)
