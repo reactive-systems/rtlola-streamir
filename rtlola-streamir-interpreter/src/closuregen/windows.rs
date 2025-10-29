@@ -179,7 +179,7 @@ macro_rules! construct_all_window2 {
             Type::Int(_) => {
                 construct_all_window3!($op<Signed>, $ts)
             }
-            Type::Float32 | Type::Float64 => {
+            Type::Float(_) => {
                 construct_all_window3!(aggregations::$op<Float>, $ts)
             }
             ty => unimplemented!("window operation over unsupported type: {:?}", ty),
