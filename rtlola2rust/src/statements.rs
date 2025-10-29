@@ -125,7 +125,7 @@ impl DefaultStmtFormatter for RustFormatter {
                         .collect::<Vec<_>>();
                     let time = match self.wref2window[&w].origin_pacing {
                         Guard::LocalFreq(_) => "self.time",
-                        Guard::GlobalFreq(_) => "Duration::new(0,0)",
+                        Guard::GlobalFreq(_) => "core::time::Duration::new(0,0)",
                         _ => unreachable!(),
                     };
                     format!(
@@ -172,7 +172,7 @@ impl DefaultStmtFormatter for RustFormatter {
                     let target = self.wref2window[&w].target;
                     let time = match self.wref2window[&w].origin_pacing {
                         Guard::LocalFreq(_) => "self.time",
-                        Guard::GlobalFreq(_) => "Duration::new(0,0)",
+                        Guard::GlobalFreq(_) => "core::time::Duration::new(0,0)",
                         _ => unreachable!(),
                     };
                     format!(

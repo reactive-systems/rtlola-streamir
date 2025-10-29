@@ -23,7 +23,7 @@ impl Requirement<RustFormatter> for ConditionalInstanceAggregationFunction {
         r#"impl<Parameter: Eq + std::hash::Hash + Clone, StreamType: Clone, const STREAM_SIZE: usize>
     InstanceStreamBuffer<Parameter, StreamType, STREAM_SIZE>
 {
-    pub(crate) fn cond_aggregate_instances<'a, Aggregation: WindowAggregation>(
+    pub(crate) fn cond_aggregate_instances<'a, Aggregation: WindowAggregation<ParameterType=Parameter>>(
         &'a self,
         fresh: bool,
         filter: impl Fn(Parameter) -> bool,
@@ -36,11 +36,11 @@ impl Requirement<RustFormatter> for ConditionalInstanceAggregationFunction {
                 .iter()
                 .filter(|(_, buffer)| !fresh || buffer.is_fresh())
                 .filter(|(param, _)| filter((*param).clone()))
-                .filter_map(|(_, buffer)| buffer.get(0).unwrap())
-                .fold(Aggregation::initial_value(Duration::new(0, 0)), |a, value| {
+                .filter_map(|(inst, buffer)| buffer.get(0).unwrap().map(|v| (inst, v)))
+                .fold(Aggregation::initial_value(core::time::Duration::new(0, 0)), |a, (inst, value)| {
                     Aggregation::aggregate(
                         a,
-                        Aggregation::map(value.clone().into(), Duration::new(0, 0)),
+                        Aggregation::map_instance(value.clone().into(), inst, core::time::Duration::new(0, 0)),
                     )
                 }),
         )

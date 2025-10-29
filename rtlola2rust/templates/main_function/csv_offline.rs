@@ -34,7 +34,7 @@ fn main() {
         .expect("error monitoring event");
     verdicts.iter().for_each(|v| print!("{v}"));
 
-    let mut current_time = Duration::new(0,0);
+    let mut current_time = core::time::Duration::new(0,0);
     for csv_line in csv_lines.map(|line| line.unwrap()) {
         let (event, time) = Event::from_csv(&csv_line);
         let verdicts = monitor.accept_event(event, time).expect("error monitoring event");

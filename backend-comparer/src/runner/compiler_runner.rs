@@ -44,7 +44,7 @@ impl<C: Compiler> CompilerRunner<C> {
         let temp_dir = TempDir::new("lola-test").expect("error creating temp dir");
         let temp_dir = temp_dir.into_path(); // this prevents the temp dir from getting deleted after getting out of scope
         let compiled_path = temp_dir.join("compiled_spec");
-        let binary_path = temp_dir.join("monitor");
+        let binary_path = temp_dir.join("monitor.out");
         let logs_path = temp_dir.join("logs.txt");
 
         let runner = Self {

@@ -83,7 +83,8 @@ impl SolidityFormatter {
                 }
                 StreamBuffer::UnBounded => unimplemented!(),
             },
-            StreamMemory::Instances { buffer, .. } => match buffer {
+            StreamMemory::Instances { buffer, .. }
+            | StreamMemory::BoundedInstances { buffer, .. } => match buffer {
                 StreamBuffer::SingleValue => format!(
                     "{name}_buffer{params}.{name}_valid = false; }}",
                     name = self.name(sr),

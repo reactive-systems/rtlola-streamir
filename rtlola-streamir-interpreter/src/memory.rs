@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Debug;
-use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use itertools::Itertools;
@@ -9,8 +9,8 @@ use rtlola_streamir::ir::{InputReference, OutputReference, StreamReference, Wind
 
 use crate::closuregen::windows::{InstanceWindowTrait, SlidingWindowTrait};
 use crate::closuregen::{EvaluationContext, Event};
-use crate::value::Value;
 use crate::{Closuregen, Time};
+use rtlola_io_plugins::value::Value;
 
 pub(crate) type Instance = Vec<Value>;
 
@@ -84,7 +84,7 @@ impl From<&IrMemory> for UnparameterizedStreamBuffer {
                 buffer: None,
                 memory_bound: buffer.bound().unwrap(),
             },
-            StreamMemory::Instances { .. } => {
+            StreamMemory::Instances { .. } | StreamMemory::BoundedInstances { .. } => {
                 unreachable!("Streambuffer invalid for Unparameterized Stream")
             }
         }
@@ -93,8 +93,8 @@ impl From<&IrMemory> for UnparameterizedStreamBuffer {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ParameterizedStreamBuffer {
-    instances: HashMap<Rc<Instance>, InstanceBuffer>,
-    alive_instances: HashSet<Rc<Instance>>,
+    instances: HashMap<Arc<Instance>, InstanceBuffer>,
+    alive_instances: HashSet<Arc<Instance>>,
     memory_bound: usize,
 }
 
@@ -104,10 +104,8 @@ impl From<&IrMemory> for ParameterizedStreamBuffer {
             StreamMemory::NoMemory | StreamMemory::Static(_) | StreamMemory::Dynamic { .. } => {
                 unreachable!("Streambuffer invalid for Parameterized Stream")
             }
-            StreamMemory::Instances {
-                buffer,
-                parameter: _,
-            } => {
+            StreamMemory::Instances { buffer, .. }
+            | StreamMemory::BoundedInstances { buffer, .. } => {
                 let memory_bound = buffer.bound().unwrap();
                 Self {
                     instances: HashMap::new(),
@@ -121,7 +119,7 @@ impl From<&IrMemory> for ParameterizedStreamBuffer {
 
 impl ParameterizedStreamBuffer {
     #[inline]
-    fn replace_instance_value(&mut self, instance: &Rc<Instance>, value: Value) {
+    fn replace_instance_value(&mut self, instance: &Arc<Instance>, value: Value) {
         self.instances
             .get_mut(instance)
             .expect("expect intance")
@@ -129,7 +127,7 @@ impl ParameterizedStreamBuffer {
     }
 
     #[inline]
-    fn push_instance_value(&mut self, instance: &Rc<Instance>) {
+    fn push_instance_value(&mut self, instance: &Arc<Instance>) {
         self.instances
             .get_mut(instance)
             .expect("instance must exist")
@@ -146,7 +144,7 @@ impl ParameterizedStreamBuffer {
     }
 
     #[inline]
-    fn spawn_instance(&mut self, instance: Rc<Instance>) -> bool {
+    fn spawn_instance(&mut self, instance: Arc<Instance>) -> bool {
         if !self.instances.contains_key(&instance) {
             self.instances
                 .insert(instance.clone(), InstanceBuffer::new(self.memory_bound));
@@ -158,19 +156,19 @@ impl ParameterizedStreamBuffer {
     }
 
     #[inline]
-    fn close_instance(&mut self, instance: &Rc<Instance>) {
+    fn close_instance(&mut self, instance: &Arc<Instance>) {
         debug_assert!(self.instances.contains_key(instance));
         self.instances.remove(instance);
         self.alive_instances.remove(instance);
     }
 
     #[inline]
-    pub(crate) fn take_instances(&mut self) -> HashSet<Rc<Instance>> {
+    pub(crate) fn take_instances(&mut self) -> HashSet<Arc<Instance>> {
         std::mem::take(&mut self.alive_instances)
     }
 
     #[inline]
-    pub(crate) fn return_instances(&mut self, instances: HashSet<Rc<Instance>>) {
+    pub(crate) fn return_instances(&mut self, instances: HashSet<Arc<Instance>>) {
         self.alive_instances = instances
     }
 
@@ -180,7 +178,7 @@ impl ParameterizedStreamBuffer {
     }
 
     #[inline]
-    fn instances(&self) -> impl Iterator<Item = &Rc<Instance>> + '_ {
+    fn instances(&self) -> impl Iterator<Item = &Arc<Instance>> + '_ {
         self.alive_instances.iter()
     }
 }
@@ -282,7 +280,7 @@ pub(crate) struct Memory {
     parameterized_outputs: Vec<ParameterizedStreamBuffer>,
     unparameterized_outputs: Vec<UnparameterizedStreamBuffer>,
     pub(crate) sliding_windows: Vec<Box<dyn SlidingWindowTrait>>,
-    pub(crate) instanced_sliding_windows: Vec<HashMap<Rc<Instance>, Box<dyn SlidingWindowTrait>>>,
+    pub(crate) instanced_sliding_windows: Vec<HashMap<Arc<Instance>, Box<dyn SlidingWindowTrait>>>,
     instance_windows: Vec<Box<dyn InstanceWindowTrait>>,
 }
 
@@ -303,14 +301,14 @@ impl Memory {
         self.unparameterized_outputs[sr].replace_value(value);
     }
 
-    pub(crate) fn shift_output_instance(&mut self, sr: usize, instance: &Rc<Instance>) {
+    pub(crate) fn shift_output_instance(&mut self, sr: usize, instance: &Arc<Instance>) {
         self.parameterized_outputs[sr].push_instance_value(instance)
     }
 
     pub(crate) fn eval_output_instance(
         &mut self,
         sr: usize,
-        instance: &Rc<Instance>,
+        instance: &Arc<Instance>,
         value: Value,
     ) {
         self.parameterized_outputs[sr].replace_instance_value(instance, value)
@@ -333,7 +331,7 @@ impl Memory {
         self.parameterized_outputs[sr].get_instance_value(instance, offset)
     }
 
-    pub(crate) fn spawn_instance(&mut self, sr: usize, instance: Rc<Instance>) -> bool {
+    pub(crate) fn spawn_instance(&mut self, sr: usize, instance: Arc<Instance>) -> bool {
         self.parameterized_outputs[sr].spawn_instance(instance)
     }
 
@@ -353,7 +351,7 @@ impl Memory {
         self.unparameterized_outputs[sr].close_stream();
     }
 
-    pub(crate) fn close_instance(&mut self, sr: usize, instance: &Rc<Instance>) {
+    pub(crate) fn close_instance(&mut self, sr: usize, instance: &Arc<Instance>) {
         self.parameterized_outputs[sr].close_instance(instance);
     }
 
@@ -402,7 +400,7 @@ impl Memory {
         self.instance_windows[idx].get_value(ctx)
     }
 
-    pub(crate) fn instances(&self, idx: usize) -> impl Iterator<Item = &Rc<Instance>> + '_ {
+    pub(crate) fn instances(&self, idx: usize) -> impl Iterator<Item = &Arc<Instance>> + '_ {
         self.parameterized_outputs[idx].instances()
     }
 

@@ -4,20 +4,26 @@
 use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::ops::{Add, AddAssign};
+use std::sync::Arc;
 
 use ordered_float::NotNan;
+use rtlola_io_plugins::value::Value;
 use rust_decimal::prelude::{FromPrimitive, ToPrimitive, Zero};
 use rust_decimal::Decimal;
 
-use crate::value::Value;
+use crate::memory::Instance;
 use crate::Time;
 
 pub(crate) trait Aggregation:
-    Clone + Add<Output = Self> + AddAssign + Sized + Debug
+    Send + Sync + Clone + Add<Output = Self> + AddAssign + Sized + Debug
 {
     fn default(ts: Time) -> Self;
 
     fn from_value(v: Value, ts: Time) -> Self;
+
+    fn from_value_instance(v: Value, _i: &Arc<Instance>, ts: Time) -> Self {
+        Self::from_value(v, ts)
+    }
 
     fn lower(&self) -> Value;
 }
@@ -117,6 +123,140 @@ impl<T: FromValue> AddAssign for Min<T> {
 }
 
 #[derive(Debug, Clone)]
+pub(crate) struct ArgMin<T: FromValue> {
+    i_v: Option<(Arc<Instance>, Value)>,
+    _phantom: PhantomData<T>,
+}
+
+impl<T: FromValue> Aggregation for ArgMin<T> {
+    fn default(_ts: Time) -> Self {
+        Self {
+            i_v: None,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value(_v: Value, _ts: Time) -> Self {
+        unreachable!("Aggregation only supported for parameterized streams; Checked in Frontend")
+    }
+
+    fn from_value_instance(v: Value, i: &Arc<Instance>, _ts: Time) -> Self {
+        Self {
+            i_v: Some((i.clone(), v)),
+            _phantom: PhantomData,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        self.i_v
+            .clone()
+            .map(|a| a.0)
+            .map(|inst| match inst.len() {
+                0 => unreachable!(),
+                1 => inst[0].clone(),
+                2.. => Value::Tuple((*inst).clone().into_boxed_slice()),
+            })
+            .unwrap_or(Value::None)
+    }
+}
+
+impl<T: FromValue> Add for ArgMin<T> {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self::Output {
+        let i_v = match (self.i_v, other.i_v) {
+            (Some(lhs), rhs) | (rhs, Some(lhs)) if lhs.1 == Value::None => rhs,
+            (Some(lhs), Some(rhs)) if lhs.1 < rhs.1 => Some(lhs),
+            (Some(_), Some(rhs)) => Some(rhs),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+        Self {
+            i_v,
+            _phantom: PhantomData,
+        }
+    }
+}
+
+impl<T: FromValue> AddAssign for ArgMin<T> {
+    fn add_assign(&mut self, rhs: Self) {
+        self.i_v = match (self.i_v.take(), rhs.i_v) {
+            (Some(lhs), rhs) | (rhs, Some(lhs)) if lhs.1 == Value::None => rhs,
+            (Some(lhs), Some(rhs)) if lhs.1 < rhs.1 => Some(lhs),
+            (Some(_), Some(rhs)) => Some(rhs),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ArgMax<T: FromValue> {
+    i_v: Option<(Arc<Instance>, Value)>,
+    _phantom: PhantomData<T>,
+}
+
+impl<T: FromValue> Aggregation for ArgMax<T> {
+    fn default(_ts: Time) -> Self {
+        Self {
+            i_v: None,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value(_v: Value, _ts: Time) -> Self {
+        unreachable!("Aggregation only supported for parameterized streams; Checked in Frontend")
+    }
+
+    fn from_value_instance(v: Value, i: &Arc<Instance>, _ts: Time) -> Self {
+        Self {
+            i_v: Some((i.clone(), v)),
+            _phantom: PhantomData,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        self.i_v
+            .clone()
+            .map(|a| a.0)
+            .map(|inst| match inst.len() {
+                0 => unreachable!(),
+                1 => inst[0].clone(),
+                2.. => Value::Tuple((*inst).clone().into_boxed_slice()),
+            })
+            .unwrap_or(Value::None)
+    }
+}
+
+impl<T: FromValue> Add for ArgMax<T> {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self::Output {
+        let i_v = match (self.i_v, other.i_v) {
+            (Some(lhs), Some(rhs)) if lhs.1 > rhs.1 => Some(lhs),
+            (Some(_), Some(rhs)) => Some(rhs),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+        Self {
+            i_v,
+            _phantom: PhantomData,
+        }
+    }
+}
+
+impl<T: FromValue> AddAssign for ArgMax<T> {
+    fn add_assign(&mut self, rhs: Self) {
+        self.i_v = match (self.i_v.take(), rhs.i_v) {
+            (Some(lhs), Some(rhs)) if lhs.1 > rhs.1 => Some(lhs),
+            (Some(_), Some(rhs)) => Some(rhs),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+    }
+}
+
+#[derive(Debug, Clone)]
 pub(crate) struct Max<T: FromValue> {
     v: Option<Value>,
     _phantom: PhantomData<T>,
@@ -197,8 +337,12 @@ impl<T: FromValue> Aggregation for Avg<T> {
             Value::None => Value::None,
             Value::Unsigned(v) => Value::Unsigned(v / self.num),
             Value::Signed(v) => Value::Signed(v / self.num as i64),
-            Value::Float(v) => Value::Float(NotNan::new(v / self.num as f64).unwrap()),
-            Value::Str(_) | Value::Bool(_) | Value::Tuple(_) => todo!(),
+            Value::Float(v) => Value::Float(v / self.num as f64),
+            Value::Str(_)
+            | Value::Bool(_)
+            | Value::Tuple(_)
+            | Value::Decimal(_)
+            | Value::Bytes(_) => todo!(),
         }
     }
 }
@@ -432,7 +576,7 @@ impl<T: FromValue> AddAssign for Integral<T> {
     }
 }
 
-pub(crate) trait FromValue: Debug + Clone + Copy {
+pub(crate) trait FromValue: Debug + Clone + Copy + Send + Sync {
     fn from_value(v: Value) -> Value;
 }
 
@@ -445,7 +589,12 @@ impl FromValue for Unsigned {
             Value::Bool(false) => Value::Unsigned(0),
             Value::Unsigned(_) => v,
             Value::Signed(s) => Value::Unsigned(s as u64),
-            Value::Float(_) | Value::Str(_) | Value::Tuple(_) | Value::None => {
+            Value::Float(_)
+            | Value::Str(_)
+            | Value::Tuple(_)
+            | Value::None
+            | Value::Decimal(_)
+            | Value::Bytes(_) => {
                 unreachable!("{}", v)
             }
         }
@@ -461,7 +610,12 @@ impl FromValue for Signed {
             Value::Bool(false) => Value::Signed(0),
             Value::Unsigned(v) => Value::Signed(v as i64),
             Value::Signed(_) => v,
-            Value::Float(_) | Value::Str(_) | Value::Tuple(_) | Value::None => {
+            Value::Float(_)
+            | Value::Str(_)
+            | Value::Tuple(_)
+            | Value::None
+            | Value::Decimal(_)
+            | Value::Bytes(_) => {
                 unreachable!("{}", v)
             }
         }

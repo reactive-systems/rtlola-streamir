@@ -1,12 +1,11 @@
 use std::time::Duration;
 
 use anyhow::Context;
+use rtlola_io_plugins::outputs::{TotalIncremental, Verdicts};
 use rtlola_streamir::{parse, ParserConfig};
 
-use crate::{
-    verdict::{TotalIncremental, Verdict},
-    Inputs, Monitor,
-};
+use crate::verdict::verdicts_only_values;
+use crate::{Inputs, Monitor};
 
 fn setup(spec: &str) -> (Monitor, Monitor) {
     let config = ParserConfig::for_string(spec.to_string());
@@ -25,13 +24,13 @@ fn accept_event(
     expected: TotalIncremental,
     expected_timed: Option<(Duration, TotalIncremental)>,
 ) {
-    let optimized_verdict = optimized.accept_event(inputs.clone(), ts).only_value();
-    let unoptimized_verdict = unoptimized.accept_event(inputs, ts).only_value();
+    let optimized_verdict = verdicts_only_values(optimized.accept_event(inputs.clone(), ts));
+    let unoptimized_verdict = verdicts_only_values(unoptimized.accept_event(inputs, ts));
     assert_eq!(
         &optimized_verdict, &unoptimized_verdict,
         "mismatch between optimized and unoptimized"
     );
-    let Verdict {
+    let Verdicts {
         timed,
         ts: event_ts,
         event,
@@ -57,7 +56,7 @@ macro_rules! build_input {
             .0
             .into_iter()
             .enumerate()
-            .flat_map(|(i, v)| v.map(|v| (i, v)))
+            .flat_map(|(i, v)| v.map(|v| (i, v.into())))
             .collect()
     };
 }
@@ -71,36 +70,50 @@ macro_rules! build_output {
                 v.map(|v| {
                     (
                         OutputReference::Unparameterized(i),
-                        vec![Change::Value(Option::None, v)],
+                        vec![Change::Value(Option::None, v.into())],
                     )
                 })
             })
             .collect()
     };
     ($unparameterized: expr, $parameterized: expr) => {{
-        let unparameterized =
-            $unparameterized
-                .into_iter()
-                .enumerate()
-                .flat_map(|(i, v): (_, Option<Value>)| {
-                    v.map(|v| (Unparameterized(i), vec![Change::Value(Option::None, v)]))
-                });
+        let unparameterized = $unparameterized
+            .into_iter()
+            .enumerate()
+            .flat_map(|(i, v): (_, Option<Value>)| {
+                v.map(|v| {
+                    (
+                        OutputReference::Unparameterized(i),
+                        vec![Change::Value(Option::None, v.into())],
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
         let parameterized = $parameterized.into_iter().enumerate().flat_map(
             |(i, values): (_, Vec<(Vec<Value>, Value)>)| {
                 if values.is_empty() {
                     Option::None
                 } else {
                     Some((
-                        Parameterized(i),
+                        OutputReference::Parameterized(i),
                         values
                             .into_iter()
-                            .map(|(p, v)| Change::Value(Some(p), v))
+                            .map(|(p, v)| {
+                                Change::Value(
+                                    Some(
+                                        p.into_iter()
+                                            .map(rtlola_io_plugins::value::Value::from)
+                                            .collect(),
+                                    ),
+                                    v.into(),
+                                )
+                            })
                             .collect(),
                     ))
                 }
             },
         );
-        unparameterized.chain(parameterized).collect()
+        unparameterized.into_iter().chain(parameterized).collect()
     }};
 }
 
@@ -110,6 +123,7 @@ macro_rules! accept_event {
         let expected_event_verdict = TotalIncremental {
             inputs: build_input!(inputs),
             outputs: build_output!($verdict),
+            trigger: Vec::new(), // TODO
         };
         accept_event(
             &mut $optimized,
@@ -125,6 +139,7 @@ macro_rules! accept_event {
         let expected_event_verdict = TotalIncremental {
             inputs: build_input!(inputs),
             outputs: build_output!($unparameterized_verdict, $parameterized_verdict),
+            trigger: Vec::new(), // TODO
         };
         accept_event(
             &mut $optimized,
@@ -140,10 +155,12 @@ macro_rules! accept_event {
         let expected_event_verdict = TotalIncremental {
             inputs: build_input!(inputs),
             outputs: build_output!($verdict),
+            trigger: Vec::new(), // TODO
         };
         let expected_timed = TotalIncremental {
             inputs: Vec::new(),
             outputs: build_output!($timed),
+            trigger: Vec::new(), // TODO
         };
         accept_event(
             &mut $optimized,
@@ -159,10 +176,12 @@ macro_rules! accept_event {
         let expected_event_verdict = TotalIncremental {
             inputs: build_input!(inputs),
             outputs: build_output!($unparameterized_verdict, $parameterized_verdict),
+            trigger: Vec::new(), // TODO
         };
         let expected_timed_verdict = TotalIncremental {
             inputs: Vec::new(),
             outputs: build_output!($timed_unparameterized_verdict, $timed_parameterized_verdict),
+            trigger: Vec::new(), // TODO
         };
         accept_event(
             &mut $optimized,
@@ -181,12 +200,11 @@ mod unparameterized {
     use crate::tests::accept_event;
     use crate::tests::setup;
     use crate::Inputs;
-    use crate::Value::{self, *};
     use ordered_float::NotNan;
+    use rtlola_io_plugins::outputs::{Change, TotalIncremental};
+    use rtlola_io_plugins::value::Value::{self, *};
 
     use rtlola_streamir::ir::OutputReference;
-
-    use crate::verdict::{Change, TotalIncremental};
 
     #[test]
     fn const_output_literals() {
@@ -928,12 +946,11 @@ mod parameterized {
 
     use crate::tests::accept_event;
     use crate::tests::setup;
-    use crate::value::Value;
-    use crate::verdict::Change;
-    use crate::verdict::TotalIncremental;
     use crate::Inputs;
     use crate::Value::*;
-    use rtlola_streamir::ir::OutputReference::*;
+    use rtlola_io_plugins::outputs::{Change, TotalIncremental};
+    use rtlola_io_plugins::value::Value;
+    use rtlola_streamir::ir::OutputReference;
 
     macro_rules! pverdict {
         ($(($($($p:expr),+ => $v:expr),*)),*)  => {

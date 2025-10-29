@@ -4,6 +4,7 @@ import json
 import subprocess
 
 subprocess.call(["cargo", "build", "--release"])
+subprocess.call(["cargo", "build", "--release", "--manifest-path", "../rtlola2solidity/Cargo.toml"])
 
 tests = json.load(open("tests.json", "rb"))
 for test in tests:
@@ -11,9 +12,9 @@ for test in tests:
 	traces = test["trace"]
 	for trace in traces:
 		if "streams" in test:
-			args = ["../target/release/solidity_test_generator", spec, trace]
+			args = ["../target/release/solidity-backend-comparer", spec, trace]
 			for stream in test["streams"]:
 				args.extend(["--output-streams", stream])
 			subprocess.call(args)
 		else:
-			subprocess.call(["../target/release/solidity_test_generator", spec, trace])
+			subprocess.call(["../target/release/solidity-backend-comparer", spec, trace])

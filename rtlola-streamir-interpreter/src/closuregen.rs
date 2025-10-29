@@ -1,6 +1,7 @@
-use std::{cell::RefCell, collections::HashMap, marker::PhantomData, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, marker::PhantomData, sync::Arc};
 
 use bit_set::BitSet;
+use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{
     memory::Memory as IrMemory, windows::Window, InputReference, LocalFreq, LocalFreqRef,
     OutputReference, StreamReference, WindowReference,
@@ -9,7 +10,6 @@ use rtlola_streamir::ir::{
 use crate::{
     memory::{Instance, Memory},
     schedule::{DeadlineEvent, Schedule, StaticSchedule},
-    value::Value,
     Inputs, Time,
 };
 
@@ -62,9 +62,9 @@ impl<E: Event> Closuregen<E> {
 
 #[derive(Debug, Clone)]
 pub(crate) struct InstanceCollection {
-    pub(crate) spawned: Option<Rc<Instance>>,
-    pub(crate) eval: Vec<Rc<Instance>>,
-    pub(crate) closed: Vec<Rc<Instance>>,
+    pub(crate) spawned: Option<Arc<Instance>>,
+    pub(crate) eval: Vec<Arc<Instance>>,
+    pub(crate) closed: Vec<Arc<Instance>>,
 }
 
 impl InstanceCollection {
@@ -76,17 +76,17 @@ impl InstanceCollection {
         }
     }
 
-    pub(crate) fn spawn(&mut self, instance: Rc<Instance>) {
+    pub(crate) fn spawn(&mut self, instance: Arc<Instance>) {
         debug_assert!(self.spawned.is_none());
         self.spawned = Some(instance);
     }
 
-    pub(crate) fn eval(&mut self, instance: Rc<Instance>) {
+    pub(crate) fn eval(&mut self, instance: Arc<Instance>) {
         debug_assert!(!self.eval.iter().any(|i| i == &instance));
         self.eval.push(instance);
     }
 
-    pub(crate) fn close(&mut self, instance: Rc<Instance>) {
+    pub(crate) fn close(&mut self, instance: Arc<Instance>) {
         debug_assert!(!self.closed.iter().any(|i| i == &instance));
         self.closed.push(instance);
     }
@@ -109,8 +109,8 @@ pub(crate) struct EvaluationContext<'e> {
     pub(crate) closing_unparam_local: &'e mut BitSet,
     pub(crate) instances: &'e mut Vec<InstanceCollection>,
     pub(crate) schedule: &'e mut Schedule,
-    parameter: Option<Rc<Instance>>,
-    lambda_parameter: RefCell<Option<Rc<Instance>>>,
+    parameter: Option<Arc<Instance>>,
+    lambda_parameter: RefCell<Option<Arc<Instance>>>,
 }
 
 impl<'a> EvaluationContext<'a> {
@@ -150,9 +150,7 @@ impl<'a> EvaluationContext<'a> {
             self.memory.close_stream(o);
         });
         self.closing_unparam_local.iter().for_each(|s| {
-            self.schedule
-                .dynamic_schedule
-                .remove_stream(OutputReference::Unparameterized(s));
+            self.schedule.dynamic_schedule.remove_stream(s);
         });
         self.closing_streams.clear();
         self.closing_unparam_local.clear();
@@ -162,9 +160,7 @@ impl<'a> EvaluationContext<'a> {
             .for_each(|(o, collection)| {
                 collection.closed.iter().for_each(|inst| {
                     if self.closing_param_local.contains(o) {
-                        self.schedule
-                            .dynamic_schedule
-                            .remove_instance(OutputReference::Parameterized(o), inst);
+                        self.schedule.dynamic_schedule.remove_instance(o, inst);
                     }
                     self.memory.close_instance(o, inst);
                 });

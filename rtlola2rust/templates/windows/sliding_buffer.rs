@@ -6,16 +6,16 @@ struct SlidingWindowBuffer<
 > {
     buckets: [AggregationFunction::BucketType; NUM_BUCKETS],
     current: usize,
-    current_bucket_end: Duration,
-    bucket_size: Duration,
-    start_time: Duration,
+    current_bucket_end: core::time::Duration,
+    bucket_size: core::time::Duration,
+    start_time: core::time::Duration,
     _phantom: PhantomData<AggregationFunction>,
 }
 
 impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAIT: bool>
     SlidingWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>
 {
-    fn new(start_time: Duration, bucket_size: Duration) -> Self {
+    fn new(start_time: core::time::Duration, bucket_size: core::time::Duration) -> Self {
         let buckets = core::array::from_fn(|_| AggregationFunction::initial_value(start_time));
 
         SlidingWindowBuffer {
@@ -33,7 +33,7 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
     Window<AggregationFunction, NUM_BUCKETS, WAIT>
     for SlidingWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>
 {
-    fn index(&self, ts: Duration) -> i32 {
+    fn index(&self, ts: core::time::Duration) -> i32 {
         let diff = ts - (self.current_bucket_end - self.bucket_size);
         let index = (diff.as_nanos() / self.bucket_size.as_nanos()) as i32;
         if diff == self.bucket_size * (index as u32) {
@@ -43,7 +43,7 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
         }
     }
 
-    fn shift(&mut self, index: usize, time: Duration) {
+    fn shift(&mut self, index: usize, time: core::time::Duration) {
         self.current_bucket_end += self.bucket_size * (index as u32);
         if index >= NUM_BUCKETS {
             self.buckets
@@ -60,7 +60,11 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
             .for_each(|bucket| *bucket = AggregationFunction::initial_value(time));
     }
 
-    fn accept_value(&mut self, time: Duration, new_value: AggregationFunction::ValueType) {
+    fn accept_value(
+        &mut self,
+        time: core::time::Duration,
+        new_value: AggregationFunction::ValueType,
+    ) {
         let index = self.index(time);
         if index == -1 {
             debug_assert_eq!(self.current, 0);
@@ -84,10 +88,10 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
         self.current
     }
 
-    fn start_time(&self) -> Duration {
+    fn start_time(&self) -> core::time::Duration {
         self.start_time
     }
-    fn bucket_duration(&self) -> Duration {
+    fn bucket_duration(&self) -> core::time::Duration {
         self.bucket_size
     }
 }

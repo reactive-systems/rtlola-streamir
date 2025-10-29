@@ -1,17 +1,23 @@
 #[derive(Debug, Clone)]
-struct AvgAggregation<BucketType>(PhantomData<BucketType>);
-impl<Value: Copy + Debug + Add<Output = Value> + Div<Output = Value> + TryFrom<f64>> WindowAggregation
-    for AvgAggregation<Value>
+struct AvgAggregation<BucketType, ParameterTy>(PhantomData<BucketType>, PhantomData<ParameterTy>);
+impl<
+        Value: Copy + Debug + Add<Output = Value> + Div<Output = Value> + TryFrom<f64>,
+        ParameterTy: Copy,
+    > WindowAggregation for AvgAggregation<Value, ParameterTy>
 {
     type BucketType = (Value, usize);
     type ResultType = Option<Value>;
     type ValueType = Value;
+    type ParameterType = ParameterTy;
 
-    fn aggregate((sum0, count0): Self::BucketType, (sum1, count1): Self::BucketType) -> Self::BucketType {
+    fn aggregate(
+        (sum0, count0): Self::BucketType,
+        (sum1, count1): Self::BucketType,
+    ) -> Self::BucketType {
         (sum0 + sum1, count0 + count1)
     }
 
-    fn map(value: Self::ValueType, _time: Duration) -> Self::BucketType {
+    fn map(value: Self::ValueType, _time: core::time::Duration) -> Self::BucketType {
         (value, 1)
     }
 
@@ -25,7 +31,7 @@ impl<Value: Copy + Debug + Add<Output = Value> + Div<Output = Value> + TryFrom<f
         })
     }
 
-    fn initial_value(_time: Duration) -> Self::BucketType {
+    fn initial_value(_time: core::time::Duration) -> Self::BucketType {
         (0f64.try_into().map_err(|_| todo!()).unwrap(), 0)
     }
 }

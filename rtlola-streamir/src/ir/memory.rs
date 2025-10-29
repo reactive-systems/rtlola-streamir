@@ -2,7 +2,7 @@
 
 use std::ops::Add;
 
-use super::Type;
+use rtlola_frontend::mir::Type;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 /// All memory information of a stream
@@ -37,6 +37,15 @@ pub enum StreamMemory {
         buffer: StreamBuffer,
         /// The parameter of the stream
         parameter: Vec<Parameter>,
+    },
+    /// Memory is required for a stream spawning multiple, but bounded number of instances
+    BoundedInstances {
+        /// The buffer of each stream's instance
+        buffer: StreamBuffer,
+        /// The parameter of the stream
+        parameter: Vec<Parameter>,
+        /// The maximal number of instances
+        bound: usize,
     },
 }
 
@@ -114,7 +123,8 @@ impl StreamMemory {
             StreamMemory::NoMemory => None,
             StreamMemory::Static(buffer)
             | StreamMemory::Dynamic { buffer, .. }
-            | StreamMemory::Instances { buffer, .. } => Some(buffer),
+            | StreamMemory::Instances { buffer, .. }
+            | StreamMemory::BoundedInstances { buffer, .. } => Some(buffer),
         }
     }
 }

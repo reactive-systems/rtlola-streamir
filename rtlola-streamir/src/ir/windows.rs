@@ -2,8 +2,10 @@
 
 use std::time::Duration;
 
+use rtlola_frontend::mir::Type;
+
 use super::{
-    expressions::Expr, memory::Parameter, Guard, Origin, StreamReference, Type, WindowReference,
+    expressions::Expr, memory::Parameter, Guard, Origin, StreamReference, WindowReference,
 };
 
 #[derive(Debug, Clone)]
@@ -58,6 +60,10 @@ pub enum WindowOperation {
     StandardDeviation,
     /// An nth-percentile aggregation
     NthPercentile(u8),
+    /// An arg-min aggregation (instance aggregation only)
+    ArgMin,
+    /// An arg-max aggregation (instance aggregation only)
+    ArgMax,
 }
 
 impl WindowOperation {
@@ -77,7 +83,9 @@ impl WindowOperation {
             | WindowOperation::Variance
             | WindowOperation::Covariance
             | WindowOperation::StandardDeviation
-            | WindowOperation::NthPercentile(_) => true,
+            | WindowOperation::NthPercentile(_)
+            | WindowOperation::ArgMin
+            | WindowOperation::ArgMax => true,
         }
     }
 }

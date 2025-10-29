@@ -8,7 +8,7 @@ use rtlola_streamir::{
 use tera::Context;
 
 use crate::{
-    constructs::{RequirementKey, WindowsKey},
+    constructs::{RequirementKey, RustType, WindowsKey},
     RustFormatter,
 };
 
@@ -17,9 +17,13 @@ use super::AggregationTrait;
 pub(crate) struct SumAggregation;
 
 impl SumAggregation {
-    pub(crate) fn ty(f: &RustFormatter, ty: Type) -> String {
+    pub(crate) fn ty(f: &RustFormatter, ty: Type, param_ty: RustType) -> String {
         f.add_requirement(Self);
-        format!("SumAggregation<{}>", f.ty(ty.inner_ty().clone()))
+        format!(
+            "SumAggregation<{}, {}>",
+            f.ty(ty.inner_ty().clone()),
+            f.rust_ty(param_ty)
+        )
     }
 }
 
@@ -44,12 +48,12 @@ impl Requirement<RustFormatter> for SumAggregation {
 pub(crate) struct AverageAggregation;
 
 impl AverageAggregation {
-    pub(crate) fn ty(f: &RustFormatter, ty: Type) -> String {
+    pub(crate) fn ty(f: &RustFormatter, ty: Type, param_ty: RustType) -> String {
         f.add_requirement(Self);
         let Type::Option(inner) = ty else {
             unreachable!("ensured by type checker")
         };
-        format!("AvgAggregation<{}>", f.ty(*inner))
+        format!("AvgAggregation<{}, {}>", f.ty(*inner), f.rust_ty(param_ty))
     }
 }
 
@@ -75,12 +79,13 @@ impl Requirement<RustFormatter> for AverageAggregation {
 pub(crate) struct CountAggregation;
 
 impl CountAggregation {
-    pub(crate) fn ty(f: &RustFormatter, target_ty: Type, ty: Type) -> String {
+    pub(crate) fn ty(f: &RustFormatter, target_ty: Type, ty: Type, param_ty: RustType) -> String {
         f.add_requirement(Self);
         format!(
-            "CountAggregation<{}, {}>",
+            "CountAggregation<{}, {}, {}>",
             f.ty(target_ty),
-            f.ty(ty.inner_ty().clone())
+            f.ty(ty.inner_ty().clone()),
+            f.rust_ty(param_ty)
         )
     }
 }
@@ -106,12 +111,12 @@ impl Requirement<RustFormatter> for CountAggregation {
 pub(crate) struct MinAggregation;
 
 impl MinAggregation {
-    pub(crate) fn ty(f: &RustFormatter, ty: Type) -> String {
+    pub(crate) fn ty(f: &RustFormatter, ty: Type, param_ty: RustType) -> String {
         f.add_requirement(Self);
         let Type::Option(inner) = ty else {
             unreachable!("ensured by type checker")
         };
-        format!("MinAggregation<{}>", f.ty(*inner))
+        format!("MinAggregation<{}, {}>", f.ty(*inner), f.rust_ty(param_ty))
     }
 }
 
@@ -136,12 +141,12 @@ impl Requirement<RustFormatter> for MinAggregation {
 pub(crate) struct MaxAggregation;
 
 impl MaxAggregation {
-    pub(crate) fn ty(f: &RustFormatter, ty: Type) -> String {
+    pub(crate) fn ty(f: &RustFormatter, ty: Type, param_ty: RustType) -> String {
         f.add_requirement(Self);
         let Type::Option(inner) = ty else {
             unreachable!("ensured by type checker")
         };
-        format!("MaxAggregation<{}>", f.ty(*inner))
+        format!("MaxAggregation<{}, {}>", f.ty(*inner), f.rust_ty(param_ty))
     }
 }
 
@@ -166,9 +171,9 @@ impl Requirement<RustFormatter> for MaxAggregation {
 pub(crate) struct ConjunctionAggregation;
 
 impl ConjunctionAggregation {
-    pub(crate) fn ty(f: &RustFormatter) -> String {
+    pub(crate) fn ty(f: &RustFormatter, param_ty: RustType) -> String {
         f.add_requirement(Self);
-        "ConjunctionAggregation".into()
+        format!("ConjunctionAggregation<{}>", f.rust_ty(param_ty))
     }
 }
 
@@ -193,9 +198,9 @@ impl Requirement<RustFormatter> for ConjunctionAggregation {
 pub(crate) struct DisjunctionAggregation;
 
 impl DisjunctionAggregation {
-    pub(crate) fn ty(f: &RustFormatter) -> String {
+    pub(crate) fn ty(f: &RustFormatter, param_ty: RustType) -> String {
         f.add_requirement(Self);
-        "DisjunctionAggregation".into()
+        format!("DisjunctionAggregation<{}>", f.rust_ty(param_ty))
     }
 }
 
@@ -220,12 +225,16 @@ impl Requirement<RustFormatter> for DisjunctionAggregation {
 pub(crate) struct VarianceAggregation;
 
 impl VarianceAggregation {
-    pub(crate) fn ty(f: &RustFormatter, ty: Type) -> String {
+    pub(crate) fn ty(f: &RustFormatter, ty: Type, param_ty: RustType) -> String {
         f.add_requirement(Self);
         let Type::Option(inner) = ty else {
             unreachable!("ensured by type checker")
         };
-        format!("VarianceAggregation<{}>", f.ty(*inner))
+        format!(
+            "VarianceAggregation<{}, {}>",
+            f.ty(*inner),
+            f.rust_ty(param_ty)
+        )
     }
 }
 
@@ -248,15 +257,47 @@ impl Requirement<RustFormatter> for VarianceAggregation {
     }
 }
 
+pub(crate) struct ArgMinAggregation;
+
+impl ArgMinAggregation {
+    pub(crate) fn ty(f: &RustFormatter, target_type: Type, param_ty: RustType) -> String {
+        f.add_requirement(Self);
+        format!(
+            "ArgMinAggregation<{}, {}>",
+            f.rust_ty(param_ty),
+            f.ty(target_type),
+        )
+    }
+}
+
+impl Requirement<RustFormatter> for ArgMinAggregation {
+    fn key(&self) -> <RustFormatter as FilesFormatter>::Key {
+        RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::ArgMin))
+    }
+
+    fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
+        formatter.windows_file()
+    }
+
+    fn format(self, formatter: &RustFormatter) -> String {
+        formatter.add_requirement(AggregationTrait);
+        formatter
+            .tera
+            .render("windows/argmin.rs", &Context::new())
+            .unwrap()
+    }
+}
+
 pub(crate) struct IntegralAggregation;
 
 impl IntegralAggregation {
-    pub(crate) fn ty(f: &RustFormatter, target_type: Type, ty: Type) -> String {
+    pub(crate) fn ty(f: &RustFormatter, target_type: Type, ty: Type, param_ty: RustType) -> String {
         f.add_requirement(Self);
         format!(
-            "IntegralAggregation<{}, {}>",
+            "IntegralAggregation<{}, {}, {}>",
             f.ty(target_type),
-            f.ty(ty.inner_ty().clone())
+            f.ty(ty.inner_ty().clone()),
+            f.rust_ty(param_ty)
         )
     }
 }

@@ -54,7 +54,10 @@ impl StructDefinition for StreamMemoryStruct {
                             f,
                         )
                     }
-                    rtlola_streamir::ir::memory::StreamMemory::Instances { buffer, .. } => {
+                    rtlola_streamir::ir::memory::StreamMemory::Instances { buffer, .. }
+                    | rtlola_streamir::ir::memory::StreamMemory::BoundedInstances {
+                        buffer, ..
+                    } => {
                         f.add_requirement(InstanceStreamBuffer);
                         InstanceStreamBuffer::ty(
                             sr,
@@ -118,7 +121,8 @@ impl FunctionDefinition for StreamMemoryConstructor {
                         f.add_requirement(DynamicStreamBuffer);
                         DynamicStreamBuffer::constructor(*has_spawn)
                     }
-                    rtlola_streamir::ir::memory::StreamMemory::Instances { .. } => {
+                    rtlola_streamir::ir::memory::StreamMemory::Instances { .. }
+                    | rtlola_streamir::ir::memory::StreamMemory::BoundedInstances { .. } => {
                         f.add_requirement(InstanceStreamBuffer);
                         InstanceStreamBuffer::constructor()
                     }
@@ -222,7 +226,7 @@ pub(crate) struct InstanceStreamBuffer;
 impl InstanceStreamBuffer {
     fn ty(sr: StreamReference, ty: RustType, len: usize, f: &RustFormatter) -> String {
         let parameter = f.parameter_ty(sr).unwrap();
-        if let Some(num_instances) = f.no_std_num_instances(sr.out_idx()) {
+        if let Some(num_instances) = f.no_std_num_instances(sr.out_ix()) {
             format!(
                 "InstanceStreamBuffer<{}, {}, {len}, {num_instances}>",
                 f.rust_ty(parameter),
