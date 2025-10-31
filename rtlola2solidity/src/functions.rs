@@ -248,8 +248,7 @@ impl SolidityFormatter {
             | Type::Tuple(_)
             | Type::UFixed(_)
             | Type::Vec2
-            | Type::Vec3
-            | Type::Function { .. } => {
+            | Type::Vec3 => {
                 panic!("unsupported in solidity")
             }
         }
