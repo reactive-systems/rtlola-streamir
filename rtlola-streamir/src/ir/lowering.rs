@@ -758,6 +758,11 @@ impl From<mir::WindowOperation> for WindowOperation {
             mir::WindowOperation::StandardDeviation => WindowOperation::StandardDeviation,
             mir::WindowOperation::NthPercentile(n) => WindowOperation::NthPercentile(n),
             mir::WindowOperation::ArgMin | mir::WindowOperation::ArgMax => unreachable!(),
+            mir::WindowOperation::TrueRatio => WindowOperation::TrueRatio,
+            mir::WindowOperation::ConditionalProbability => WindowOperation::ConditionalProbability,
+            mir::WindowOperation::ConditionalProbabilityWithPrior => {
+                WindowOperation::ConditionalProbabilityWithPrior
+            }
         }
     }
 }
@@ -779,6 +784,13 @@ impl From<mir::InstanceOperation> for WindowOperation {
             mir::InstanceOperation::NthPercentile(n) => WindowOperation::NthPercentile(n),
             mir::InstanceOperation::ArgMin => WindowOperation::ArgMin,
             mir::InstanceOperation::ArgMax => WindowOperation::ArgMax,
+            mir::InstanceOperation::TrueRatio => WindowOperation::TrueRatio,
+            mir::InstanceOperation::ConditionalProbability => {
+                WindowOperation::ConditionalProbability
+            }
+            mir::InstanceOperation::ConditionalProbabilityWithPrior => {
+                WindowOperation::ConditionalProbabilityWithPrior
+            }
         }
     }
 }

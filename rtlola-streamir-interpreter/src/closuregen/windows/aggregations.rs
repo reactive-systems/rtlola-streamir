@@ -577,6 +577,182 @@ impl<T: FromValue> AddAssign for Integral<T> {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TrueRatio {
+    true_count: usize,
+    total_count: usize,
+}
+
+impl Aggregation for TrueRatio {
+    fn default(_ts: Time) -> Self {
+        TrueRatio {
+            true_count: 0,
+            total_count: 0,
+        }
+    }
+
+    fn from_value(v: Value, _ts: Time) -> Self {
+        TrueRatio {
+            true_count: if v.as_bool() { 1 } else { 0 },
+            total_count: 1,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        if self.total_count == 0 {
+            0.0.try_into().unwrap()
+        } else {
+            (self.true_count as f64 / self.total_count as f64)
+                .try_into()
+                .unwrap()
+        }
+    }
+}
+
+impl Add for TrueRatio {
+    type Output = TrueRatio;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        TrueRatio {
+            true_count: self.true_count + rhs.true_count,
+            total_count: self.total_count + rhs.total_count,
+        }
+    }
+}
+
+impl AddAssign for TrueRatio {
+    fn add_assign(&mut self, rhs: Self) {
+        self.true_count += rhs.true_count;
+        self.total_count += rhs.total_count;
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ConditionalProbability {
+    true_count: usize,
+    total_count: usize,
+}
+
+impl Aggregation for ConditionalProbability {
+    fn default(_ts: Time) -> Self {
+        ConditionalProbability {
+            true_count: 0,
+            total_count: 0,
+        }
+    }
+
+    fn from_value(v: Value, _ts: Time) -> Self {
+        let Value::Tuple(tup) = v else {
+            panic!("type checked")
+        };
+        let [Value::Bool(of), Value::Bool(given)] = *tup else {
+            panic!("type checked")
+        };
+
+        ConditionalProbability {
+            true_count: if of && given { 1 } else { 0 },
+            total_count: if given { 1 } else { 0 },
+        }
+    }
+
+    fn lower(&self) -> Value {
+        if self.total_count == 0 {
+            0.0.try_into().unwrap()
+        } else {
+            (self.true_count as f64 / self.total_count as f64)
+                .try_into()
+                .unwrap()
+        }
+    }
+}
+
+impl Add for ConditionalProbability {
+    type Output = ConditionalProbability;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        ConditionalProbability {
+            true_count: self.true_count + rhs.true_count,
+            total_count: self.total_count + rhs.total_count,
+        }
+    }
+}
+
+impl AddAssign for ConditionalProbability {
+    fn add_assign(&mut self, rhs: Self) {
+        self.true_count += rhs.true_count;
+        self.total_count += rhs.total_count;
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ConditionalProbabilityWithPrior {
+    true_count: usize,
+    total_count: usize,
+    prior: f64,
+    confidence: u64,
+}
+
+impl Aggregation for ConditionalProbabilityWithPrior {
+    fn default(_ts: Time) -> Self {
+        ConditionalProbabilityWithPrior {
+            true_count: 0,
+            total_count: 0,
+            prior: 0.0,
+            confidence: 0,
+        }
+    }
+
+    fn from_value(v: Value, _ts: Time) -> Self {
+        let Value::Tuple(tup) = v else {
+            panic!("type checked")
+        };
+        let [Value::Bool(of), Value::Bool(given), Value::Float(prior), Value::Unsigned(confidence)] =
+            *tup
+        else {
+            panic!("type checked")
+        };
+
+        ConditionalProbabilityWithPrior {
+            true_count: if of && given { 1 } else { 0 },
+            total_count: if given { 1 } else { 0 },
+            prior: prior.into_inner(),
+            confidence,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        let total_count = self.total_count as u64 + self.confidence;
+        let true_count = self.true_count as f64 + self.confidence as f64 * self.prior;
+        if total_count == 0 {
+            0.0.try_into().unwrap()
+        } else {
+            (true_count / total_count as f64).try_into().unwrap()
+        }
+    }
+}
+
+impl Add for ConditionalProbabilityWithPrior {
+    type Output = ConditionalProbabilityWithPrior;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        ConditionalProbabilityWithPrior {
+            true_count: self.true_count + rhs.true_count,
+            total_count: self.total_count + rhs.total_count,
+            prior: rhs.prior,
+            confidence: rhs.confidence,
+        }
+    }
+}
+
+impl AddAssign for ConditionalProbabilityWithPrior {
+    fn add_assign(&mut self, rhs: Self) {
+        self.true_count += rhs.true_count;
+        self.total_count += rhs.total_count;
+        self.prior = rhs.prior;
+        self.confidence = rhs.confidence;
+    }
+}
+
 pub(crate) trait FromValue: Debug + Clone + Copy + Send + Sync {
     fn from_value(v: Value) -> Value;
 }

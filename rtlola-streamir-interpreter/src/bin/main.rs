@@ -57,6 +57,7 @@ impl From<Verbosity> for CsvVerbosity {
     }
 }
 
+<<<<<<< HEAD
 impl From<Verbosity> for rtlola_io_plugins::outputs::log_printer::Verbosity {
     fn from(value: Verbosity) -> Self {
         match value {
@@ -66,6 +67,48 @@ impl From<Verbosity> for rtlola_io_plugins::outputs::log_printer::Verbosity {
             Verbosity::Streams => rtlola_io_plugins::outputs::log_printer::Verbosity::Streams,
         }
     }
+=======
+fn build(
+    config: &ParserConfig,
+    trace: PathBuf,
+    verbosity: Verbosity,
+    output_streams: Vec<String>,
+    optimize: bool,
+) -> anyhow::Result<(
+    Monitor,
+    CsvEventSource<RelativeFloat>,
+    MappedFactory<CsvRecord>,
+    CsvVerdictSink<RelativeFloat, Stderr>,
+)> {
+    let ir = rtlola_frontend::parse(config)?;
+    let input_map = ir
+        .inputs
+        .iter()
+        .map(|i| (i.name.clone(), i.reference))
+        .collect();
+    let event_source =
+        CsvEventSource::<RelativeFloat>::setup(None, CsvInputSourceKind::File(trace), &ir)
+            .map_err(|e| anyhow!("{e}"))?;
+    let factory = MappedFactory::<CsvRecord>::new(input_map, event_source.init_data().unwrap())
+        .map_err(|e| anyhow!("{e}"))?;
+    let annotations = VerbosityAnnotations::new_with_debug(&ir, &output_streams)?;
+    let verdict_sink = CsvVerdictSink::<RelativeFloat, _>::for_verbosity(
+        &ir,
+        stderr(),
+        if output_streams.is_empty() {
+            verbosity.into()
+        } else {
+            CsvVerbosity::Silent
+        },
+        annotations,
+    )
+    .map_err(|e: String| anyhow!(e))?;
+    let streamir: StreamIr = ir.try_into()?;
+
+    let monitor = Monitor::build(streamir, optimize);
+
+    Ok((monitor, event_source, factory, verdict_sink))
+>>>>>>> 8ed8ce8 (add support for probability aggregation)
 }
 
 fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
@@ -163,6 +206,7 @@ fn main() -> anyhow::Result<()> {
             .sink(stdout());
             run(ir, event_source, logger_sink, optimize, benchmark)?;
         }
+<<<<<<< HEAD
         OutputFormat::Csv => {
             let csv_sink = CsvVerdictSink::<RelativeFloat, Stdout>::for_verbosity(
                 &ir,
@@ -176,6 +220,16 @@ fn main() -> anyhow::Result<()> {
         OutputFormat::Benchmark => {
             let sink = DiscardSink::default();
             run(ir, event_source, sink, optimize, benchmark)?;
+=======
+        Err(e) => {
+            if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
+                let handler = Handler::from(&config);
+                handler.emit_error(&e);
+                std::process::exit(1);
+            } else {
+                Err(e)
+            }
+>>>>>>> 8ed8ce8 (add support for probability aggregation)
         }
     }
 

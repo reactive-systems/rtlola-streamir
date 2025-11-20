@@ -64,6 +64,27 @@ macro_rules! construct_sliding_window1 {
                     $bucket_duration
                 )
             }
+            WindowOperation::TrueRatio => {
+                construct_sliding_window3!(TrueRatio, $wait, $bucket_count, $ts, $bucket_duration)
+            }
+            WindowOperation::ConditionalProbability => {
+                construct_sliding_window3!(
+                    ConditionalProbability,
+                    $wait,
+                    $bucket_count,
+                    $ts,
+                    $bucket_duration
+                )
+            }
+            WindowOperation::ConditionalProbabilityWithPrior => {
+                construct_sliding_window3!(
+                    ConditionalProbabilityWithPrior,
+                    $wait,
+                    $bucket_count,
+                    $ts,
+                    $bucket_duration
+                )
+            }
             op => unimplemented!("window operation not supported: {:?}", op),
         }
     };
@@ -165,6 +186,15 @@ macro_rules! construct_all_window1 {
             WindowOperation::Integral => {
                 construct_all_window2!(Integral, $ty, $ts)
             }
+            WindowOperation::TrueRatio => {
+                construct_all_window3!(TrueRatio, $ts)
+            }
+            WindowOperation::ConditionalProbability => {
+                construct_all_window3!(ConditionalProbability, $ts)
+            }
+            WindowOperation::ConditionalProbabilityWithPrior => {
+                construct_all_window3!(ConditionalProbabilityWithPrior, $ts)
+            }
             op => unimplemented!("window operation not supported: {:?}", op),
         }
     };
@@ -232,6 +262,20 @@ macro_rules! construct_instance_aggregation1 {
             }
             WindowOperation::ArgMax => {
                 construct_instance_aggregation2!(ArgMax, $ty, $selection, $idx, $s)
+            }
+            WindowOperation::TrueRatio => {
+                construct_instance_aggregation3!(TrueRatio, $selection, $idx, $s)
+            }
+            WindowOperation::ConditionalProbability => {
+                construct_instance_aggregation3!(ConditionalProbability, $selection, $idx, $s)
+            }
+            WindowOperation::ConditionalProbabilityWithPrior => {
+                construct_instance_aggregation3!(
+                    ConditionalProbabilityWithPrior,
+                    $selection,
+                    $idx,
+                    $s
+                )
             }
             other => unimplemented!("unsupported instance aggregation function: {other:?}"),
         }

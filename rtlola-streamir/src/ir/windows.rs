@@ -64,6 +64,9 @@ pub enum WindowOperation {
     ArgMin,
     /// An arg-max aggregation (instance aggregation only)
     ArgMax,
+    TrueRatio,
+    ConditionalProbability,
+    ConditionalProbabilityWithPrior,
 }
 
 impl WindowOperation {
@@ -75,7 +78,10 @@ impl WindowOperation {
             | WindowOperation::Disjunction
             | WindowOperation::Integral
             | WindowOperation::Count
-            | WindowOperation::Product => false,
+            | WindowOperation::Product
+            | WindowOperation::TrueRatio
+            | WindowOperation::ConditionalProbability
+            | WindowOperation::ConditionalProbabilityWithPrior => false,
             WindowOperation::Average
             | WindowOperation::Min
             | WindowOperation::Max

@@ -242,7 +242,7 @@ impl SolidityFormatter {
             Type::Int(_) | Type::UInt(_) => "0",
             Type::Bool => "false",
             Type::Option(_) | Type::String => unreachable!(),
-            Type::Float(_) => "0.0",
+            Type::Float(_) | Type::Probability => "0.0",
             Type::Bytes
             | Type::Fixed(_)
             | Type::Tuple(_)

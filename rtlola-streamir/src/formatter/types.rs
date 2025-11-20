@@ -46,6 +46,11 @@ pub trait TypeFormatter {
     /// Defines how the Vec3 type is represented in the target language
     fn type_vec3(&self) -> Self::Return;
 
+    /// Defines how the Prob type is represented in the target language
+    fn type_probability(&self) -> Self::Return {
+        self.type_float64()
+    }
+
     /// Defines how a type is represented in the target language.
     fn ty(&self, ty: Type) -> Self::Return {
         match ty {
@@ -62,6 +67,7 @@ pub trait TypeFormatter {
             Type::Bytes => self.type_bytes(),
             Type::Vec2 => self.type_vec2(),
             Type::Vec3 => self.type_vec3(),
+            Type::Probability => self.type_probability(),
         }
     }
 }

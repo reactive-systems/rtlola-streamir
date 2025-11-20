@@ -53,7 +53,12 @@ impl RustFormatter {
             | WindowOperation::Last
             | WindowOperation::Covariance
             | WindowOperation::StandardDeviation
-            | WindowOperation::NthPercentile(_) => unimplemented!("unsupported window operation"),
+            | WindowOperation::NthPercentile(_)
+            | WindowOperation::TrueRatio
+            | WindowOperation::ConditionalProbability
+            | WindowOperation::ConditionalProbabilityWithPrior => {
+                unimplemented!("unsupported window operation")
+            }
         }
     }
 }
