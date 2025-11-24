@@ -217,7 +217,7 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
     }
 
     /// Sets the input time format to the an offline format
-    pub fn offline<T: OutputTimeRepresentation>(
+    pub fn offline<T: TimeRepresentation>(
         self,
     ) -> ConfigBuilder<Ir, T, EventFactory, VerdictRepresentation, Ot> {
         self.source_time()
@@ -257,7 +257,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
     /// Use the predefined [ArrayFactory] method to provide inputs to the API.
     pub fn with_array_events<
         const N: usize,
-        I: std::error::Error + Send + 'static,
+        I: std::error::Error + Send + Sync + 'static,
         E: TryInto<[Value; N], Error = I> + CondSerialize + CondDeserialize + Send,
     >(
         self,
