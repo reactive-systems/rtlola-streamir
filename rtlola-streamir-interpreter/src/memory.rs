@@ -3,13 +3,13 @@ use std::fmt::Debug;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::monitor::Time;
 use itertools::Itertools;
 use rtlola_streamir::ir::memory::{Memory as IrMemory, StreamMemory};
 use rtlola_streamir::ir::{InputReference, OutputReference, StreamReference, WindowReference};
 
 use crate::closuregen::windows::{InstanceWindowTrait, SlidingWindowTrait};
-use crate::closuregen::{EvaluationContext, Event};
-use crate::{Closuregen, Time};
+use crate::closuregen::{Closuregen, EvaluationContext, Event};
 use rtlola_io_plugins::value::Value;
 
 pub(crate) type Instance = Vec<Value>;

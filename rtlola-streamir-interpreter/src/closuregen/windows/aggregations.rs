@@ -7,12 +7,13 @@ use std::ops::{Add, AddAssign};
 use std::sync::Arc;
 
 use ordered_float::NotNan;
+
 use rtlola_io_plugins::value::Value;
 use rust_decimal::prelude::{FromPrimitive, ToPrimitive, Zero};
 use rust_decimal::Decimal;
 
 use crate::memory::Instance;
-use crate::Time;
+use crate::monitor::Time;
 
 pub(crate) trait Aggregation:
     Send + Sync + Clone + Add<Output = Self> + AddAssign + Sized + Debug

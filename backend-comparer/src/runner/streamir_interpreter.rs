@@ -32,8 +32,10 @@ impl Runner for StreamIrInterpreter {
             cmd.arg("--optimize");
         }
         if let Some(streams) = streams {
+            cmd.arg("--verbosity").arg("silent");
             cmd.arg("--output-streams").arg(streams.join(","));
         }
+        cmd.arg("--output-format").arg("csv");
 
         // run interpeter and capture output
         let output = cmd
@@ -48,7 +50,7 @@ impl Runner for StreamIrInterpreter {
         }
 
         // temporary fix until we have decided how to output parameterized streams with Compiler
-        let stderr = &output.stderr[..];
-        RunOutput::from_reader(stderr)
+        let stdout = &output.stdout[..];
+        RunOutput::from_reader(stdout)
     }
 }

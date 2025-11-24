@@ -27,7 +27,7 @@ pub use rtlola_frontend::{FrontendConfig, MemoryBoundMode, ParserConfigExt};
 pub use rtlola_frontend::{Handler, ParserConfig};
 use thiserror::Error;
 
-use crate::rewrite_rules::BoundedParameterized;
+use crate::rewrite_rules::{BoundedParameterized, EvaluateGuards};
 
 pub mod formatter;
 pub mod ir;
@@ -87,7 +87,18 @@ pub fn optimize(ir: StreamIr, rules: Vec<Box<dyn RewriteRule>>) -> Result<Stream
     rewriter.run(ir)
 }
 
-/// Uses the given formatter for translating the StreamIR to the target language.
+/// Uses the given formatter for translating the [StreamIR] to the target language.
 pub fn translate<F: StreamIrFormatter>(ir: StreamIr, f: F) -> F::Return {
     f.format(ir)
+}
+
+/// Splits the given [StreamIR] in the event-based and time-based fragment
+pub fn split(ir: StreamIr) -> Result<(StreamIr, StreamIr), RewriteError> {
+    // Partially evaluate the StreamIR for the event-based fragment
+    let event_based = optimize(
+        ir.clone(),
+        vec![Box::new(EvaluateGuards::only_event_based())],
+    )?;
+    let time_based = optimize(ir, vec![Box::new(EvaluateGuards::only_time_based())])?;
+    Ok((event_based, time_based))
 }

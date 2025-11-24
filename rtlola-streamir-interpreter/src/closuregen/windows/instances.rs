@@ -7,7 +7,7 @@ use rtlola_io_plugins::value::Value;
 use crate::closuregen::expressions::CompiledExpr;
 use crate::closuregen::EvaluationContext;
 use crate::memory::Instance;
-use crate::Time;
+use crate::monitor::Time;
 
 use super::aggregations::Aggregation;
 use super::InstanceWindowTrait;

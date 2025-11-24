@@ -1,5 +1,6 @@
 use std::{fmt::Debug, time::Duration};
 
+use crate::monitor::Time;
 use aggregations::*;
 use all::AllAggregation;
 use dyn_clone::DynClone;
@@ -14,8 +15,6 @@ use rtlola_streamir::{
     },
 };
 use sliding::SlidingWindow;
-
-use crate::Time;
 
 use super::{statements::CompiledStmt, Closuregen, EvaluationContext, Event};
 
