@@ -1,5 +1,10 @@
-use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub};
+use std::{
+    alloc::System,
+    ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub},
+    time::{Duration, SystemTime},
+};
 
+use humantime::parse_rfc3339;
 use ordered_float::NotNan;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::{
@@ -586,6 +591,39 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                         Value::Float(f) => Value::try_from(f.log(base)).unwrap(),
                         v => unreachable!("wrong Value type of {:?}, for function abs", v),
                     }
+                })
+            }
+            Function::DurationFromSecs => {
+                let secs = self.expr(args[0].clone());
+                CompiledExpr::new(move |ctx| {
+                    let secs = secs.execute(ctx);
+                    let secs: f64 = secs.try_into().unwrap();
+                    Value::Duration(Duration::from_secs_f64(secs))
+                })
+            }
+            Function::DurationBetweenTime => {
+                let a = self.expr(args[0].clone());
+                let b = self.expr(args[1].clone());
+                CompiledExpr::new(move |ctx| {
+                    let a: SystemTime = a.execute(ctx).try_into().unwrap();
+                    let b: SystemTime = b.execute(ctx).try_into().unwrap();
+                    Value::Duration(b.duration_since(a).unwrap())
+                })
+            }
+            Function::AddDuration => {
+                let time = self.expr(args[0].clone());
+                let duration = self.expr(args[1].clone());
+                CompiledExpr::new(move |ctx| {
+                    let time: SystemTime = time.execute(ctx).try_into().unwrap();
+                    let duration: Duration = duration.execute(ctx).try_into().unwrap();
+                    Value::Time(time + duration)
+                })
+            }
+            Function::TimeConstructor => {
+                let time = self.expr(args[0].clone());
+                CompiledExpr::new(move |ctx| {
+                    let time: String = time.execute(ctx).try_into().unwrap();
+                    Value::Time(parse_rfc3339(&time).unwrap())
                 })
             }
         }

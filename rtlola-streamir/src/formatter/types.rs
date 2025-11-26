@@ -46,6 +46,12 @@ pub trait TypeFormatter {
     /// Defines how the Vec3 type is represented in the target language
     fn type_vec3(&self) -> Self::Return;
 
+    /// Defines how the Time type is represented in the target language
+    fn type_time(&self) -> Self::Return;
+
+    /// Defines how the Duration type is represented in the target language
+    fn type_duration(&self) -> Self::Return;
+
     /// Defines how a type is represented in the target language.
     fn ty(&self, ty: Type) -> Self::Return {
         match ty {
@@ -62,6 +68,8 @@ pub trait TypeFormatter {
             Type::Bytes => self.type_bytes(),
             Type::Vec2 => self.type_vec2(),
             Type::Vec3 => self.type_vec3(),
+            Type::Time => self.type_time(),
+            Type::Duration => self.type_duration(),
         }
     }
 }

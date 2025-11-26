@@ -693,6 +693,10 @@ pub trait FunctionFormatter {
             Function::Max => self.function_max(arg_ty, return_ty),
             Function::Log => self.function_log(arg_ty, return_ty),
             Function::Ln => self.function_ln(arg_ty, return_ty),
+            Function::DurationFromSecs
+            | Function::DurationBetweenTime
+            | Function::AddDuration
+            | Function::TimeConstructor => unimplemented!(),
         }
     }
 }

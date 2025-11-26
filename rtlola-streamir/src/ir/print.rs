@@ -502,6 +502,14 @@ impl TypeFormatter for StreamIrPrinter<'_> {
     fn type_vec3(&self) -> Self::Return {
         "Vec3".into()
     }
+
+    fn type_time(&self) -> Self::Return {
+        "Time".into()
+    }
+
+    fn type_duration(&self) -> Self::Return {
+        "Duration".into()
+    }
 }
 
 impl StreamIr {

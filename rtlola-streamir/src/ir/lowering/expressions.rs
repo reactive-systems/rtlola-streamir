@@ -112,6 +112,10 @@ pub(super) fn convert_stream_expression(
                 "max" => Function::Max,
                 "ln" => Function::Ln,
                 "log" => Function::Log,
+                "Duration::from_secs" => Function::DurationFromSecs,
+                "Duration::between" => Function::DurationBetweenTime,
+                "Time::add_duration" => Function::AddDuration,
+                "Time::from_utf" => Function::TimeConstructor,
                 name => return Err(LoweringError::UnsupportedFunction(name.into())),
             };
             let args = inner_exps

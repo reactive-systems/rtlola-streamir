@@ -125,6 +125,10 @@ pub enum Function {
     Ln,
     /// The logarithm to a given base
     Log,
+    DurationFromSecs,
+    DurationBetweenTime,
+    AddDuration,
+    TimeConstructor,
 }
 
 /// Represents a constant of a stream expression
