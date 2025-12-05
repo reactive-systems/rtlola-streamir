@@ -89,7 +89,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
         let windows_activate = |f: &dyn Fn(&Self, WindowReference) -> CompiledStmt<E>| {
             windows
                 .into_iter()
-                .filter(|w| matches!(w, WindowReference::Sliding(_)))
+                .filter(|w| w.needs_spawn())
                 .map(|w| f(self, w))
                 .collect::<CompiledStmt<E>>()
         };
@@ -152,9 +152,10 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                     CompiledStmt::new(move |_ev, ctx| {
                         ctx.schedule
                             .dynamic_schedule
-                            .add_stream(ctx.ts + period, period, idx);
+                            .add_stream(ctx.ts + period, period, idx)
                     })
                 });
+
                 let windows_activate = windows_activate(&Self::compile_dynamic_spawn);
 
                 CompiledStmt::new(move |ev, ctx| {
@@ -179,7 +180,6 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                         );
                     })
                 });
-
                 let windows_activate = windows_activate(&Self::compile_instance_spawn);
 
                 CompiledStmt::new(move |ev, ctx| {

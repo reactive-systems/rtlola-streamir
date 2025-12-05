@@ -18,6 +18,7 @@ impl GetStreamName for RustFormatter {
             WindowReference::Sliding(i) => format!("sliding{i}"),
             WindowReference::Discrete(i) => format!("discrete{i}"),
             WindowReference::Instance(i) => format!("instance{i}"),
+            WindowReference::All(i) => format!("all{i}"),
         }
     }
 }

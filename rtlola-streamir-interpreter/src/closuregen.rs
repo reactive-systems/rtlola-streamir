@@ -1,5 +1,6 @@
 use std::{cell::RefCell, collections::HashMap, marker::PhantomData, sync::Arc};
 
+use crate::monitor::Time;
 use bit_set::BitSet;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{
@@ -9,8 +10,8 @@ use rtlola_streamir::ir::{
 
 use crate::{
     memory::{Instance, Memory},
+    monitor::Inputs,
     schedule::{DeadlineEvent, Schedule, StaticSchedule},
-    Inputs, Time,
 };
 
 mod expressions;

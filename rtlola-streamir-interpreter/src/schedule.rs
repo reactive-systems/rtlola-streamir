@@ -5,10 +5,11 @@ use std::{
     time::Duration,
 };
 
+use crate::monitor::Time;
 use bit_set::BitSet;
 use rtlola_streamir::ir::{self, StreamIr};
 
-use crate::{memory::Instance, Time};
+use crate::memory::Instance;
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 struct State {

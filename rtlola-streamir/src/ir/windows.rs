@@ -116,6 +116,8 @@ pub enum WindowKind {
         /// The instance selection
         selection: InstanceSelection,
     },
+    /// The window is an all aggregation
+    All,
 }
 
 #[derive(Debug, Clone)]

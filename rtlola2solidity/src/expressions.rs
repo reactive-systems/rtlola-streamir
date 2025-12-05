@@ -101,6 +101,10 @@ impl DefaultExprFormatter for SolidityFormatter {
         self.add_requirement(tuple);
         expr
     }
+
+    fn all_aggregation(&self, _wref: usize, _default: Option<Expr>) -> String {
+        unimplemented!()
+    }
 }
 
 impl DefaultConstantFormatter for SolidityFormatter {

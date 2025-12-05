@@ -256,6 +256,13 @@ impl RustFormatter {
         })
     }
 
+    pub(crate) fn all_aggregations(&self) -> impl Iterator<Item = usize> + '_ {
+        self.windows().filter_map(|w| match w {
+            WindowReference::All(i) => Some(i),
+            _ => None,
+        })
+    }
+
     pub(crate) fn no_std_num_instances(&self, sr: OutputReference) -> Option<usize> {
         self.no_std_info.as_ref().map(|m| m.max_instances[&sr])
     }

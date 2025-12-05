@@ -17,7 +17,7 @@ use super::{ChangeSet, RewriteError, RewriteRule};
 pub struct CombineIterate;
 
 impl CombineIterate {
-    fn apply(lhs: Stmt, rhs: Stmt, eq: &LivetimeEquivalences) -> Result<Stmt, (Stmt, Stmt)> {
+    fn apply(lhs: Stmt, rhs: Stmt, eq: &LivetimeEquivalences) -> Result<Stmt, Box<(Stmt, Stmt)>> {
         match (lhs, rhs) {
             (
                 Stmt::Iterate {
@@ -48,7 +48,7 @@ impl CombineIterate {
                 parameter_expr: exp1,
                 stmt: Box::new(Stmt::seq([*stmt1, *stmt2])),
             }),
-            (lhs, rhs) => Err((lhs, rhs)),
+            (lhs, rhs) => Err(Box::new((lhs, rhs))),
         }
     }
 }
@@ -65,7 +65,7 @@ impl RewriteRule for CombineIterate {
                 let old_length = inner.len();
                 let inner: Vec<Stmt> = inner
                     .into_iter()
-                    .coalesce(|a, b| Self::apply(a, b, liveness_equivalences))
+                    .coalesce(|a, b| Self::apply(a, b, liveness_equivalences).map_err(|e| *e))
                     .collect();
                 let cs = if old_length == inner.len() {
                     ChangeSet::default()

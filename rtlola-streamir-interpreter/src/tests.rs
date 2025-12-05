@@ -1,19 +1,41 @@
-use std::time::Duration;
+use rtlola_io_plugins::{
+    inputs::VectorFactory,
+    outputs::{TotalIncremental, Verdicts},
+    time::RelativeFloat,
+    value::Value,
+};
 
-use anyhow::Context;
-use rtlola_io_plugins::outputs::{TotalIncremental, Verdicts};
-use rtlola_streamir::{parse, ParserConfig};
+use std::{convert::Infallible, time::Duration};
 
-use crate::verdict::verdicts_only_values;
-use crate::{Inputs, Monitor};
+use crate::{config::builder::ConfigBuilder, monitor::Inputs, verdict::verdicts_only_values};
+type Monitor = crate::monitor::Monitor<
+    VectorFactory<Infallible, Vec<Value>>,
+    RelativeFloat,
+    TotalIncremental,
+    RelativeFloat,
+>;
 
 fn setup(spec: &str) -> (Monitor, Monitor) {
-    let config = ParserConfig::for_string(spec.to_string());
-    let streamir = parse(&config).context("parsing spec").unwrap();
-    (
-        Monitor::build(streamir.clone(), true),
-        Monitor::build(streamir, false),
-    )
+    let config = ConfigBuilder::new()
+        .spec_str(spec)
+        .unwrap()
+        .source_time::<RelativeFloat>()
+        .output_time::<RelativeFloat>()
+        .with_vector_events::<Infallible, Vec<Value>>()
+        .with_verdict::<TotalIncremental>();
+    let num_inputs = config.stream_ir().num_inputs();
+    let unoptimized = config
+        .clone()
+        .build()
+        .monitor_with_data(num_inputs)
+        .unwrap();
+    let optimized = config
+        .optimize_all()
+        .unwrap()
+        .build()
+        .monitor_with_data(num_inputs)
+        .unwrap();
+    (optimized, unoptimized)
 }
 
 fn accept_event(
@@ -24,8 +46,10 @@ fn accept_event(
     expected: TotalIncremental,
     expected_timed: Option<(Duration, TotalIncremental)>,
 ) {
-    let optimized_verdict = verdicts_only_values(optimized.accept_event(inputs.clone(), ts));
-    let unoptimized_verdict = verdicts_only_values(unoptimized.accept_event(inputs, ts));
+    let optimized_verdict =
+        verdicts_only_values(optimized.accept_event(inputs.clone().into(), ts).unwrap());
+    let unoptimized_verdict =
+        verdicts_only_values(unoptimized.accept_event(inputs.into(), ts).unwrap());
     assert_eq!(
         &optimized_verdict, &unoptimized_verdict,
         "mismatch between optimized and unoptimized"
@@ -197,9 +221,9 @@ macro_rules! accept_event {
 mod unparameterized {
     use std::time::Duration;
 
+    use crate::monitor::Inputs;
     use crate::tests::accept_event;
     use crate::tests::setup;
-    use crate::Inputs;
     use ordered_float::NotNan;
     use rtlola_io_plugins::outputs::{Change, TotalIncremental};
     use rtlola_io_plugins::value::Value::{self, *};
@@ -944,12 +968,11 @@ mod unparameterized {
 mod parameterized {
     use std::time::Duration;
 
+    use crate::monitor::Inputs;
     use crate::tests::accept_event;
     use crate::tests::setup;
-    use crate::Inputs;
-    use crate::Value::*;
     use rtlola_io_plugins::outputs::{Change, TotalIncremental};
-    use rtlola_io_plugins::value::Value;
+    use rtlola_io_plugins::value::Value::{self, *};
     use rtlola_streamir::ir::OutputReference;
 
     macro_rules! pverdict {
@@ -1082,7 +1105,7 @@ mod parameterized {
             spawn with i
             eval  @1Hz with o(p).last(or: 0) + 1
             close when i == 10
-        
+
         output o' (p): UInt8
             spawn with i
             eval when i == p with o(3).hold(or: 100)
@@ -1181,7 +1204,7 @@ mod parameterized {
             spawn with i
             eval  @Global(1Hz) with o(p).last(or: 0) + 1
             close when i == 10
-        
+
         output o' (p): UInt8
             spawn with i
             eval when i == p with o(3).hold(or: 100)
@@ -1275,7 +1298,7 @@ mod parameterized {
             spawn with i
             eval  @Global(1Hz) with i.aggregate(over: 2s, using: sum)
             close when i == 10
-        
+
         output local (p): UInt8
             spawn with i
             eval @1Hz with i.aggregate(over: 2s, using: sum)
@@ -1314,7 +1337,7 @@ mod parameterized {
             spawn with i
             eval  @Global(1Hz) with o(p).aggregate(over: 2s, using: sum)
             close when i == 10
-        
+
         output local (p): UInt8
             spawn with i
             eval @1Hz with o(p).aggregate(over: 2s, using: sum)

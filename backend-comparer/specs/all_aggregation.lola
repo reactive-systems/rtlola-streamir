@@ -1,0 +1,5 @@
+input a : Int64
+input b : Int64
+
+output c := a.aggregate(over_discrete: all, using: count)
+output d := a.aggregate(over_discrete: all, using: sum)
