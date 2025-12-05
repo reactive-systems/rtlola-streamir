@@ -57,7 +57,6 @@ impl From<Verbosity> for CsvVerbosity {
     }
 }
 
-<<<<<<< HEAD
 impl From<Verbosity> for rtlola_io_plugins::outputs::log_printer::Verbosity {
     fn from(value: Verbosity) -> Self {
         match value {
@@ -67,7 +66,8 @@ impl From<Verbosity> for rtlola_io_plugins::outputs::log_printer::Verbosity {
             Verbosity::Streams => rtlola_io_plugins::outputs::log_printer::Verbosity::Streams,
         }
     }
-=======
+}
+
 fn build(
     config: &ParserConfig,
     trace: PathBuf,
@@ -108,7 +108,6 @@ fn build(
     let monitor = Monitor::build(streamir, optimize);
 
     Ok((monitor, event_source, factory, verdict_sink))
->>>>>>> 8ed8ce8 (add support for probability aggregation)
 }
 
 fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
@@ -195,7 +194,7 @@ fn main() -> anyhow::Result<()> {
 
     let benchmark = output_format == OutputFormat::Benchmark;
 
-    match output_format {
+    let res = match output_format {
         OutputFormat::Logger => {
             let logger_sink = LogPrinter::<RelativeFloat, Ansi<_>>::new_with_annotations(
                 verbosity.into(),
@@ -204,9 +203,8 @@ fn main() -> anyhow::Result<()> {
             )
             .unwrap()
             .sink(stdout());
-            run(ir, event_source, logger_sink, optimize, benchmark)?;
+            run(ir, event_source, logger_sink, optimize, benchmark)
         }
-<<<<<<< HEAD
         OutputFormat::Csv => {
             let csv_sink = CsvVerdictSink::<RelativeFloat, Stdout>::for_verbosity(
                 &ir,
@@ -215,21 +213,20 @@ fn main() -> anyhow::Result<()> {
                 annotations,
             )
             .map_err(|e| anyhow!(e))?;
-            run(ir, event_source, csv_sink, optimize, benchmark)?;
+            run(ir, event_source, csv_sink, optimize, benchmark)
         }
         OutputFormat::Benchmark => {
             let sink = DiscardSink::default();
-            run(ir, event_source, sink, optimize, benchmark)?;
-=======
-        Err(e) => {
-            if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
-                let handler = Handler::from(&config);
-                handler.emit_error(&e);
-                std::process::exit(1);
-            } else {
-                Err(e)
-            }
->>>>>>> 8ed8ce8 (add support for probability aggregation)
+            run(ir, event_source, sink, optimize, benchmark)
+        }
+    };
+    if let Err(e) = res {
+        if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
+            let handler = Handler::from(&config);
+            handler.emit_error(&e);
+            std::process::exit(1);
+        } else {
+            Err(e)
         }
     }
 
