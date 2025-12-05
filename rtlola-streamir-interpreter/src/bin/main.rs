@@ -14,6 +14,7 @@ use rtlola_io_plugins::outputs::{
 };
 use rtlola_io_plugins::rtlola_frontend::{self, RtLolaMir};
 use rtlola_io_plugins::time::RelativeFloat;
+use rtlola_streamir::{Handler, ParseError};
 use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
 use termcolor::Ansi;
 
@@ -66,48 +67,6 @@ impl From<Verbosity> for rtlola_io_plugins::outputs::log_printer::Verbosity {
             Verbosity::Streams => rtlola_io_plugins::outputs::log_printer::Verbosity::Streams,
         }
     }
-}
-
-fn build(
-    config: &ParserConfig,
-    trace: PathBuf,
-    verbosity: Verbosity,
-    output_streams: Vec<String>,
-    optimize: bool,
-) -> anyhow::Result<(
-    Monitor,
-    CsvEventSource<RelativeFloat>,
-    MappedFactory<CsvRecord>,
-    CsvVerdictSink<RelativeFloat, Stderr>,
-)> {
-    let ir = rtlola_frontend::parse(config)?;
-    let input_map = ir
-        .inputs
-        .iter()
-        .map(|i| (i.name.clone(), i.reference))
-        .collect();
-    let event_source =
-        CsvEventSource::<RelativeFloat>::setup(None, CsvInputSourceKind::File(trace), &ir)
-            .map_err(|e| anyhow!("{e}"))?;
-    let factory = MappedFactory::<CsvRecord>::new(input_map, event_source.init_data().unwrap())
-        .map_err(|e| anyhow!("{e}"))?;
-    let annotations = VerbosityAnnotations::new_with_debug(&ir, &output_streams)?;
-    let verdict_sink = CsvVerdictSink::<RelativeFloat, _>::for_verbosity(
-        &ir,
-        stderr(),
-        if output_streams.is_empty() {
-            verbosity.into()
-        } else {
-            CsvVerbosity::Silent
-        },
-        annotations,
-    )
-    .map_err(|e: String| anyhow!(e))?;
-    let streamir: StreamIr = ir.try_into()?;
-
-    let monitor = Monitor::build(streamir, optimize);
-
-    Ok((monitor, event_source, factory, verdict_sink))
 }
 
 fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
@@ -220,15 +179,16 @@ fn main() -> anyhow::Result<()> {
             run(ir, event_source, sink, optimize, benchmark)
         }
     };
-    if let Err(e) = res {
-        if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
-            let handler = Handler::from(&config);
-            handler.emit_error(&e);
-            std::process::exit(1);
-        } else {
-            Err(e)
+    match res {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            if let Some(ParseError::FrontendError(e)) = e.downcast_ref() {
+                let handler = Handler::from(&config);
+                handler.emit_error(&e);
+                std::process::exit(1);
+            } else {
+                Err(e)
+            }
         }
     }
-
-    Ok(())
 }

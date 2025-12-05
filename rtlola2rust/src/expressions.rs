@@ -249,6 +249,13 @@ impl DefaultExprFormatter for RustFormatter {
                 let [lhs, rhs]: [Expr; 2] = args.try_into().unwrap();
                 format!("({}).log({} as f64)", self.expr(lhs), self.expr(rhs))
             }
+            Function::DurationFromSecs
+            | Function::DurationBetweenTime
+            | Function::AddDuration
+            | Function::TimeConstructor
+            | Function::DurationToDays
+            | Function::DurationToSecs
+            | Function::Format => todo!(),
         }
     }
 

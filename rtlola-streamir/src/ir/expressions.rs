@@ -125,6 +125,20 @@ pub enum Function {
     Ln,
     /// The logarithm to a given base
     Log,
+    /// Construct a new duration from seconds
+    DurationFromSecs,
+    /// Calculate the time difference between two Timestamps
+    DurationBetweenTime,
+    /// Add a duration to a Timestamp
+    AddDuration,
+    /// Construct a new Timestamp from a Rfc-formatted string
+    TimeConstructor,
+    /// Converts the duration into float seconds
+    DurationToSecs,
+    /// Converts the duration into the number of days as uint
+    DurationToDays,
+    /// Formats a string
+    Format,
 }
 
 /// Represents a constant of a stream expression

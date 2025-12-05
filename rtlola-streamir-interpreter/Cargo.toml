@@ -30,11 +30,12 @@ clap = { version = "4.5.32", features = ["derive"] }
 csv = "1.3.1"
 rust_decimal = { version = "1.37.1", features = ["maths"] }
 termcolor = "1.4.1"
-rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "probability", features = [
+rtlola-io-plugins = { git = "https://github.com/reactive-systems/RTLola-Interpreter.git", branch = "fairmon", features = [
   "csv_plugin",
   "log_printer",
 ] }
+humantime = "2.3.0"
+string_template = "0.2.1"
 
 [dev-dependencies]
-#rtlola-interpreter-macros = { path = "../../rtlola-interpreter/crates/rtlola-interpreter-macros" }
-rtlola-interpreter-macros = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "probability" }
+rtlola-interpreter-macros = { git = "https://github.com/reactive-systems/RTLola-Interpreter.git", branch = "fairmon" }

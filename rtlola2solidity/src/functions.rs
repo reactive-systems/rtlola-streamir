@@ -251,6 +251,8 @@ impl SolidityFormatter {
             | Type::Vec3 => {
                 panic!("unsupported in solidity")
             }
+            Type::Time => todo!(),
+            Type::Duration => todo!(),
         }
     }
 }

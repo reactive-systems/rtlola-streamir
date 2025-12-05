@@ -68,4 +68,12 @@ impl TypeFormatter for RustFormatter {
     fn type_vec3(&self) -> Self::Return {
         unimplemented!()
     }
+
+    fn type_time(&self) -> Self::Return {
+        todo!()
+    }
+
+    fn type_duration(&self) -> Self::Return {
+        todo!()
+    }
 }

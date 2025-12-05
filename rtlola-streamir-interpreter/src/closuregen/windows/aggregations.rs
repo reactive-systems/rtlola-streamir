@@ -343,7 +343,9 @@ impl<T: FromValue> Aggregation for Avg<T> {
             | Value::Bool(_)
             | Value::Tuple(_)
             | Value::Decimal(_)
-            | Value::Bytes(_) => todo!(),
+            | Value::Bytes(_)
+            | Value::Time(_)
+            | Value::Duration(_) => todo!(),
         }
     }
 }
@@ -600,7 +602,7 @@ impl Aggregation for TrueRatio {
 
     fn lower(&self) -> Value {
         if self.total_count == 0 {
-            0.0.try_into().unwrap()
+            Value::None
         } else {
             (self.true_count as f64 / self.total_count as f64)
                 .try_into()
@@ -657,7 +659,7 @@ impl Aggregation for ConditionalProbability {
 
     fn lower(&self) -> Value {
         if self.total_count == 0 {
-            0.0.try_into().unwrap()
+            Value::None
         } else {
             (self.true_count as f64 / self.total_count as f64)
                 .try_into()
@@ -724,7 +726,7 @@ impl Aggregation for ConditionalProbabilityWithPrior {
         let total_count = self.total_count as u64 + self.confidence;
         let true_count = self.true_count as f64 + self.confidence as f64 * self.prior;
         if total_count == 0 {
-            0.0.try_into().unwrap()
+            Value::None
         } else {
             (true_count / total_count as f64).try_into().unwrap()
         }
@@ -771,7 +773,9 @@ impl FromValue for Unsigned {
             | Value::Tuple(_)
             | Value::None
             | Value::Decimal(_)
-            | Value::Bytes(_) => {
+            | Value::Bytes(_)
+            | Value::Time(_)
+            | Value::Duration(_) => {
                 unreachable!("{}", v)
             }
         }
@@ -792,7 +796,9 @@ impl FromValue for Signed {
             | Value::Tuple(_)
             | Value::None
             | Value::Decimal(_)
-            | Value::Bytes(_) => {
+            | Value::Bytes(_)
+            | Value::Duration(_)
+            | Value::Time(_) => {
                 unreachable!("{}", v)
             }
         }

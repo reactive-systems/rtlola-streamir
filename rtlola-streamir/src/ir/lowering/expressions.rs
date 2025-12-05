@@ -112,6 +112,13 @@ pub(super) fn convert_stream_expression(
                 "max" => Function::Max,
                 "ln" => Function::Ln,
                 "log" => Function::Log,
+                "duration_from_secs" => Function::DurationFromSecs,
+                "time_diff" => Function::DurationBetweenTime,
+                "add_duration" => Function::AddDuration,
+                "time_from_rfc" => Function::TimeConstructor,
+                "to_secs" => Function::DurationToSecs,
+                "to_days" => Function::DurationToDays,
+                "format" => Function::Format,
                 name => return Err(LoweringError::UnsupportedFunction(name.into())),
             };
             let args = inner_exps
@@ -150,7 +157,9 @@ fn translate_constant(c: mir::Constant, ty: &Type) -> Constant {
         (mir::Constant::UInt(u), Type::UInt(b)) => Constant::UInt(u, *b),
         (mir::Constant::Int(i), Type::Int(b)) => Constant::Int(i, *b),
         (mir::Constant::Float(i), Type::Float(mir::FloatTy::Float32)) => Constant::Float32(i),
-        (mir::Constant::Float(i), Type::Float(mir::FloatTy::Float64)) => Constant::Float64(i),
+        (mir::Constant::Float(i), Type::Float(mir::FloatTy::Float64) | Type::Probability) => {
+            Constant::Float64(i)
+        }
         (c, t) => unreachable!("ensured by type checker: {c}: {t:?}"),
     }
 }

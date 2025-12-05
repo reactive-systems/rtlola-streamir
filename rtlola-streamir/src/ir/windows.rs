@@ -64,8 +64,12 @@ pub enum WindowOperation {
     ArgMin,
     /// An arg-max aggregation (instance aggregation only)
     ArgMax,
+    /// Computes a probability of a boolean event
     TrueRatio,
+    /// Computes a conditional probability of a tuple where the second is the condition
     ConditionalProbability,
+    /// Computes a conditional probability of a 4-tuple where the second is the condition,
+    /// the third is the prior the fourth is the confidence
     ConditionalProbabilityWithPrior,
 }
 

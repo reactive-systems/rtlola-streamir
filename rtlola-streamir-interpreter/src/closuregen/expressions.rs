@@ -1,14 +1,19 @@
-use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub};
+use std::{
+    ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub},
+    time::{Duration, SystemTime},
+};
 
+use humantime::parse_rfc3339;
 use ordered_float::NotNan;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
     ir::{
-        expressions::{Constant, Expr, Function, Operator},
+        expressions::{Constant, Expr, ExprKind, Function, Operator},
         OutputReference, StreamReference, Type, WindowReference,
     },
 };
+use string_template::Template;
 
 use super::{Closuregen, EvaluationContext, Event};
 
@@ -586,6 +591,73 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                         Value::Float(f) => Value::try_from(f.log(base)).unwrap(),
                         v => unreachable!("wrong Value type of {:?}, for function abs", v),
                     }
+                })
+            }
+            Function::DurationFromSecs => {
+                let secs = self.expr(args[0].clone());
+                CompiledExpr::new(move |ctx| {
+                    let secs = secs.execute(ctx);
+                    let secs: f64 = secs.try_into().unwrap();
+                    Value::Duration(Duration::from_secs_f64(secs))
+                })
+            }
+            Function::DurationBetweenTime => {
+                let a = self.expr(args[0].clone());
+                let b = self.expr(args[1].clone());
+                CompiledExpr::new(move |ctx| {
+                    let a: SystemTime = a.execute(ctx).try_into().unwrap();
+                    let b: SystemTime = b.execute(ctx).try_into().unwrap();
+                    if a > b {
+                        Value::Duration(a.duration_since(b).unwrap())
+                    } else {
+                        Value::Duration(b.duration_since(a).unwrap())
+                    }
+                })
+            }
+            Function::AddDuration => {
+                let time = self.expr(args[0].clone());
+                let duration = self.expr(args[1].clone());
+                CompiledExpr::new(move |ctx| {
+                    let time: SystemTime = time.execute(ctx).try_into().unwrap();
+                    let duration: Duration = duration.execute(ctx).try_into().unwrap();
+                    Value::Time(time + duration)
+                })
+            }
+            Function::TimeConstructor => {
+                let time = self.expr(args[0].clone());
+                CompiledExpr::new(move |ctx| {
+                    let time: String = time.execute(ctx).try_into().unwrap();
+                    Value::Time(parse_rfc3339(&time).unwrap())
+                })
+            }
+            Function::DurationToSecs => {
+                let duration = self.expr(args[0].clone());
+                CompiledExpr::new(move |ctx| {
+                    let duration: Duration = duration.execute(ctx).try_into().unwrap();
+                    duration.as_secs_f64().try_into().unwrap()
+                })
+            }
+            Function::DurationToDays => {
+                let duration = self.expr(args[0].clone());
+                CompiledExpr::new(move |ctx| {
+                    let duration: Duration = duration.execute(ctx).try_into().unwrap();
+                    (duration.as_secs() / 86400).into()
+                })
+            }
+            Function::Format => {
+                let ExprKind::Constant(Constant::Str(fstr)) = &args[0].kind else {
+                    unreachable!()
+                };
+                let arguments: Vec<_> =
+                    args[1..].iter().map(|arg| self.expr(arg.clone())).collect();
+                let template = Template::new(fstr);
+                CompiledExpr::new(move |ctx| {
+                    let args: Vec<_> = arguments
+                        .iter()
+                        .map(|c| c.execute(ctx).to_string())
+                        .collect();
+                    let args: Vec<_> = args.iter().map(|s| s.as_str()).collect();
+                    template.render_positional(&args).into()
                 })
             }
         }

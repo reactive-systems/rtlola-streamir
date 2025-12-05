@@ -287,7 +287,7 @@ macro_rules! construct_instance_aggregation2 {
         match $ty.inner_ty() {
             Type::UInt(_) => construct_instance_aggregation3!($op<Unsigned>, $selection, $idx, $s),
             Type::Int(_) => construct_instance_aggregation3!($op<Signed>, $selection, $idx, $s),
-            Type::Float(_) => {
+            Type::Float(_) | Type::Probability => {
                 construct_instance_aggregation3!($op<Float>, $selection, $idx, $s)
             }
             other => unimplemented!("unsupported type for instance aggregation: {other:?}"),

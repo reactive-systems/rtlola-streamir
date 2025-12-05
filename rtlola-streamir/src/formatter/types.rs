@@ -50,6 +50,11 @@ pub trait TypeFormatter {
     fn type_probability(&self) -> Self::Return {
         self.type_float64()
     }
+    /// Defines how the Time type is represented in the target language
+    fn type_time(&self) -> Self::Return;
+
+    /// Defines how the Duration type is represented in the target language
+    fn type_duration(&self) -> Self::Return;
 
     /// Defines how a type is represented in the target language.
     fn ty(&self, ty: Type) -> Self::Return {
@@ -68,6 +73,8 @@ pub trait TypeFormatter {
             Type::Vec2 => self.type_vec2(),
             Type::Vec3 => self.type_vec3(),
             Type::Probability => self.type_probability(),
+            Type::Time => self.type_time(),
+            Type::Duration => self.type_duration(),
         }
     }
 }
