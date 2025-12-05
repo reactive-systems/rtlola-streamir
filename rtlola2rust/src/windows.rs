@@ -8,10 +8,12 @@ use tera::Context;
 
 use crate::{
     constructs::{RequirementKey, WindowsKey},
+    windows::all::{AllAggregationBuffer, ParameterizedAllBuffer},
     FunctionDefinition, RustFormatter, RustType, StructDefinition,
 };
 
 mod aggregations;
+pub(crate) mod all;
 pub(crate) mod instance;
 pub(crate) mod sliding;
 
@@ -65,6 +67,17 @@ impl StructDefinition for WindowMemory {
                     },
                 )
             })
+            .chain(f.all_aggregations().map(|w| {
+                let wref = WindowReference::All(w);
+                (
+                    f.window_name(wref),
+                    if f.stream_parameter(f.wref2window[&wref].target).is_empty() {
+                        RustType::Other(AllAggregationBuffer::ty(w, f))
+                    } else {
+                        RustType::Other(ParameterizedAllBuffer::ty(w, f))
+                    },
+                )
+            }))
             .collect()
     }
 }
@@ -96,6 +109,22 @@ impl FunctionDefinition for WindowMemoryConstructor {
                     )
                 }
             })
+            .chain(f.all_aggregations().map(|w| {
+                let wref = WindowReference::All(w);
+                if f.stream_parameter(f.wref2window[&wref].target).is_empty() {
+                    format!(
+                        "{}: {}",
+                        f.window_name(wref),
+                        AllAggregationBuffer::constructor(w, f, &f.start_time_argument_name())
+                    )
+                } else {
+                    format!(
+                        "{}: {}",
+                        f.window_name(wref),
+                        ParameterizedAllBuffer::constructor(w, f)
+                    )
+                }
+            }))
             .join(",\n");
         format!("Self {{\n{fields}\n}}")
     }

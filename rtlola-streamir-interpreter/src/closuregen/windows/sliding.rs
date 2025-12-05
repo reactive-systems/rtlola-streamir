@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use rtlola_io_plugins::value::Value;
 
-use crate::Time;
+use crate::monitor::Time;
 
 use super::aggregations::Aggregation;
 use super::SlidingWindowTrait;

@@ -421,6 +421,8 @@ pub enum WindowReference {
     Discrete(usize),
     /// The window is a instance aggregation
     Instance(usize),
+    /// The window is an all aggregation
+    All(usize),
 }
 
 impl WindowReference {
@@ -429,7 +431,17 @@ impl WindowReference {
         match self {
             WindowReference::Sliding(i)
             | WindowReference::Discrete(i)
-            | WindowReference::Instance(i) => i,
+            | WindowReference::Instance(i)
+            | WindowReference::All(i) => i,
+        }
+    }
+
+    /// Returns whether the window is spawned and closed during runtime
+    pub fn needs_spawn(self) -> bool {
+        match self {
+            WindowReference::Sliding(_) | WindowReference::All(_) => true,
+            WindowReference::Discrete(_) => unimplemented!(),
+            WindowReference::Instance(_) => false,
         }
     }
 }
@@ -509,6 +521,10 @@ pub enum StreamAccessKind {
     ///
     /// The argument contains the reference to the (instance aggregation)[InstanceAggregation] whose value is used in the [Expression].
     InstanceAggregation(WindowReference),
+    /// Represents the access to an (all aggregation)[AllAggregation]
+    ///
+    /// The argument contains the reference to the (all aggregation)[AllAggregation] whose value is used in the [Expression].
+    AllAggregation(WindowReference),
     /// Representation of sample and hold accesses
     Hold,
     /// Representation of offset accesses

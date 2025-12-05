@@ -1,6 +1,8 @@
 use std::{fmt::Debug, time::Duration};
 
+use crate::monitor::Time;
 use aggregations::*;
+use all::AllAggregation;
 use dyn_clone::DynClone;
 use instances::{ConditionalInstanceWindow, InstanceWindow};
 use rtlola_io_plugins::value::Value;
@@ -14,11 +16,10 @@ use rtlola_streamir::{
 };
 use sliding::SlidingWindow;
 
-use crate::Time;
-
 use super::{statements::CompiledStmt, Closuregen, EvaluationContext, Event};
 
 mod aggregations;
+mod all;
 mod instances;
 mod sliding;
 
@@ -134,6 +135,71 @@ impl<E: Event> Closuregen<E> {
             ts,
             bucket_duration
         )
+    }
+}
+
+macro_rules! construct_all_window1 {
+    ($op:expr, $ty:expr, $ts:expr) => {
+        match $op {
+            WindowOperation::Sum => {
+                construct_all_window2!(Sum, $ty, $ts)
+            }
+            WindowOperation::Count => {
+                construct_all_window3!(Count, $ts)
+            }
+            WindowOperation::Average => {
+                construct_all_window2!(Avg, $ty, $ts)
+            }
+            WindowOperation::Conjunction => {
+                construct_all_window3!(Conjunction, $ts)
+            }
+            WindowOperation::Disjunction => {
+                construct_all_window3!(Disjunction, $ts)
+            }
+            WindowOperation::Min => {
+                construct_all_window2!(Min, $ty, $ts)
+            }
+            WindowOperation::Max => {
+                construct_all_window2!(Max, $ty, $ts)
+            }
+            WindowOperation::Integral => {
+                construct_all_window2!(Integral, $ty, $ts)
+            }
+            op => unimplemented!("window operation not supported: {:?}", op),
+        }
+    };
+}
+
+macro_rules! construct_all_window2 {
+    ($op:ident, $ty:expr, $ts:expr) => {
+        match $ty.inner_ty() {
+            Type::UInt(_) => {
+                construct_all_window3!($op<Unsigned>, $ts)
+            }
+            Type::Int(_) => {
+                construct_all_window3!($op<Signed>, $ts)
+            }
+            Type::Float(_) => {
+                construct_all_window3!(aggregations::$op<Float>, $ts)
+            }
+            ty => unimplemented!("window operation over unsupported type: {:?}", ty),
+        }
+    };
+}
+
+macro_rules! construct_all_window3 {
+    ($t:ty, $ts:expr) => {
+        Box::new(AllAggregation::<$t>::new($ts))
+    };
+}
+
+impl<E: Event> Closuregen<E> {
+    pub(crate) fn all_aggregation(
+        &self,
+        window: &Window,
+        ts: Duration,
+    ) -> Box<dyn SlidingWindowTrait> {
+        construct_all_window1!(window.op, window.ty.clone(), ts)
     }
 }
 
@@ -254,7 +320,12 @@ impl<E: Event> Closuregen<E> {
         self.wref2window
             .iter()
             .filter(|(_, w)| w.target == sr)
-            .filter(|(_, w)| matches!(w.wref, WindowReference::Sliding(_)))
+            .filter(|(_, w)| {
+                matches!(
+                    w.wref,
+                    WindowReference::Sliding(_) | WindowReference::All(_)
+                )
+            })
             .map(|(_, w)| self.accept_value(w))
             .fold(CompiledAcceptValues::new(move |_, _| {}), |init, cur| {
                 CompiledAcceptValues::new(move |v, ctx| {
@@ -294,9 +365,38 @@ impl<E: Event> Closuregen<E> {
                         .sliding_window_accept_value(wref, v.clone(), ctx.ts)
                 })
             }
+            WindowReference::All(_)
+                if matches!(
+                    window.caller,
+                    StreamReference::Out(OutputReference::Parameterized(_))
+                ) =>
+            {
+                let wref = window.wref;
+                CompiledAcceptValues::new(move |v, ctx| {
+                    ctx.memory.instance_all_aggregation_accept_value(
+                        wref,
+                        v.clone(),
+                        ctx.parameter.as_ref().unwrap(),
+                        ctx.ts,
+                    )
+                })
+            }
+            WindowReference::All(_)
+                if matches!(
+                    window.caller,
+                    StreamReference::Out(OutputReference::Unparameterized(_))
+                ) =>
+            {
+                let wref = window.wref;
+                CompiledAcceptValues::new(move |v, ctx| {
+                    ctx.memory
+                        .all_aggregation_accept_value(wref, v.clone(), ctx.ts)
+                })
+            }
             WindowReference::Discrete(_)
             | WindowReference::Sliding(_)
-            | WindowReference::Instance(_) => unreachable!(),
+            | WindowReference::Instance(_)
+            | WindowReference::All(_) => unreachable!(),
         }
     }
 }
@@ -344,6 +444,38 @@ impl<E: Event + 'static> Closuregen<E> {
                     _ => unreachable!(),
                 }
             }
+            WindowReference::All(idx) => {
+                let Window {
+                    wref: _,
+                    op: _,
+                    target,
+                    caller: _,
+                    origin: _,
+                    origin_pacing: _,
+                    kind: _,
+                    ty: _,
+                } = &self.wref2window[&wref];
+                let target_idx = target.out_ix().parameterized_idx();
+                CompiledStmt::new(move |_, ctx| {
+                    let ts = ctx.ts;
+                    let mut base = ctx.memory.all_aggregations[idx].clone();
+                    base.activate(ts);
+                    ctx.memory.instanced_all_aggregations[idx]
+                        .insert(ctx.parameter.clone().unwrap(), base);
+                    if ctx.instances[target_idx]
+                        .eval
+                        .iter()
+                        .any(|i| **i == ctx.parameter.as_ref().unwrap().as_slice())
+                    {
+                        let v = ctx.memory.get_output_instance_value(
+                            target_idx,
+                            ctx.parameter.as_ref().unwrap(),
+                            0,
+                        );
+                        ctx.memory.all_aggregations[idx].accept_value(v, ctx.ts);
+                    }
+                })
+            }
             _ => unreachable!(),
         }
     }
@@ -388,6 +520,38 @@ impl<E: Event + 'static> Closuregen<E> {
                     }),
                     _ => unreachable!(),
                 }
+            }
+            WindowReference::All(idx) => {
+                let Window {
+                    origin_pacing: _,
+                    target,
+                    ..
+                } = &self.wref2window[&wref];
+
+                let add_fresh_value = match *target {
+                    StreamReference::In(i) => CompiledStmt::new(move |_ev, ctx| {
+                        if ctx.fresh_inputs.contains(i) {
+                            let v = ctx.memory.get_input_value(i, 0);
+                            ctx.memory.all_aggregations[idx].accept_value(v, ctx.ts);
+                        }
+                    }),
+                    StreamReference::Out(OutputReference::Unparameterized(o)) => {
+                        CompiledStmt::new(move |_ev, ctx| {
+                            if ctx.fresh_outputs.contains(o) {
+                                let v = ctx.memory.get_output_value(o, 0);
+                                ctx.memory.all_aggregations[idx].accept_value(v, ctx.ts);
+                            }
+                        })
+                    }
+                    StreamReference::Out(OutputReference::Parameterized(_)) => {
+                        unreachable!()
+                    }
+                };
+
+                CompiledStmt::new(move |_ev, ctx| {
+                    ctx.memory.all_aggregations[idx].activate(Duration::new(0, 0));
+                    add_fresh_value.execute(_ev, ctx);
+                })
             }
             _ => unreachable!(),
         }

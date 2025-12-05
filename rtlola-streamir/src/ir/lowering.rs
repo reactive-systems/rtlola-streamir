@@ -43,6 +43,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             discrete_windows,
             sliding_windows,
             instance_aggregations,
+            all_aggregations,
             triggers,
             global_tags,
         } = value;
@@ -168,6 +169,17 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
                         Ok((
                             iwin.reference.into(),
                             StreamIr::lower_instance_aggregation(iwin, &mut lref2lfreq)?,
+                        ))
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .chain(
+                all_aggregations
+                    .into_iter()
+                    .map(|awin| {
+                        Ok((
+                            awin.reference.into(),
+                            StreamIr::lower_all_aggregation(awin, &mut lref2lfreq)?,
                         ))
                     })
                     .collect::<Vec<_>>(),
@@ -557,6 +569,31 @@ impl StreamIr {
             origin: origin.into(),
         })
     }
+
+    fn lower_all_aggregation(
+        all_aggregation: mir::AllAggregation,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
+    ) -> Result<Window, LoweringError> {
+        let mir::AllAggregation {
+            target,
+            caller,
+            aggr,
+            reference,
+            ty,
+            origin,
+            pacing,
+        } = all_aggregation;
+        Ok(Window {
+            wref: reference.into(),
+            op: aggr.into(),
+            target,
+            caller,
+            ty,
+            kind: WindowKind::All,
+            origin_pacing: Guard::from_pt(pacing, caller, lref2lfreq).0,
+            origin: origin.into(),
+        })
+    }
 }
 
 impl Stmt {
@@ -698,6 +735,7 @@ impl From<mir::WindowReference> for WindowReference {
             mir::WindowReference::Sliding(i) => WindowReference::Sliding(i),
             mir::WindowReference::Discrete(i) => WindowReference::Discrete(i),
             mir::WindowReference::Instance(i) => WindowReference::Instance(i),
+            mir::WindowReference::All(i) => WindowReference::All(i),
         }
     }
 }
@@ -762,6 +800,9 @@ impl From<mir::StreamAccessKind> for StreamAccessKind {
             mir::StreamAccessKind::Offset(offset) => Self::Offset(offset.into()),
             mir::StreamAccessKind::Get => Self::Get,
             mir::StreamAccessKind::Fresh => Self::Fresh,
+            mir::StreamAccessKind::AllAggregation(window_reference) => {
+                Self::AllAggregation(window_reference.into())
+            }
         }
     }
 }

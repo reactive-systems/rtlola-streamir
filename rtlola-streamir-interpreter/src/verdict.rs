@@ -1,135 +1,242 @@
 //! Contains the representation returned by the monitor after evaluating one evaluation cycle.
 //! Contains the newly computed stream values and triggers.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[cfg(test)]
 use rtlola_io_plugins::outputs::Verdicts;
-use rtlola_io_plugins::outputs::{Change, TotalIncremental};
+use rtlola_io_plugins::outputs::{Change, Incremental, Total, TotalIncremental, TriggerMessages};
 use rtlola_io_plugins::rtlola_frontend::mir::TriggerReference;
 #[cfg(test)]
 use rtlola_io_plugins::time::RelativeFloat;
+use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{OutputReference, StreamIr};
 
 use crate::closuregen::{EvaluationContext, InstanceCollection};
 
 #[derive(Debug, Clone)]
 pub(crate) struct VerdictFactory {
-    num_outputs: usize,
-    static_outputs: HashMap<usize, OutputReference>,
-    dynamic_outputs: HashMap<usize, OutputReference>,
-    parameterized_outputs: HashMap<usize, OutputReference>,
+    num_inputs: usize,
+    num_unparameterized_outputs: usize,
+    num_parameterized_outputs: usize,
+    static_outputs: HashSet<usize>,
+    dynamic_outputs: HashSet<usize>,
     triggers: HashMap<OutputReference, TriggerReference>,
 }
 
 impl VerdictFactory {
     pub(crate) fn new(ir: &StreamIr) -> Self {
         Self {
-            num_outputs: ir.num_outputs(),
+            num_inputs: ir.num_inputs(),
+            num_unparameterized_outputs: ir.static_outputs().count() + ir.dynamic_outputs().count(),
+            num_parameterized_outputs: ir.parameterized_outputs().count(),
             static_outputs: ir
                 .static_outputs()
-                .map(|sr| (sr.unparameterized_idx(), sr))
+                .map(|sr| sr.unparameterized_idx())
                 .collect(),
             dynamic_outputs: ir
                 .dynamic_outputs()
-                .map(|sr| (sr.unparameterized_idx(), sr))
-                .collect(),
-            parameterized_outputs: ir
-                .parameterized_outputs()
-                .map(|sr| (sr.parameterized_idx(), sr))
+                .map(|sr| sr.unparameterized_idx())
                 .collect(),
             triggers: ir.triggers.clone(),
         }
     }
 }
 
-pub(crate) struct RawVerdict<'a> {
-    pub ctx: &'a EvaluationContext<'a>,
-    pub factory: &'a VerdictFactory,
+#[allow(missing_debug_implementations)]
+/// Struct to describe a verdict of the monitor
+pub struct RawVerdict<'a> {
+    /// A reference to the [EvaluationContext] containing the current state of the memory
+    pub(crate) ctx: &'a EvaluationContext<'a>,
+    pub(crate) factory: &'a VerdictFactory,
+}
+
+impl<'a> RawVerdict<'a> {
+    fn fresh_inputs(&self) -> Vec<(usize, Value)> {
+        self.ctx
+            .fresh_inputs
+            .iter()
+            .map(|i| (i, self.ctx.memory.get_input_value(i, 0)))
+            .collect()
+    }
+
+    fn fresh_outputs(&self) -> Vec<(OutputReference, Vec<Change>)> {
+        let static_outputs = self
+            .factory
+            .static_outputs
+            .iter()
+            .flat_map(|idx| {
+                self.ctx.fresh_outputs.contains(*idx).then(|| {
+                    (
+                        OutputReference::Unparameterized(*idx),
+                        self.ctx.memory.get_output_value(*idx, 0),
+                    )
+                })
+            })
+            .map(|(sr, value)| (sr, vec![Change::Value(None, value)]));
+        let dynamic_outputs = self.factory.dynamic_outputs.iter().flat_map(|idx| {
+            let res = vec![
+                self.ctx
+                    .spawned_streams
+                    .contains(*idx)
+                    .then(|| Change::Spawn(Vec::new())),
+                self.ctx
+                    .fresh_outputs
+                    .contains(*idx)
+                    .then(|| Change::Value(None, self.ctx.memory.get_output_value(*idx, 0))),
+                self.ctx
+                    .closing_streams
+                    .contains(*idx)
+                    .then(|| Change::Close(Vec::new())),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
+            (!res.is_empty()).then_some((OutputReference::Unparameterized(*idx), res))
+        });
+        let parametized_stream = (0..self.factory.num_parameterized_outputs).flat_map(|idx| {
+            let InstanceCollection {
+                spawned,
+                eval,
+                closed,
+            } = &self.ctx.instances[idx];
+            let changes = spawned
+                .as_ref()
+                .map(|i| Change::Spawn(i.to_vec()))
+                .into_iter()
+                .chain(eval.iter().map(|i| {
+                    Change::Value(
+                        Some(i.to_vec()),
+                        self.ctx.memory.get_output_instance_value(idx, i, 0),
+                    )
+                }))
+                .chain(closed.iter().map(|i| Change::Close(i.to_vec())))
+                .collect::<Vec<_>>();
+            (!changes.is_empty()).then_some((OutputReference::Parameterized(idx), changes))
+        });
+
+        static_outputs
+            .chain(dynamic_outputs)
+            .chain(parametized_stream)
+            .collect()
+    }
+
+    fn violated_trigger(&self) -> Vec<TriggerReference> {
+        self.factory
+            .triggers
+            .iter()
+            .filter(|(oref, _tref)| match oref {
+                OutputReference::Unparameterized(u) => self.ctx.fresh_outputs.contains(*u),
+                OutputReference::Parameterized(u) => !self.ctx.instances[*u].eval.is_empty(),
+            })
+            .map(|(_oref, tref)| *tref)
+            .collect()
+    }
+
+    fn violated_trigger_messages(
+        &self,
+    ) -> Vec<(
+        OutputReference,
+        rtlola_io_plugins::outputs::Parameters,
+        String,
+    )> {
+        self.factory
+            .triggers
+            .iter()
+            .filter_map(|(oref, _tref)| match oref {
+                OutputReference::Unparameterized(o) => self
+                    .ctx
+                    .fresh_outputs
+                    .contains(*o)
+                    .then(|| self.ctx.memory.get_output_value(*o, 0))
+                    .map(|v| {
+                        vec![(
+                            *oref,
+                            self.factory.dynamic_outputs.contains(o).then(Vec::new),
+                            v,
+                        )]
+                    }),
+                OutputReference::Parameterized(o) => {
+                    let values = self.ctx.instances[*o]
+                        .eval
+                        .iter()
+                        .map(|p| {
+                            (
+                                *oref,
+                                Some((**p).clone()),
+                                self.ctx.memory.get_output_instance_value(*o, p, 0),
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    (!values.is_empty()).then_some(values)
+                }
+            })
+            .flatten()
+            .map(|(o, p, v)| (o, p, v.try_into().unwrap()))
+            .collect()
+    }
+
+    fn inputs(&self) -> Vec<Option<Value>> {
+        (0..self.factory.num_inputs)
+            .map(|i| self.ctx.memory.get_input_value(i, 0).into())
+            .collect()
+    }
+
+    fn unparameterized_outputs(&self) -> Vec<Option<Value>> {
+        (0..self.factory.num_unparameterized_outputs)
+            .map(|o| self.ctx.memory.get_output_value(o, 0).into())
+            .collect()
+    }
+
+    fn parameterized_outputs(&self) -> Vec<Vec<rtlola_io_plugins::outputs::Instance>> {
+        (0..self.factory.num_parameterized_outputs)
+            .map(|o| {
+                self.ctx
+                    .memory
+                    .instances(o)
+                    .map(|i| {
+                        (
+                            Some((**i).clone()),
+                            self.ctx.memory.get_output_instance_value(o, i, 0).into(),
+                        )
+                    })
+                    .collect()
+            })
+            .collect()
+    }
 }
 
 impl rtlola_io_plugins::outputs::RawVerdict for RawVerdict<'_> {}
 
 impl<'a> From<RawVerdict<'a>> for TotalIncremental {
-    fn from(RawVerdict { ctx: data, factory }: RawVerdict) -> Self {
-        let inputs = data
-            .fresh_inputs
-            .iter()
-            .map(|i| (i, data.memory.get_input_value(i, 0)))
-            .collect();
-
-        let mut outputs = Vec::with_capacity(factory.num_outputs);
-        let mut trigger = Vec::new();
-
-        for (&idx, &sr) in &factory.static_outputs {
-            if data.fresh_outputs.contains(idx) {
-                outputs.push((
-                    sr,
-                    vec![Change::Value(None, data.memory.get_output_value(idx, 0))],
-                ));
-                if let Some(idx) = factory.triggers.get(&sr) {
-                    trigger.push(*idx);
-                }
-            }
-        }
-
-        for (&idx, &sr) in &factory.dynamic_outputs {
-            let mut res = Vec::with_capacity(data.fresh_outputs.len());
-            if data.fresh_outputs.contains(idx) {
-                res.push(Change::Value(None, data.memory.get_output_value(idx, 0)));
-                if let Some(idx) = factory.triggers.get(&sr) {
-                    trigger.push(*idx);
-                }
-            }
-            if data.spawned_streams.contains(idx) {
-                res.push(Change::Spawn(Vec::new()));
-            }
-            if data.closing_streams.contains(idx) {
-                res.push(Change::Close(Vec::new()));
-            }
-            if !res.is_empty() {
-                outputs.push((sr, res))
-            }
-        }
-        for (&idx, &sr) in &factory.parameterized_outputs {
-            let InstanceCollection {
-                spawned,
-                eval,
-                closed,
-            } = &data.instances[idx];
-
-            let mut res = Vec::with_capacity(eval.len() + 2);
-            let mut evaluated = false;
-
-            if let Some(spawned) = spawned {
-                let spawned = (**spawned).clone();
-                res.push(Change::Spawn(spawned))
-            }
-            for eval in eval {
-                let v = data.memory.get_output_instance_value(idx, eval, 0);
-                let instance = (**eval).clone();
-                res.push(Change::Value(Some(instance), v));
-                evaluated = true;
-            }
-            for close in closed {
-                let close = (**close).clone();
-                res.push(Change::Close(close));
-            }
-            if !res.is_empty() {
-                outputs.push((sr, res))
-            }
-            if evaluated {
-                if let Some(idx) = factory.triggers.get(&sr) {
-                    trigger.push(*idx)
-                }
-            }
-        }
-
+    fn from(value: RawVerdict) -> Self {
         TotalIncremental {
-            inputs,
-            outputs,
-            trigger,
+            inputs: value.fresh_inputs(),
+            outputs: value.fresh_outputs(),
+            trigger: value.violated_trigger(),
         }
+    }
+}
+
+impl<'a> From<RawVerdict<'a>> for Incremental {
+    fn from(value: RawVerdict) -> Self {
+        Incremental(value.fresh_outputs())
+    }
+}
+
+impl<'a> From<RawVerdict<'a>> for Total {
+    fn from(value: RawVerdict<'a>) -> Self {
+        Total {
+            inputs: value.inputs(),
+            unparameterized_outputs: value.unparameterized_outputs(),
+            parameterized_outputs: value.parameterized_outputs(),
+        }
+    }
+}
+
+impl<'a> From<RawVerdict<'a>> for TriggerMessages {
+    fn from(value: RawVerdict<'a>) -> Self {
+        value.violated_trigger_messages()
     }
 }
 

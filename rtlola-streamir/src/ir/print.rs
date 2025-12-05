@@ -413,6 +413,16 @@ impl DefaultExprFormatter for StreamIrPrinter<'_> {
         }
     }
 
+    fn all_aggregation(&self, wref: usize, default: Option<Expr>) -> String {
+        let target_name = self.name(self.window_targets[&WindowReference::All(wref)]);
+        let c = format!("{target_name}.aggregate_all({wref})");
+        if let Some(default) = default {
+            format!("{c}.defaults(to: {})", self.expr(default))
+        } else {
+            c
+        }
+    }
+
     fn parameter_access(&self, sr: StreamReference, p: usize) -> String {
         self.sr2parameter[&sr][p].clone()
     }

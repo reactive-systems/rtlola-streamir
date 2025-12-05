@@ -62,7 +62,6 @@ pub trait TypeFormatter {
             Type::Bytes => self.type_bytes(),
             Type::Vec2 => self.type_vec2(),
             Type::Vec3 => self.type_vec3(),
-            Type::Function { .. } => unreachable!(),
         }
     }
 }

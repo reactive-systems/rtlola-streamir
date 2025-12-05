@@ -77,6 +77,8 @@ pub enum WindowsKey {
     Aggregation(WindowOperation),
     SlidingBuffer,
     ParameterizedSlidingBuffer,
+    AllBuffer,
+    ParameterizedAllBuffer,
     ConditionalInstanceAggregation,
 }
 
