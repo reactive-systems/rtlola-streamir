@@ -1,5 +1,12 @@
 //! Module to define the api of the libary
-use std::{collections::HashMap, marker::PhantomData, ops::Deref, time::Duration};
+use std::{
+    collections::HashMap,
+    marker::PhantomData,
+    ops::Deref,
+    sync::mpsc::{Receiver, Sender},
+    thread::JoinHandle,
+    time::Duration,
+};
 
 use bit_set::BitSet;
 use rtlola_io_plugins::{
@@ -8,11 +15,12 @@ use rtlola_io_plugins::{
     time::{OutputTimeRepresentation, TimeRepresentation},
     value::Value,
 };
-use rtlola_streamir::ir::StreamReference;
+use rtlola_streamir::ir::{InputReference, StreamReference};
 
 use crate::{
     closuregen::{statements::CompiledStmt, EvaluationContext, InstanceCollection},
     memory::Memory,
+    query_manager::QueryCmd,
     schedule::{DeadlineEvent, Schedule},
     verdict::{RawVerdict, VerdictFactory},
 };
@@ -96,6 +104,9 @@ pub struct Monitor<S, St, V, Vt> {
     pub(crate) verdict_time_factory: Vt,
     /// Maps the StreamReference to its Streamname
     pub(crate) sr2name: HashMap<StreamReference, String>,
+
+    pub(crate) query_queue: Option<Receiver<(InputReference, Value)>>,
+    pub(crate) query_handles: Vec<(JoinHandle<()>, Sender<QueryCmd>)>,
     /// The representation of the output
     pub(crate) phantom: PhantomData<V>,
 }
@@ -172,6 +183,9 @@ where
 
     /// Update all periodic streams that are due until the end time of the monitor.
     pub fn finish(&mut self, ts: St::InnerTime) -> Vec<(Vt::InnerTime, V)> {
+        for (_, sender) in &self.query_handles {
+            sender.send(QueryCmd::Stop).unwrap();
+        }
         self.accept_time::<true>(ts)
     }
 }
@@ -183,6 +197,42 @@ where
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
 {
+    fn eval_queries<const WAIT: bool>(&mut self, ts: Time) -> Vec<V> {
+        let Some(receiver) = self.query_queue.as_ref() else {
+            return Vec::new();
+        };
+
+        let mut ctx = EvaluationContext::new(
+            ts,
+            &mut self.memory,
+            &mut self.fresh_inputs,
+            &mut self.fresh_outputs,
+            &mut self.spawned_streams,
+            &mut self.closing_streams,
+            &mut self.closing_param_local,
+            &mut self.closing_unparam_local,
+            &mut self.instances,
+            &mut self.schedule,
+        );
+
+        let mut verdicts = Vec::new();
+        while let Some((i, value)) = if WAIT {
+            receiver.recv().ok()
+        } else {
+            receiver.try_recv().ok()
+        } {
+            let mut inputs = vec![None; self.verdict_factory.num_inputs];
+            inputs[i] = Some(value);
+            self.event_prog.execute(&Inputs(inputs), &mut ctx);
+            verdicts.push(V::create(RawVerdict {
+                ctx: &ctx,
+                factory: &self.verdict_factory,
+            }));
+            ctx.clear();
+        }
+        verdicts
+    }
+
     fn eval_deadlines<const INCLUSIVE: bool>(&mut self, ts: Time) -> Vec<(Vt::InnerTime, V)> {
         let mut verdicts = Vec::new();
 
@@ -209,6 +259,11 @@ where
             ));
             ctx.clear();
         }
+        verdicts.extend(
+            self.eval_queries::<INCLUSIVE>(ts)
+                .into_iter()
+                .map(|v| (self.verdict_time_factory.convert_into(ts), v)),
+        );
         verdicts
     }
 }

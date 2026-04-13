@@ -1,5 +1,5 @@
 //! Module to configure a [Monitor]
-use std::{marker::PhantomData, time::SystemTime};
+use std::{marker::PhantomData, path::PathBuf, sync::mpsc, time::SystemTime};
 
 use bit_set::BitSet;
 use rtlola_io_plugins::{
@@ -10,10 +10,12 @@ use rtlola_io_plugins::{
 use rtlola_streamir::{
     formatter::statements::StmtFormatter, ir::StreamIr, optimize, rewrite_rules::FastGuards,
 };
+use rusqlite::Connection;
 
 use crate::{
     closuregen::{Closuregen, InstanceCollection},
     monitor::{Inputs, Monitor},
+    query_manager::QueryManager,
     schedule::{DeadlineEvent, Schedule},
     verdict::{RawVerdict, VerdictFactory},
 };
@@ -40,6 +42,8 @@ pub struct Config<
     output_time_representation: PhantomData<Vt>,
     /// The start time to assume
     pub start_time: Option<SystemTime>,
+
+    connection: Option<PathBuf>,
 }
 
 impl<S, St, V, Vt> Config<S, St, V, Vt>
@@ -81,7 +85,12 @@ where
         config: Config<S, St, V, Vt>,
         data: S::CreationData,
     ) -> Result<Self, EventFactoryError> {
-        let Config { ir, start_time, .. } = config;
+        let Config {
+            ir,
+            start_time,
+            connection,
+            ..
+        } = config;
         let ir = optimize(ir, vec![Box::new(FastGuards)]).unwrap();
         let schedule = Schedule::new(&ir);
         let verdict_factory = VerdictFactory::new(&ir);
@@ -114,12 +123,20 @@ where
             ..
         } = event_based;
 
+        let (manager, queue) = if let Some(connection) = connection {
+            let (manager, queue) = QueryManager::new(connection);
+            (Some(manager), Some(queue))
+        } else {
+            (None, None)
+        };
+
         // compile the event-based fragment using JIT compilation
         let event_clouregen = Closuregen::<Inputs>::new(
             sr2memory,
             wref2window,
             lref2lfreq,
             schedule.static_schedule.clone(),
+            manager,
         );
         let event_prog = event_clouregen.stmt(stmt);
 
@@ -153,6 +170,13 @@ where
         let st = source_time.init_start_time(start_time);
         verdict_time_factory.set_start_time(st);
 
+        let query_handles = timed_closuregen
+            .query_manager
+            .map(|m| m.into_handles())
+            .into_iter()
+            .flatten()
+            .collect();
+
         Ok(Self {
             memory,
             event_prog,
@@ -171,6 +195,8 @@ where
             source_time,
             verdict_time_factory,
             sr2name,
+            query_queue: queue,
+            query_handles,
         })
     }
 }

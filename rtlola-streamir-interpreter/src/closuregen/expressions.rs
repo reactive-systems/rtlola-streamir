@@ -1,14 +1,19 @@
-use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub};
+use std::{
+    ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub},
+    sync::Mutex,
+};
 
 use ordered_float::NotNan;
-use rtlola_io_plugins::value::Value;
+use rtlola_io_plugins::{rtlola_frontend::mir::ExpressionKind, value::Value};
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
     ir::{
-        expressions::{Constant, Expr, Function, Operator},
+        expressions::{Constant, Expr, ExprKind, Function, Operator},
         OutputReference, StreamReference, Type, WindowReference,
     },
 };
+
+use crate::query_manager::QueryCmd;
 
 use super::{Closuregen, EvaluationContext, Event};
 
@@ -587,6 +592,53 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                         v => unreachable!("wrong Value type of {:?}, for function abs", v),
                     }
                 })
+            }
+            Function::Query => {
+                let (sql, with, into) = match args.len() {
+                    2 => (&args[0], None, &args[1]),
+                    3 => (&args[0], Some(&args[1]), &args[2]),
+                    _ => unreachable!(),
+                };
+
+                let ExprKind::Constant(Constant::Str(sql)) = &sql.kind else {
+                    panic!("string literal required for sql argument in query")
+                };
+                let ExprKind::Constant(Constant::Str(target)) = &into.kind else {
+                    panic!("string literal required for target argument in query")
+                };
+                let Some((StreamReference::In(target), mem)) =
+                    self.sr2memory.iter().find(|(_, m)| &m.name == target)
+                else {
+                    panic!("target argument in squery has to be an input stream")
+                };
+
+                let manager = self
+                    .query_manager
+                    .as_ref()
+                    .expect("database has to be given as command line arguments");
+                let sender = manager.prepare_sql(sql, *target, &mem.ty);
+
+                let id_counter = Mutex::new(0);
+
+                if let Some(with) = with {
+                    let sql_args = self.expr(with.clone());
+                    CompiledExpr::new(move |ctx| {
+                        let args = sql_args.execute(ctx);
+                        let mut id_counter = id_counter.lock().unwrap();
+                        *id_counter += 1;
+                        sender.send(QueryCmd::Query(args)).unwrap();
+                        Value::Unsigned(*id_counter)
+                    })
+                } else {
+                    CompiledExpr::new(move |_ctx| {
+                        let mut id_counter = id_counter.lock().unwrap();
+                        *id_counter += 1;
+                        sender
+                            .send(QueryCmd::Query(Value::Tuple(Box::new([]))))
+                            .unwrap();
+                        Value::Unsigned(*id_counter)
+                    })
+                }
             }
         }
     }

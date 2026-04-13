@@ -125,6 +125,8 @@ pub enum Function {
     Ln,
     /// The logarithm to a given base
     Log,
+    /// The query function
+    Query,
 }
 
 /// Represents a constant of a stream expression

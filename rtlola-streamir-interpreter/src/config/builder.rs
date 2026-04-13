@@ -13,6 +13,7 @@ use rtlola_io_plugins::value::Value;
 use rtlola_io_plugins::{CondDeserialize, CondSerialize};
 use rtlola_streamir::ir::StreamIr;
 use rtlola_streamir::rewrite_rules::RewriteRule;
+use rusqlite::Connection;
 
 use crate::config::error::BuilderError;
 use crate::config::Config;
@@ -32,7 +33,7 @@ pub struct MissingEventFactory;
 /// Indication that the [VerdictRepresentation] is missing in the [ConfigBuilder]
 pub struct MissingVerdictRepresentation;
 /// ConfigBuilder to build a [Config] for a [Monitor]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct ConfigBuilder<
     Ir,
     SourceTime,
@@ -46,6 +47,7 @@ pub struct ConfigBuilder<
     verdict_representation: PhantomData<VerdictRepresentation>,
     output_time_representation: PhantomData<Ot>,
     start_time: Option<SystemTime>,
+    connection: Option<PathBuf>,
 }
 
 impl
@@ -66,6 +68,7 @@ impl
             verdict_representation: PhantomData,
             output_time_representation: PhantomData,
             start_time: None,
+            connection: None,
         }
     }
 
@@ -105,6 +108,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         } = self;
         ConfigBuilder {
             ir,
@@ -113,6 +117,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         }
     }
 
@@ -200,6 +205,7 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         } = self;
         ConfigBuilder {
             ir,
@@ -208,6 +214,7 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         }
     }
 
@@ -239,6 +246,7 @@ impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresen
             verdict_representation,
             output_time_representation: _,
             start_time,
+            connection,
         } = self;
         ConfigBuilder {
             ir,
@@ -247,6 +255,7 @@ impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresen
             verdict_representation,
             output_time_representation: PhantomData,
             start_time,
+            connection,
         }
     }
 }
@@ -269,6 +278,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         } = self;
 
         ConfigBuilder {
@@ -278,6 +288,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         }
     }
 
@@ -295,6 +306,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         } = self;
 
         ConfigBuilder {
@@ -304,6 +316,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         }
     }
 
@@ -319,6 +332,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         } = self;
 
         ConfigBuilder {
@@ -328,6 +342,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         }
     }
 
@@ -342,6 +357,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         } = self;
 
         ConfigBuilder {
@@ -351,6 +367,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         }
     }
 }
@@ -369,6 +386,7 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation>
             verdict_representation: _,
             output_time_representation,
             start_time,
+            connection,
         } = self;
 
         ConfigBuilder {
@@ -378,6 +396,16 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation>
             verdict_representation: PhantomData,
             output_time_representation,
             start_time,
+            connection,
+        }
+    }
+}
+
+impl<S, St, V, Vt: OutputTimeRepresentation> ConfigBuilder<StreamIr, St, S, V, Vt> {
+    pub fn with_connection(self, conn: PathBuf) -> Self {
+        Self {
+            connection: Some(conn),
+            ..self
         }
     }
 }
@@ -397,6 +425,7 @@ impl<
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         } = value;
         Self {
             ir,
@@ -405,6 +434,7 @@ impl<
             verdict_representation,
             output_time_representation,
             start_time,
+            connection,
         }
     }
 }

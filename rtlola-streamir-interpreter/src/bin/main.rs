@@ -15,6 +15,7 @@ use rtlola_io_plugins::outputs::{
 use rtlola_io_plugins::rtlola_frontend::{self, RtLolaMir};
 use rtlola_io_plugins::time::RelativeFloat;
 use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
+use rusqlite::Connection;
 use termcolor::Ansi;
 
 #[derive(Parser, Debug, Clone)]
@@ -29,6 +30,8 @@ struct Args {
     optimize: bool,
     #[arg(long, value_enum, default_value_t=OutputFormat::Logger)]
     output_format: OutputFormat,
+    #[arg(long)]
+    database: Option<PathBuf>,
 }
 
 #[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
@@ -74,6 +77,7 @@ fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
     mut verdict_sink: S,
     optimize: bool,
     benchmark: bool,
+    database: Option<PathBuf>,
 ) -> anyhow::Result<()> {
     let config = ConfigBuilder::new()
         .offline::<RelativeFloat>()
@@ -83,6 +87,11 @@ fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
         .with_verdict::<TotalIncremental>();
     let config = if optimize {
         config.optimize_all()?
+    } else {
+        config
+    };
+    let config = if let Some(database) = database {
+        config.with_connection(database)
     } else {
         config
     };
@@ -129,6 +138,7 @@ fn main() -> anyhow::Result<()> {
         output_streams,
         optimize,
         output_format,
+        database,
     } = Args::parse();
     let config = rtlola_frontend::ParserConfig::from_path(spec).unwrap_or_else(|e| {
         eprintln!("{}", e);
@@ -161,7 +171,7 @@ fn main() -> anyhow::Result<()> {
             )
             .unwrap()
             .sink(stdout());
-            run(ir, event_source, logger_sink, optimize, benchmark)?;
+            run(ir, event_source, logger_sink, optimize, benchmark, database)?;
         }
         OutputFormat::Csv => {
             let csv_sink = CsvVerdictSink::<RelativeFloat, Stdout>::for_verbosity(
@@ -171,11 +181,11 @@ fn main() -> anyhow::Result<()> {
                 annotations,
             )
             .map_err(|e| anyhow!(e))?;
-            run(ir, event_source, csv_sink, optimize, benchmark)?;
+            run(ir, event_source, csv_sink, optimize, benchmark, database)?;
         }
         OutputFormat::Benchmark => {
             let sink = DiscardSink::default();
-            run(ir, event_source, sink, optimize, benchmark)?;
+            run(ir, event_source, sink, optimize, benchmark, database)?;
         }
     }
 

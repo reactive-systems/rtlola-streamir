@@ -24,12 +24,14 @@ fn setup(spec: &str) -> (Monitor, Monitor) {
         .with_vector_events::<Infallible, Vec<Value>>()
         .with_verdict::<TotalIncremental>();
     let num_inputs = config.stream_ir().num_inputs();
-    let unoptimized = config
-        .clone()
-        .build()
-        .monitor_with_data(num_inputs)
-        .unwrap();
-    let optimized = config
+    let unoptimized = config.build().monitor_with_data(num_inputs).unwrap();
+    let optimized = ConfigBuilder::new()
+        .spec_str(spec)
+        .unwrap()
+        .source_time::<RelativeFloat>()
+        .output_time::<RelativeFloat>()
+        .with_vector_events::<Infallible, Vec<Value>>()
+        .with_verdict::<TotalIncremental>()
         .optimize_all()
         .unwrap()
         .build()
