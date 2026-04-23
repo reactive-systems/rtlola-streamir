@@ -4,8 +4,7 @@ use crate::monitor::Time;
 use bit_set::BitSet;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{
-    memory::Memory as IrMemory, windows::Window, InputReference, LocalFreq, LocalFreqRef,
-    OutputReference, StreamReference, WindowReference,
+    InputReference, LocalFreq, LocalFreqRef, OutputReference, StreamReference, WindowReference, memory::Memory as IrMemory, windows::{PredictionOperation, Window}
 };
 
 use crate::{
@@ -24,6 +23,7 @@ pub(crate) struct Closuregen<E: Event> {
     pub(crate) wref2window: HashMap<WindowReference, Window>,
     pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
     pub(crate) static_schedule: Option<StaticSchedule>,
+    pub(crate) wref2predict: HashMap<WindowReference, PredictionOperation>,
     phantom: PhantomData<E>,
 }
 
@@ -33,6 +33,7 @@ impl<E: Event> Closuregen<E> {
         wref2window: HashMap<WindowReference, Window>,
         lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
         static_schedule: Option<StaticSchedule>,
+        wref2
     ) -> Self {
         Self {
             sr2memory,

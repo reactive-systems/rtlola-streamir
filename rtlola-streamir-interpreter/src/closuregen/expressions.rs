@@ -5,8 +5,7 @@ use rtlola_io_plugins::value::Value;
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
     ir::{
-        expressions::{Constant, Expr, Function, Operator},
-        OutputReference, StreamReference, Type, WindowReference,
+        OutputReference, StreamReference, Type, WindowReference, expressions::{Constant, Expr, Function, Operator, PredictionFunction}
     },
 };
 
@@ -321,6 +320,20 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                 }
             },
         }
+    }
+
+    fn predict_access(
+        &self,
+        pred: usize,
+        default: Expr,
+        _parameters: Vec<Expr>,
+    ) -> Self::Return {
+        let default = self.expr(default);
+        CompiledExpr::new(move |ctx| {
+            ctx.memory
+              .predict_get_value(pred, ctx.ts)
+              .unwrap_or_else(|| default.execute(ctx))
+        })
     }
 
     fn sliding_window_access(&self, idx: usize, default: Option<Expr>) -> Self::Return {

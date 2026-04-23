@@ -1,5 +1,6 @@
 use std::{fmt::Debug, time::Duration};
 
+use crate::closuregen::windows::predictions::PredictionOperation;
 use crate::monitor::Time;
 use aggregations::*;
 use all::AllAggregation;
@@ -22,6 +23,24 @@ mod aggregations;
 mod all;
 mod instances;
 mod sliding;
+mod predictions;
+
+pub(crate) trait PredictionTrait: DynClone + Debug + Send + Sync {
+    fn get_value(&self, ts: Time) -> Value;
+    fn accept_value(&mut self, ts: Time, val: Value);
+}
+dyn_clone::clone_trait_object!(PredictionTrait);
+
+impl<E: Event> Closuregen<E> {
+    pub(crate) fn prediction(
+        &self,
+        pred: &PredictionOperation,
+        ts: Duration,
+    ) -> Box<dyn PredictionTrait> {
+        predictions::PredictionOperation::new(over, future, val_ty);
+        !todo!();
+    }
+}
 
 pub(crate) trait SlidingWindowTrait: DynClone + Debug + Send + Sync {
     fn get_value(&self, ts: Time) -> Value;
@@ -337,6 +356,12 @@ impl<E: Event> Closuregen<E> {
 
     pub(crate) fn accept_value(&self, window: &Window) -> CompiledAcceptValues {
         match window.wref {
+            WindowReference::Predict(_) => {
+                let wref = window.wref;
+                CompiledAcceptValues::new(move |v, ctx| {
+                    ctx.memory.predict_accept_value(wref.idx(), ctx.ts, v.clone());
+                })
+            }
             WindowReference::Sliding(_)
                 if matches!(
                     window.caller,
