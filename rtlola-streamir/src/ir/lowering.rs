@@ -190,9 +190,9 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             .collect::<Result<_, _>>()?;
 
         let predictions = predictions
-                    .into_iter()
-                    .map(|pred| Ok((pred.reference.into(), StreamIr::lower_prediction(pred)?)))
-                    .collect::<Result<_, _>>()?;
+            .into_iter()
+            .map(|pred| Ok((pred.reference, StreamIr::lower_prediction(pred)?)))
+            .collect::<Result<_, _>>()?;
 
         let triggers = triggers
             .into_iter()
@@ -616,7 +616,7 @@ impl StreamIr {
             future,
         } = predictions;
         Ok(PredictionOperation {
-            wref: reference.into(),
+            pref: reference,
             target,
             caller,
             over,
@@ -766,7 +766,6 @@ impl From<mir::WindowReference> for WindowReference {
             mir::WindowReference::Discrete(i) => WindowReference::Discrete(i),
             mir::WindowReference::Instance(i) => WindowReference::Instance(i),
             mir::WindowReference::All(i) => WindowReference::All(i),
-            mir::WindowReference::Predict(i) => WindowReference::Predict(i),
         }
     }
 }
@@ -834,7 +833,7 @@ impl From<mir::StreamAccessKind> for StreamAccessKind {
             mir::StreamAccessKind::AllAggregation(window_reference) => {
                 Self::AllAggregation(window_reference.into())
             }
-            mir::StreamAccessKind::Predict(predict) => Self::Predict(predict.into()),
+            mir::StreamAccessKind::Predict(predict) => Self::Predict(predict),
         }
     }
 }

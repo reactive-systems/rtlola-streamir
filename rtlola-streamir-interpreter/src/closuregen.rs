@@ -4,7 +4,10 @@ use crate::monitor::Time;
 use bit_set::BitSet;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{
-    InputReference, LocalFreq, LocalFreqRef, OutputReference, StreamReference, WindowReference, memory::Memory as IrMemory, windows::{PredictionOperation, Window}
+    memory::Memory as IrMemory,
+    windows::{PredictionOperation, Window},
+    InputReference, LocalFreq, LocalFreqRef, OutputReference, PredictReference, StreamReference,
+    WindowReference,
 };
 
 use crate::{
@@ -21,9 +24,9 @@ pub(crate) mod windows;
 pub(crate) struct Closuregen<E: Event> {
     pub(crate) sr2memory: HashMap<StreamReference, IrMemory>,
     pub(crate) wref2window: HashMap<WindowReference, Window>,
+    pub(crate) predictions: HashMap<PredictReference, PredictionOperation>,
     pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
     pub(crate) static_schedule: Option<StaticSchedule>,
-    pub(crate) wref2predict: HashMap<WindowReference, PredictionOperation>,
     phantom: PhantomData<E>,
 }
 
@@ -33,11 +36,12 @@ impl<E: Event> Closuregen<E> {
         wref2window: HashMap<WindowReference, Window>,
         lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
         static_schedule: Option<StaticSchedule>,
-        wref2
+        predictions: HashMap<PredictReference, PredictionOperation>,
     ) -> Self {
         Self {
             sr2memory,
             wref2window,
+            predictions,
             lr2local_freq,
             static_schedule,
             phantom: PhantomData,
@@ -50,6 +54,7 @@ impl<E: Event> Closuregen<E> {
             wref2window,
             lr2local_freq,
             static_schedule,
+            predictions,
             ..
         } = self;
         Closuregen {
@@ -57,6 +62,7 @@ impl<E: Event> Closuregen<E> {
             wref2window,
             lr2local_freq,
             static_schedule,
+            predictions,
             phantom: Default::default(),
         }
     }

@@ -5,7 +5,8 @@ use std::time::Duration;
 use rtlola_frontend::mir::{PredictionFunction, Type};
 
 use super::{
-    expressions::Expr, memory::Parameter, Guard, Origin, StreamReference, WindowReference,
+    expressions::Expr, memory::Parameter, Guard, Origin, PredictReference, StreamReference,
+    WindowReference,
 };
 
 #[derive(Debug, Clone)]
@@ -33,7 +34,7 @@ pub struct Window {
 /// The prediction operation
 pub struct PredictionOperation {
     /// The reference of the window
-    pub wref: WindowReference,
+    pub pref: PredictReference,
     /// The target stream of the window
     pub target: StreamReference,
     /// The stream where the window expressions occurs in

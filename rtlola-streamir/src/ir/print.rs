@@ -1,14 +1,18 @@
 use std::{collections::HashMap, fmt::Write, time::Duration};
 
 use itertools::Itertools;
-use rtlola_frontend::mir::{FixedTy, InputReference, IntTy, PredictionFunction, Type, UIntTy};
+use rtlola_frontend::mir::{FixedTy, InputReference, IntTy, PredictReference, Type, UIntTy};
 
-use crate::{formatter::{
-    StreamIrFormatter, expressions::{
+use crate::formatter::{
+    expressions::{
         DefaultConstantFormatter, DefaultExprFormatter, DefaultFunctionFormatter,
         DefaultOperatorFormatter, ExprFormatter,
-    }, guards::{DefaultGuardFormatter, GuardFormatter}, statements::{DefaultStmtFormatter, StmtFormatter}, types::TypeFormatter
-}};
+    },
+    guards::{DefaultGuardFormatter, GuardFormatter},
+    statements::{DefaultStmtFormatter, StmtFormatter},
+    types::TypeFormatter,
+    StreamIrFormatter,
+};
 
 use super::{
     Expr, Guard, LocalFreq, LocalFreqRef, OutputReference, Stmt, StreamIr, StreamReference,
@@ -21,6 +25,7 @@ pub struct DebugFormatter {
     sr2name: HashMap<StreamReference, String>,
     sr2parameter: HashMap<StreamReference, Vec<String>>,
     window_targets: HashMap<WindowReference, StreamReference>,
+    predict_targets: HashMap<PredictReference, StreamReference>,
     lref2lfreq: HashMap<LocalFreqRef, LocalFreq>,
 }
 
@@ -49,11 +54,17 @@ impl DebugFormatter {
             .iter()
             .map(|(wref, memory)| (*wref, memory.target))
             .collect();
+        let predict_targets = ir
+            .predictions
+            .iter()
+            .map(|(pref, pred)| (*pref, pred.target))
+            .collect();
         let lref2lfreq = ir.lref2lfreq.clone();
         Self {
             sr2name,
             sr2parameter,
             window_targets,
+            predict_targets,
             lref2lfreq,
         }
     }
@@ -71,6 +82,7 @@ impl StreamIrFormatter for DebugFormatter {
             &self.sr2name,
             &self.sr2parameter,
             &self.window_targets,
+            &self.predict_targets,
             &self.lref2lfreq,
         )
         .stmt(ir.stmt)
@@ -82,6 +94,7 @@ struct StreamIrPrinter<'a> {
     sr2name: &'a HashMap<StreamReference, String>,
     sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
     window_targets: &'a HashMap<WindowReference, StreamReference>,
+    predict_targets: &'a HashMap<PredictReference, StreamReference>,
     lref2lfreq: &'a HashMap<LocalFreqRef, LocalFreq>,
 }
 
@@ -90,6 +103,7 @@ impl<'a> StreamIrPrinter<'a> {
         sr2name: &'a HashMap<StreamReference, String>,
         sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
         window_targets: &'a HashMap<WindowReference, StreamReference>,
+        predict_targets: &'a HashMap<PredictReference, StreamReference>,
         lref2lfreq: &'a HashMap<LocalFreqRef, LocalFreq>,
     ) -> Self {
         Self {
@@ -97,6 +111,7 @@ impl<'a> StreamIrPrinter<'a> {
             sr2name,
             sr2parameter,
             window_targets,
+            predict_targets,
             lref2lfreq,
         }
     }
@@ -107,6 +122,7 @@ impl<'a> StreamIrPrinter<'a> {
             sr2name: self.sr2name,
             sr2parameter: self.sr2parameter,
             window_targets: self.window_targets,
+            predict_targets: self.predict_targets,
             lref2lfreq: self.lref2lfreq,
         }
     }
@@ -374,13 +390,8 @@ impl DefaultExprFormatter for StreamIrPrinter<'_> {
         format!("{sr}.get().defaults(to: {dft})")
     }
 
-    fn predict_access(
-            &self, 
-            p: usize,
-            default: Expr,
-            parameters: Vec<Expr>,
-        ) -> String {
-        let target_name = self.name(self.window_targets[&WindowReference::Predict(p)]);
+    fn predict_access(&self, p: usize, default: Expr, parameters: Vec<Expr>) -> String {
+        let target_name = self.name(self.predict_targets[&p]);
         let dft = self.expr(default);
         format!("{target_name}.predict({p}).defaults(to: {dft})")
     }

@@ -10,7 +10,9 @@ use expressions::Expr;
 pub use lowering::livetime_equivalences::LivetimeEquivalences;
 use memory::{Memory, StreamMemory};
 use rtlola_frontend::mir::{self};
-pub use rtlola_frontend::mir::{InputReference, OutputReference, StreamReference};
+pub use rtlola_frontend::mir::{
+    InputReference, OutputReference, PredictReference, StreamReference,
+};
 use windows::Window;
 pub mod expressions;
 mod lowering;
@@ -53,7 +55,7 @@ pub struct StreamIr {
     pub stream_tags: HashMap<StreamReference, Tags>,
     /// The global annotations at the top of the specification
     pub global_tags: Tags,
-    pub predictions: HashMap<WindowReference, PredictionOperation>,
+    pub predictions: HashMap<PredictReference, PredictionOperation>,
 }
 
 pub(crate) type Tags = HashMap<String, Option<String>>;
@@ -426,7 +428,6 @@ pub enum WindowReference {
     Instance(usize),
     /// The window is an all aggregation
     All(usize),
-    Predict(usize),
 }
 
 impl WindowReference {
@@ -436,15 +437,14 @@ impl WindowReference {
             WindowReference::Sliding(i)
             | WindowReference::Discrete(i)
             | WindowReference::Instance(i)
-            | WindowReference::All(i)
-            | WindowReference::Predict(i) => i,
+            | WindowReference::All(i) => i,
         }
     }
 
     /// Returns whether the window is spawned and closed during runtime
     pub fn needs_spawn(self) -> bool {
         match self {
-            WindowReference::Sliding(_) | WindowReference::All(_) | WindowReference::Predict(_) => true,
+            WindowReference::Sliding(_) | WindowReference::All(_) => true,
             WindowReference::Discrete(_) => unimplemented!(),
             WindowReference::Instance(_) => false,
         }
@@ -541,7 +541,7 @@ pub enum StreamAccessKind {
     /// Represents the update check of a stream, if the target received a new value at this timestamp.
     Fresh,
     ///
-    Predict(WindowReference),
+    Predict(PredictReference),
 }
 
 /// Offset used in the lookup expression

@@ -110,6 +110,7 @@ where
             stmt,
             sr2memory,
             wref2window,
+            predictions,
             lref2lfreq,
             ..
         } = event_based;
@@ -120,6 +121,7 @@ where
             wref2window,
             lref2lfreq,
             schedule.static_schedule.clone(),
+            predictions,
         );
         let event_prog = event_clouregen.stmt(stmt);
 

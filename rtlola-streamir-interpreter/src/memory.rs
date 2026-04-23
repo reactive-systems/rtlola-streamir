@@ -1,21 +1,16 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Debug;
-use std::intrinsics::unreachable;
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::monitor::Time;
 use itertools::Itertools;
-use rtlola_streamir::formatter::expressions::ExprFormatter;
-use rtlola_streamir::ir::expressions::PredictionFunction;
 use rtlola_streamir::ir::memory::{Memory as IrMemory, StreamMemory};
 use rtlola_streamir::ir::{InputReference, OutputReference, StreamReference, WindowReference};
 
 use crate::closuregen::windows::{InstanceWindowTrait, PredictionTrait, SlidingWindowTrait};
 use crate::closuregen::{Closuregen, EvaluationContext, Event};
 use rtlola_io_plugins::value::Value;
-
-use compute::predict::PolynomialRegressor;
 
 pub(crate) type Instance = Vec<Value>;
 
@@ -241,13 +236,15 @@ impl UnparameterizedStreamBuffer {
                 } else {
                     vec![Value::None; range as usize]
                 }
-            },
+            }
             UnparameterizedStreamBuffer::Static(stream_buffer)
             | UnparameterizedStreamBuffer::Dynamic {
                 buffer: Some(stream_buffer),
                 ..
             } => (0..range).map(|i| stream_buffer.get_value(i)).collect(),
-            UnparameterizedStreamBuffer::Dynamic { buffer: None, .. } => vec![Value::None; range as usize],
+            UnparameterizedStreamBuffer::Dynamic { buffer: None, .. } => {
+                vec![Value::None; range as usize]
+            }
         }
     }
 
@@ -506,11 +503,14 @@ impl<E: Event + 'static> Closuregen<E> {
                     all_aggregations.push(self.all_aggregation(w, Duration::new(0, 0)));
                     instanced_all_aggregations.push(HashMap::new())
                 }
-                WindowReference::Predict(_) => {
-                    unreachable!(),
-                }
             });
-        
+        self.predictions
+            .iter()
+            .sorted_by_key(|(w, _)| *w)
+            .for_each(|(_, p)| {
+                predictions.push(self.prediction(p));
+            });
+
         let (inputs, outputs): (Vec<_>, Vec<_>) =
             self.sr2memory.iter().partition_map(|(sr, mem)| match sr {
                 StreamReference::In(i) => itertools::Either::Left((i, mem)),
