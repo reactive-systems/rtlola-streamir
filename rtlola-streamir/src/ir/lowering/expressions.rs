@@ -1,4 +1,6 @@
-use rtlola_frontend::mir::{self, StreamAccessKind, Type};
+use std::time::Duration;
+
+use rtlola_frontend::mir::{self, PredictionOperation, PredictionFunction, StreamAccessKind, Type};
 
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Function, Operator},
@@ -54,6 +56,17 @@ pub(super) fn convert_stream_expression(
         } => translate_hold_access(
             target,
             parameters,
+            default.ok_or(LoweringError::DefaultRequired)?,
+        ),
+
+        mir::ExpressionKind::StreamAccess { 
+            target, 
+            parameters, 
+            access_kind: StreamAccessKind::Predict(w),
+        } => translate_predict_access(
+            target, 
+            parameters,
+            w,
             default.ok_or(LoweringError::DefaultRequired)?,
         ),
 
@@ -261,6 +274,23 @@ fn translate_hold_access(
 ) -> Result<ExprKind, LoweringError> {
     Ok(ExprKind::HoldStreamAccess {
         target,
+        default: Box::new(default),
+        parameters: parameters
+            .into_iter()
+            .map(|parameter| convert_stream_expression(parameter, None))
+            .collect::<Result<Vec<_>, LoweringError>>()?,
+    })
+}
+
+fn translate_predict_access(
+    target: StreamReference,
+    parameters: Vec<mir::Expression>,
+    predict: mir::WindowReference,
+    default: Expr,
+) -> Result<ExprKind, LoweringError> {
+    Ok(ExprKind::PredictAccess {
+        target,
+        predict: predict.into(),
         default: Box::new(default),
         parameters: parameters
             .into_iter()

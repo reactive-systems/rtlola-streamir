@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use rtlola_frontend::mir::Type;
+use rtlola_frontend::mir::{PredictionFunction, Type};
 
 use super::{
     expressions::Expr, memory::Parameter, Guard, Origin, StreamReference, WindowReference,
@@ -27,6 +27,23 @@ pub struct Window {
     pub kind: WindowKind,
     /// The return type of the window aggregation
     pub ty: Type,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
+/// The prediction operation
+pub struct PredictionOperation {
+    /// The reference of the window
+    pub wref: WindowReference,
+    /// The target stream of the window
+    pub target: StreamReference,
+    /// The stream where the window expressions occurs in
+    pub caller: StreamReference,
+    /// the number of past values to consider for the prediction
+    pub over: u32,
+    /// the prediction function to use
+    pub pred: PredictionFunction,
+    /// the duration into the future to predict
+    pub future: Duration,
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]

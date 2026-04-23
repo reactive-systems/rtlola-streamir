@@ -1,18 +1,14 @@
 use std::{collections::HashMap, fmt::Write, time::Duration};
 
 use itertools::Itertools;
-use rtlola_frontend::mir::{FixedTy, InputReference, IntTy, Type, UIntTy};
+use rtlola_frontend::mir::{FixedTy, InputReference, IntTy, PredictionFunction, Type, UIntTy};
 
-use crate::formatter::{
-    expressions::{
+use crate::{formatter::{
+    StreamIrFormatter, expressions::{
         DefaultConstantFormatter, DefaultExprFormatter, DefaultFunctionFormatter,
         DefaultOperatorFormatter, ExprFormatter,
-    },
-    guards::{DefaultGuardFormatter, GuardFormatter},
-    statements::{DefaultStmtFormatter, StmtFormatter},
-    types::TypeFormatter,
-    StreamIrFormatter,
-};
+    }, guards::{DefaultGuardFormatter, GuardFormatter}, statements::{DefaultStmtFormatter, StmtFormatter}, types::TypeFormatter
+}};
 
 use super::{
     Expr, Guard, LocalFreq, LocalFreqRef, OutputReference, Stmt, StreamIr, StreamReference,
@@ -376,6 +372,17 @@ impl DefaultExprFormatter for StreamIrPrinter<'_> {
         let sr = self.stream_access(sr, parameters);
         let dft = self.expr(default);
         format!("{sr}.get().defaults(to: {dft})")
+    }
+
+    fn predict_access(
+            &self, 
+            p: usize,
+            default: Expr,
+            parameters: Vec<Expr>,
+        ) -> String {
+        let target_name = self.name(self.window_targets[&WindowReference::Predict(p)]);
+        let dft = self.expr(default);
+        format!("{target_name}.predict({p}).defaults(to: {dft})")
     }
 
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {

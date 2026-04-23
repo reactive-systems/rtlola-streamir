@@ -1,11 +1,12 @@
 //! Contains traits for formatting stream expressions in the target language
 
+use std::time::Duration;
+
 use itertools::Itertools;
-use rtlola_frontend::mir::{IntTy, Type, UIntTy};
+use rtlola_frontend::mir::{IntTy, PredictionFunction, Type, UIntTy};
 
 use crate::ir::{
-    expressions::{Constant, Expr, ExprKind, Function, Operator},
-    StreamReference, WindowReference,
+    StreamReference, WindowReference, expressions::{Constant, Expr, ExprKind, Function, Operator}
 };
 
 /// A trait definining how the parts of the stream expression are represented in the target language.
@@ -50,6 +51,13 @@ pub trait ExprFormatter {
     /// Returns the code that is used to access a stream with a get access.
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>)
         -> Self::Return;
+
+    fn predict_access(
+        &self,
+        p: usize,
+        default: Expr,
+        parameters: Vec<Expr>,
+    ) -> Self::Return;
 
     /// Returns the code that is used to access a stream with is_fresh.
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> Self::Return;
@@ -116,14 +124,17 @@ pub trait ExprFormatter {
             ExprKind::WindowAccess {
                 target: _,
                 window,
-                parameters: _,
+                parameters,
                 default,
             } => match window {
                 WindowReference::Sliding(w) => self.sliding_window_access(w, default.map(|b| *b)),
                 WindowReference::Discrete(w) => self.discrete_window_access(w, default.map(|b| *b)),
                 WindowReference::Instance(w) => self.instance_aggregation(w, default.map(|b| *b)),
                 WindowReference::All(w) => self.all_aggregation(w, default.map(|b| *b)),
+                WindowReference::Predict(_p) => unreachable!(),
             },
+            ExprKind::PredictAccess { target, predict, default, parameters 
+            } => self.predict_access(predict.idx(), *default, parameters),
             ExprKind::Cast(ty, inner) => self.cast(ty, *inner),
             ExprKind::ParameterAccess(sr, p) => self.parameter_access(sr, p),
             ExprKind::FunctionCall(f, args) => self.function_call(f, args, &expr.ty),
@@ -186,6 +197,14 @@ where
 
     /// Returns the code that is used to access a stream with a get access.
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String;
+
+    /// Returns the code that is used to access a stream with a predict access.
+    fn predict_access(
+        &self, 
+        p: usize,
+        default: Expr,
+        parameters: Vec<Expr>,
+    ) -> String;
 
     /// Returns the code that is used to access a stream with is_fresh.
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String;
@@ -281,6 +300,15 @@ where
         parameters: Vec<Expr>,
     ) -> Self::Return {
         <Self as DefaultExprFormatter>::get_access(self, stream, default, parameters)
+    }
+
+    fn predict_access(
+        &self,
+        p: usize,
+        default: Expr,
+        parameters: Vec<Expr>,
+    ) -> Self::Return {
+        <Self as DefaultExprFormatter>::predict_access(self, p, default, parameters)
     }
 
     fn is_fresh(&self, stream: StreamReference, parameters: Vec<Expr>) -> Self::Return {

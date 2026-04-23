@@ -17,6 +17,8 @@ use rtlola_frontend::mir::{
     ParameterizedOutputStream, Stream, UnparameterizedOutputStream,
 };
 
+use crate::ir::windows::PredictionOperation;
+
 use super::schedule::StaticSchedule;
 use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
 use super::StreamAccessKind;
@@ -44,6 +46,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             sliding_windows,
             instance_aggregations,
             all_aggregations,
+            predictions,
             triggers,
             global_tags,
         } = value;
@@ -186,6 +189,11 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             )
             .collect::<Result<_, _>>()?;
 
+        let predictions = predictions
+                    .into_iter()
+                    .map(|pred| Ok((pred.reference.into(), StreamIr::lower_prediction(pred)?)))
+                    .collect::<Result<_, _>>()?;
+
         let triggers = triggers
             .into_iter()
             .map(|t| (t.output_reference, t.trigger_reference))
@@ -203,6 +211,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             accessed_by,
             global_tags,
             stream_tags,
+            predictions,
         })
     }
 }
@@ -594,6 +603,27 @@ impl StreamIr {
             origin: origin.into(),
         })
     }
+
+    fn lower_prediction(
+        predictions: mir::PredictionOperation,
+    ) -> Result<PredictionOperation, LoweringError> {
+        let mir::PredictionOperation {
+            target,
+            caller,
+            reference,
+            over,
+            pred,
+            future,
+        } = predictions;
+        Ok(PredictionOperation {
+            wref: reference.into(),
+            target,
+            caller,
+            over,
+            pred,
+            future,
+        })
+    }
 }
 
 impl Stmt {
@@ -736,6 +766,7 @@ impl From<mir::WindowReference> for WindowReference {
             mir::WindowReference::Discrete(i) => WindowReference::Discrete(i),
             mir::WindowReference::Instance(i) => WindowReference::Instance(i),
             mir::WindowReference::All(i) => WindowReference::All(i),
+            mir::WindowReference::Predict(i) => WindowReference::Predict(i),
         }
     }
 }
@@ -803,6 +834,7 @@ impl From<mir::StreamAccessKind> for StreamAccessKind {
             mir::StreamAccessKind::AllAggregation(window_reference) => {
                 Self::AllAggregation(window_reference.into())
             }
+            mir::StreamAccessKind::Predict(predict) => Self::Predict(predict.into()),
         }
     }
 }

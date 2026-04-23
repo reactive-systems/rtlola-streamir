@@ -409,6 +409,7 @@ impl Rewriter {
                 accessed_by,
                 global_tags,
                 stream_tags,
+                predictions,
             } = ir;
 
             let (sr2memory, cs_memory) =
@@ -427,6 +428,7 @@ impl Rewriter {
                 accessed_by,
                 global_tags,
                 stream_tags,
+                predictions,
             };
             let ChangeSet {
                 local_change,

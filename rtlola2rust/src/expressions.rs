@@ -15,10 +15,7 @@ use rtlola_streamir::{
         types::TypeFormatter,
     },
     ir::{
-        expressions::{Expr, Function, Operator},
-        memory::Parameter,
-        windows::{InstanceSelection, WindowKind},
-        StreamReference, Type, WindowReference,
+        StreamReference, Type, WindowReference, expressions::{Expr, Function, Operator, PredictionFunction}, memory::Parameter, windows::{InstanceSelection, WindowKind}
     },
 };
 use sync::SyncAccess;
@@ -64,6 +61,18 @@ impl DefaultExprFormatter for RustFormatter {
         let default = self.expr(default);
         let hold = self.call_self_function(hold, &parameters);
         format!("{hold}?.unwrap_or({default})")
+    }
+
+    fn predict_access(
+            &self, 
+            _sr: StreamReference, 
+            _over: u32,
+            _pred: PredictionFunction,
+            _future: std::time::Duration,
+            _default: Expr,
+            _parameters: Vec<Expr>,
+        ) -> String {
+        unimplemented!()
     }
 
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {

@@ -1,6 +1,10 @@
 //! Contains the internal representation of stream expressions inside the StreamIR
 
+use std::time::Duration;
+
 use rtlola_frontend::mir::{IntTy, Type, UIntTy};
+
+pub use rtlola_frontend::mir::PredictionFunction;
 
 use super::{StreamReference, WindowReference};
 
@@ -77,6 +81,17 @@ pub enum ExprKind {
         parameters: Vec<Expr>,
         /// the default value (for e.g. average, min max window operations)
         default: Option<Box<Expr>>,
+    },
+    /// A predict access to a stream
+    PredictAccess {
+        /// the target of the access
+        target: StreamReference,
+        /// the window reference of the prediction
+        predict: WindowReference,
+        /// the default value of the access
+        default: Box<Expr>,
+        /// and these parameters
+        parameters: Vec<Expr>,
     },
     /// The cast to another type
     Cast(Type, Box<Expr>),
@@ -346,6 +361,11 @@ impl Expr {
                 window: _,
                 parameters,
                 default: Some(default),
+            }
+            | ExprKind::PredictAccess {
+                default, 
+                parameters,
+                .. 
             }
             | ExprKind::OffsetStreamAccess {
                 target: _,

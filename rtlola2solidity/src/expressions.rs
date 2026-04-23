@@ -11,7 +11,7 @@ use rtlola_streamir::{
         types::TypeFormatter,
     },
     ir::{
-        expressions::Expr, IntTy, OutputReference, StreamReference, Type, UIntTy, WindowReference,
+        IntTy, OutputReference, StreamReference, Type, UIntTy, WindowReference, expressions::{Expr, PredictionFunction}
     },
 };
 use std::fmt::Write;
@@ -60,6 +60,18 @@ impl DefaultExprFormatter for SolidityFormatter {
                 .chain(["0".into(), self.expr(default)])
                 .collect(),
         )
+    }
+
+    fn predict_access(
+            &self, 
+            _sr: StreamReference, 
+            _over: u32,
+            _pred: PredictionFunction,
+            _future: std::time::Duration,
+            _default: Expr,
+            _parameters: Vec<Expr>,
+        ) -> String {
+        unimplemented!()
     }
 
     fn get_access(&self, _sr: StreamReference, _default: Expr, _parameters: Vec<Expr>) -> String {

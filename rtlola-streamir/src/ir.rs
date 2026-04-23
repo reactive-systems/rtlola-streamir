@@ -23,6 +23,8 @@ pub use print::DebugFormatter;
 pub use rtlola_frontend::mir::{FixedTy, FloatTy, IntTy, Type, UIntTy};
 pub use schedule::{Deadline, StaticSchedule, Task};
 
+use crate::ir::windows::PredictionOperation;
+
 #[cfg(test)]
 pub(crate) mod parse;
 
@@ -51,6 +53,7 @@ pub struct StreamIr {
     pub stream_tags: HashMap<StreamReference, Tags>,
     /// The global annotations at the top of the specification
     pub global_tags: Tags,
+    pub predictions: HashMap<WindowReference, PredictionOperation>,
 }
 
 pub(crate) type Tags = HashMap<String, Option<String>>;
@@ -423,6 +426,7 @@ pub enum WindowReference {
     Instance(usize),
     /// The window is an all aggregation
     All(usize),
+    Predict(usize),
 }
 
 impl WindowReference {
@@ -432,14 +436,15 @@ impl WindowReference {
             WindowReference::Sliding(i)
             | WindowReference::Discrete(i)
             | WindowReference::Instance(i)
-            | WindowReference::All(i) => i,
+            | WindowReference::All(i)
+            | WindowReference::Predict(i) => i,
         }
     }
 
     /// Returns whether the window is spawned and closed during runtime
     pub fn needs_spawn(self) -> bool {
         match self {
-            WindowReference::Sliding(_) | WindowReference::All(_) => true,
+            WindowReference::Sliding(_) | WindowReference::All(_) | WindowReference::Predict(_) => true,
             WindowReference::Discrete(_) => unimplemented!(),
             WindowReference::Instance(_) => false,
         }
@@ -535,6 +540,8 @@ pub enum StreamAccessKind {
     Get,
     /// Represents the update check of a stream, if the target received a new value at this timestamp.
     Fresh,
+    ///
+    Predict(WindowReference),
 }
 
 /// Offset used in the lookup expression
