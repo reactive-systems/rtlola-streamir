@@ -616,7 +616,7 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     .query_manager
                     .as_ref()
                     .expect("database has to be given as command line arguments");
-                let sender = manager.prepare_sql(sql, *target, &mem.ty);
+                let sender = manager.prepare_sql(sql, *target, mem.ty.clone());
 
                 let id_counter = Mutex::new(0);
 

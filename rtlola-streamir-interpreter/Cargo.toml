@@ -34,7 +34,7 @@ rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/
   "csv_plugin",
   "log_printer",
 ] }
-rusqlite = { version = "0.39.0", features=["bundled"] }
+rusqlite = { version = "0.39.0", features=["bundled", "column_decltype"] }
 r2d2_sqlite = "0.33.0"
 r2d2 = "0.8.10"
 

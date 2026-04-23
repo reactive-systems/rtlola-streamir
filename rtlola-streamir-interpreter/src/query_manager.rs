@@ -8,8 +8,8 @@ use std::{
 };
 
 use rtlola_io_plugins::value::Value;
-use rtlola_streamir::ir::{InputReference, Type};
-use rusqlite::{params_from_iter, types::ToSqlOutput, Connection, Row, ToSql};
+use rtlola_streamir::ir::{FloatTy, InputReference, IntTy, StreamIr, Type};
+use rusqlite::{params_from_iter, types::ToSqlOutput, Column, Connection, Row, ToSql};
 
 pub(crate) struct QueryManager {
     db: PathBuf,
@@ -42,7 +42,7 @@ impl QueryManager {
         &self,
         sql: &str,
         target: InputReference,
-        target_ty: &Type,
+        target_ty: Type,
     ) -> Sender<QueryCmd> {
         let (sender, receiver) = mpsc::channel();
         let db = self.db.clone();
@@ -57,6 +57,9 @@ impl QueryManager {
             let mut stmt = connection
                 .prepare(&sql)
                 .expect("Error preparing sql statement");
+
+            let columns = stmt.columns();
+            assert_eq!(target_ty, get_input_ty_for_columns(&columns));
 
             while let Ok(QueryCmd::Query(query)) = receiver.recv() {
                 let wrapper = ValueWrapper(&query);
@@ -103,6 +106,24 @@ fn generate_ty_conversion(ty: &Type) -> Box<dyn Fn(&Row) -> Value + Send + Sync>
             Box::new(move |row| Value::Tuple(inner.iter().map(|f| f(row)).collect()))
         }
         other => generate_basic_ty_conversion(other, 0),
+    }
+}
+
+fn get_input_ty_for_columns(columns: &[Column<'_>]) -> Type {
+    match columns.len() {
+        0 => panic!("empty select statement"),
+        1 => get_input_ty_for_column_ty(&columns[0]),
+        2.. => Type::Tuple(columns.iter().map(get_input_ty_for_column_ty).collect()),
+    }
+}
+
+fn get_input_ty_for_column_ty(column: &Column<'_>) -> Type {
+    match column.decl_type() {
+        Some("REAL") => Type::Float(FloatTy::Float64),
+        Some("INTEGER") => Type::Int(IntTy::Int64),
+        Some("TEXT") => Type::String,
+        Some(_) => panic!("unsupported column type"),
+        None => panic!("expression in select statement"),
     }
 }
 
