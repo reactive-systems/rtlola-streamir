@@ -6,6 +6,8 @@ use rtlola_streamir::{
     ir::{expressions::Expr, Guard, LocalFreq, OutputReference, StreamReference},
 };
 
+use crate::queries::QueryInterface;
+
 use super::{Closuregen, EvaluationContext, Event};
 
 type CompiledGuardFn<Event> = Box<dyn Fn(&Event, &mut EvaluationContext) -> bool + Send + Sync>;
@@ -21,7 +23,7 @@ impl<Event> CompiledGuard<Event> {
     }
 }
 
-impl<E: Event + 'static> GuardFormatter for Closuregen<E> {
+impl<E: Event + 'static, I: QueryInterface> GuardFormatter for Closuregen<E, I> {
     type Return = CompiledGuard<E>;
 
     fn stream(&self, sr: StreamReference) -> Self::Return {

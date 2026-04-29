@@ -1,13 +1,15 @@
 use std::{cell::RefCell, collections::HashMap, marker::PhantomData, sync::Arc};
 
-use crate::{monitor::Time, query_manager::QueryManager};
+use crate::{
+    monitor::Time,
+    queries::{QueryInterface, QueryManager},
+};
 use bit_set::BitSet;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{
     memory::Memory as IrMemory, windows::Window, InputReference, LocalFreq, LocalFreqRef,
     OutputReference, StreamReference, WindowReference,
 };
-use rusqlite::Connection;
 
 use crate::{
     memory::{Instance, Memory},
@@ -15,27 +17,27 @@ use crate::{
     schedule::{DeadlineEvent, Schedule, StaticSchedule},
 };
 
-mod expressions;
+pub(crate) mod expressions;
 mod guards;
 pub(crate) mod statements;
 pub(crate) mod windows;
 
-pub(crate) struct Closuregen<E: Event> {
+pub(crate) struct Closuregen<E: Event, I: QueryInterface> {
     pub(crate) sr2memory: HashMap<StreamReference, IrMemory>,
     pub(crate) wref2window: HashMap<WindowReference, Window>,
     pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
     pub(crate) static_schedule: Option<StaticSchedule>,
     phantom: PhantomData<E>,
-    pub(crate) query_manager: Option<QueryManager>,
+    pub(crate) query_manager: Option<QueryManager<I>>,
 }
 
-impl<E: Event> Closuregen<E> {
+impl<E: Event, I: QueryInterface> Closuregen<E, I> {
     pub fn new(
         sr2memory: HashMap<StreamReference, IrMemory>,
         wref2window: HashMap<WindowReference, Window>,
         lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
         static_schedule: Option<StaticSchedule>,
-        query_manager: Option<QueryManager>,
+        query_manager: Option<QueryManager<I>>,
     ) -> Self {
         Self {
             sr2memory,
@@ -47,7 +49,7 @@ impl<E: Event> Closuregen<E> {
         }
     }
 
-    pub fn with_event<O: Event>(self) -> Closuregen<O> {
+    pub fn with_event<O: Event>(self) -> Closuregen<O, I> {
         let Self {
             sr2memory,
             wref2window,

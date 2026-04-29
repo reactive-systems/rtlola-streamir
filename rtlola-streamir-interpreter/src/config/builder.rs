@@ -13,10 +13,11 @@ use rtlola_io_plugins::value::Value;
 use rtlola_io_plugins::{CondDeserialize, CondSerialize};
 use rtlola_streamir::ir::StreamIr;
 use rtlola_streamir::rewrite_rules::RewriteRule;
-use rusqlite::Connection;
 
 use crate::config::error::BuilderError;
 use crate::config::Config;
+use crate::queries::sqlite::SqliteDatabase;
+use crate::queries::QueryInterface;
 use crate::verdict::RawVerdict;
 
 #[derive(Debug, Clone, Copy)]
@@ -32,6 +33,8 @@ pub struct MissingEventFactory;
 #[derive(Debug, Clone, Copy)]
 /// Indication that the [VerdictRepresentation] is missing in the [ConfigBuilder]
 pub struct MissingVerdictRepresentation;
+/// Indication that the [QueryInterface] is missing in the [ConfigBuilder]
+
 /// ConfigBuilder to build a [Config] for a [Monitor]
 #[derive(Debug)]
 pub struct ConfigBuilder<
@@ -40,6 +43,7 @@ pub struct ConfigBuilder<
     EventFactory,
     VerdictRepresentation,
     Ot: OutputTimeRepresentation,
+    Qi,
 > {
     ir: Ir,
     source_time: PhantomData<SourceTime>,
@@ -48,6 +52,7 @@ pub struct ConfigBuilder<
     output_time_representation: PhantomData<Ot>,
     start_time: Option<SystemTime>,
     connection: Option<PathBuf>,
+    interface: PhantomData<Qi>,
 }
 
 impl
@@ -57,6 +62,7 @@ impl
         MissingEventFactory,
         MissingVerdictRepresentation,
         RelativeFloat,
+        SqliteDatabase,
     >
 {
     /// Builds a new [ConfigBuilder].
@@ -69,6 +75,7 @@ impl
             output_time_representation: PhantomData,
             start_time: None,
             connection: None,
+            interface: PhantomData,
         }
     }
 
@@ -86,6 +93,7 @@ impl Default
         MissingEventFactory,
         MissingVerdictRepresentation,
         RelativeFloat,
+        SqliteDatabase,
     >
 {
     fn default() -> Self {
@@ -93,14 +101,14 @@ impl Default
     }
 }
 
-impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
-    ConfigBuilder<MissingIR, SourceTime, EventFactory, VerdictRepresentation, Ot>
+impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
+    ConfigBuilder<MissingIR, SourceTime, EventFactory, VerdictRepresentation, Ot, Qi>
 {
     /// Use an existing [StreamIr] with the configuration
     pub fn with_stream_ir(
         self,
         ir: StreamIr,
-    ) -> ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot> {
+    ) -> ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot, Qi> {
         let ConfigBuilder {
             ir: _,
             source_time,
@@ -109,6 +117,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
             output_time_representation,
             start_time,
             connection,
+            interface,
         } = self;
         ConfigBuilder {
             ir,
@@ -118,6 +127,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
             output_time_representation,
             start_time,
             connection,
+            interface,
         }
     }
 
@@ -126,7 +136,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
         self,
         ir: RtLolaMir,
     ) -> Result<
-        ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot>,
+        ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot, Qi>,
         BuilderError,
     > {
         let streamir: StreamIr = ir.try_into()?;
@@ -138,7 +148,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
         self,
         config: rtlola_frontend::ParserConfig,
     ) -> Result<
-        ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot>,
+        ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot, Qi>,
         BuilderError,
     > {
         let ir = rtlola_frontend::parse(&config)?;
@@ -150,7 +160,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
         self,
         path: PathBuf,
     ) -> Result<
-        ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot>,
+        ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot, Qi>,
         BuilderError,
     > {
         let config = rtlola_frontend::ParserConfig::from_path(path)?;
@@ -162,7 +172,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
         self,
         spec: &str,
     ) -> Result<
-        ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot>,
+        ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot, Qi>,
         BuilderError,
     > {
         let config = rtlola_frontend::ParserConfig::for_string(spec.to_string());
@@ -170,8 +180,8 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
     }
 }
 
-impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
-    ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot>
+impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
+    ConfigBuilder<StreamIr, SourceTime, EventFactory, VerdictRepresentation, Ot, Qi>
 {
     /// Returns the a reference to the [StreamIr]
     pub fn stream_ir(&self) -> &StreamIr {
@@ -190,14 +200,14 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
     }
 }
 
-impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
-    ConfigBuilder<Ir, MissingInputTimeRepresentation, EventFactory, VerdictRepresentation, Ot>
+impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
+    ConfigBuilder<Ir, MissingInputTimeRepresentation, EventFactory, VerdictRepresentation, Ot, Qi>
 {
     /// Sets the format in which the time is given.
     /// For possible formats see the [TimeRepresentation](rtlola_io_plugins::time::TimeRepresentation) trait.
     pub fn source_time<T: TimeRepresentation>(
         self,
-    ) -> ConfigBuilder<Ir, T, EventFactory, VerdictRepresentation, Ot> {
+    ) -> ConfigBuilder<Ir, T, EventFactory, VerdictRepresentation, Ot, Qi> {
         let ConfigBuilder {
             ir,
             source_time: _,
@@ -206,6 +216,7 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         } = self;
         ConfigBuilder {
             ir,
@@ -215,30 +226,33 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         }
     }
 
     /// Sets the input time format to [RealTime]
-    pub fn online(self) -> ConfigBuilder<Ir, RealTime, EventFactory, VerdictRepresentation, Ot> {
+    pub fn online(
+        self,
+    ) -> ConfigBuilder<Ir, RealTime, EventFactory, VerdictRepresentation, Ot, Qi> {
         self.source_time()
     }
 
     /// Sets the input time format to the an offline format
     pub fn offline<T: TimeRepresentation>(
         self,
-    ) -> ConfigBuilder<Ir, T, EventFactory, VerdictRepresentation, Ot> {
+    ) -> ConfigBuilder<Ir, T, EventFactory, VerdictRepresentation, Ot, Qi> {
         self.source_time()
     }
 }
 
-impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
-    ConfigBuilder<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot>
+impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
+    ConfigBuilder<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot, Qi>
 {
     /// Sets the format in which the time is returned.
     /// For possible formats see the [OutputTimeRepresentation](rtlola_io_plugins::time::OutputTimeRepresentation) trait.
     pub fn output_time<T: OutputTimeRepresentation>(
         self,
-    ) -> ConfigBuilder<Ir, SourceTime, EventFactory, VerdictRepresentation, T> {
+    ) -> ConfigBuilder<Ir, SourceTime, EventFactory, VerdictRepresentation, T, Qi> {
         let ConfigBuilder {
             ir,
             source_time,
@@ -247,6 +261,7 @@ impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresen
             output_time_representation: _,
             start_time,
             connection,
+            interface,
         } = self;
         ConfigBuilder {
             ir,
@@ -256,12 +271,13 @@ impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresen
             output_time_representation: PhantomData,
             start_time,
             connection,
+            interface,
         }
     }
 }
 
-impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
-    ConfigBuilder<Ir, SourceTime, MissingEventFactory, VerdictRepresentation, Ot>
+impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
+    ConfigBuilder<Ir, SourceTime, MissingEventFactory, VerdictRepresentation, Ot, Qi>
 {
     /// Use the predefined [ArrayFactory] method to provide inputs to the API.
     pub fn with_array_events<
@@ -270,7 +286,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
         E: TryInto<[Value; N], Error = I> + CondSerialize + CondDeserialize + Send,
     >(
         self,
-    ) -> ConfigBuilder<Ir, SourceTime, ArrayFactory<N, I, E>, VerdictRepresentation, Ot> {
+    ) -> ConfigBuilder<Ir, SourceTime, ArrayFactory<N, I, E>, VerdictRepresentation, Ot, Qi> {
         let ConfigBuilder {
             ir,
             source_time,
@@ -279,6 +295,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         } = self;
 
         ConfigBuilder {
@@ -289,6 +306,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         }
     }
 
@@ -298,7 +316,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
         E: TryInto<Vec<Value>, Error = I> + CondSerialize + CondDeserialize + Send,
     >(
         self,
-    ) -> ConfigBuilder<Ir, SourceTime, VectorFactory<I, E>, VerdictRepresentation, Ot> {
+    ) -> ConfigBuilder<Ir, SourceTime, VectorFactory<I, E>, VerdictRepresentation, Ot, Qi> {
         let ConfigBuilder {
             ir,
             source_time,
@@ -307,6 +325,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         } = self;
 
         ConfigBuilder {
@@ -317,6 +336,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         }
     }
 
@@ -324,7 +344,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
     /// Requires implementing [InputMap] for your type defining how the values of input streams are extracted from it.
     pub fn with_mapped_events<Inner: InputMap>(
         self,
-    ) -> ConfigBuilder<Ir, SourceTime, MappedFactory<Inner>, VerdictRepresentation, Ot> {
+    ) -> ConfigBuilder<Ir, SourceTime, MappedFactory<Inner>, VerdictRepresentation, Ot, Qi> {
         let ConfigBuilder {
             ir,
             source_time,
@@ -333,6 +353,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         } = self;
 
         ConfigBuilder {
@@ -343,13 +364,14 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         }
     }
 
     /// Use a custom input method to provide inputs to the API.
     pub fn with_event_factory<Source: EventFactory>(
         self,
-    ) -> ConfigBuilder<Ir, SourceTime, Source, VerdictRepresentation, Ot> {
+    ) -> ConfigBuilder<Ir, SourceTime, Source, VerdictRepresentation, Ot, Qi> {
         let ConfigBuilder {
             ir,
             source_time,
@@ -358,6 +380,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         } = self;
 
         ConfigBuilder {
@@ -368,17 +391,18 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         }
     }
 }
 
-impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation>
-    ConfigBuilder<Ir, SourceTime, EventFactory, MissingVerdictRepresentation, Ot>
+impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation, Qi>
+    ConfigBuilder<Ir, SourceTime, EventFactory, MissingVerdictRepresentation, Ot, Qi>
 {
     /// Sets the [VerdictRepresentation] for the monitor
     pub fn with_verdict<Verdict: VerdictRepresentation>(
         self,
-    ) -> ConfigBuilder<Ir, SourceTime, EventFactory, Verdict, Ot> {
+    ) -> ConfigBuilder<Ir, SourceTime, EventFactory, Verdict, Ot, Qi> {
         let ConfigBuilder {
             ir,
             source_time,
@@ -387,6 +411,7 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         } = self;
 
         ConfigBuilder {
@@ -397,15 +422,35 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation>
             output_time_representation,
             start_time,
             connection,
+            interface,
         }
     }
 }
 
-impl<S, St, V, Vt: OutputTimeRepresentation> ConfigBuilder<StreamIr, St, S, V, Vt> {
-    pub fn with_connection(self, conn: PathBuf) -> Self {
-        Self {
+impl<S, St, V, Vt: OutputTimeRepresentation, Qi> ConfigBuilder<StreamIr, St, S, V, Vt, Qi> {
+    pub fn with_connection<Q: QueryInterface>(
+        self,
+        conn: PathBuf,
+    ) -> ConfigBuilder<StreamIr, St, S, V, Vt, Q> {
+        let ConfigBuilder {
+            ir,
+            source_time,
+            event_factory,
+            verdict_representation,
+            output_time_representation,
+            start_time,
+            connection: _,
+            interface: _,
+        } = self;
+        ConfigBuilder {
+            ir,
+            source_time,
+            event_factory,
+            verdict_representation,
+            output_time_representation,
+            start_time,
             connection: Some(conn),
-            ..self
+            interface: PhantomData,
         }
     }
 }
@@ -415,9 +460,10 @@ impl<
         St: TimeRepresentation,
         V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
         Vt: OutputTimeRepresentation,
-    > From<ConfigBuilder<StreamIr, St, S, V, Vt>> for Config<S, St, V, Vt>
+        Qi: QueryInterface,
+    > From<ConfigBuilder<StreamIr, St, S, V, Vt, Qi>> for Config<S, St, V, Vt, Qi>
 {
-    fn from(value: ConfigBuilder<StreamIr, St, S, V, Vt>) -> Self {
+    fn from(value: ConfigBuilder<StreamIr, St, S, V, Vt, Qi>) -> Self {
         let ConfigBuilder {
             ir,
             source_time,
@@ -426,6 +472,7 @@ impl<
             output_time_representation,
             start_time,
             connection,
+            interface,
         } = value;
         Self {
             ir,
@@ -435,6 +482,7 @@ impl<
             output_time_representation,
             start_time,
             connection,
+            interface,
         }
     }
 }
@@ -444,10 +492,11 @@ impl<
         St: TimeRepresentation,
         V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
         Vt: OutputTimeRepresentation,
-    > ConfigBuilder<StreamIr, St, S, V, Vt>
+        Qi: QueryInterface,
+    > ConfigBuilder<StreamIr, St, S, V, Vt, Qi>
 {
     /// Converts the [ConfigBuilder] into a [Config]
-    pub fn build(self) -> Config<S, St, V, Vt> {
+    pub fn build(self) -> Config<S, St, V, Vt, Qi> {
         self.into()
     }
 }

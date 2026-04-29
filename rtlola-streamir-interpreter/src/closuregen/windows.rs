@@ -1,6 +1,7 @@
 use std::{fmt::Debug, time::Duration};
 
 use crate::monitor::Time;
+use crate::queries::{self, QueryInterface};
 use aggregations::*;
 use all::AllAggregation;
 use dyn_clone::DynClone;
@@ -115,7 +116,7 @@ macro_rules! construct_sliding_window3 {
     };
 }
 
-impl<E: Event> Closuregen<E> {
+impl<E: Event, I: QueryInterface> Closuregen<E, I> {
     pub(crate) fn sliding_window(&self, window: &Window, ts: Time) -> Box<dyn SlidingWindowTrait> {
         let WindowKind::Sliding {
             duration,
@@ -193,7 +194,7 @@ macro_rules! construct_all_window3 {
     };
 }
 
-impl<E: Event> Closuregen<E> {
+impl<E: Event, I: QueryInterface> Closuregen<E, I> {
     pub(crate) fn all_aggregation(
         &self,
         window: &Window,
@@ -276,7 +277,7 @@ pub(crate) trait InstanceWindowTrait: Debug + Send + Sync {
     fn get_value(&self, ctx: &EvaluationContext<'_>) -> Value;
 }
 
-impl<E: Event + 'static> Closuregen<E> {
+impl<E: Event + 'static, I: QueryInterface> Closuregen<E, I> {
     pub(crate) fn instance_window(&self, window: Window) -> Box<dyn InstanceWindowTrait> {
         let Window {
             wref: _,
@@ -315,7 +316,7 @@ impl CompiledAcceptValues {
     }
 }
 
-impl<E: Event> Closuregen<E> {
+impl<E: Event, I: QueryInterface> Closuregen<E, I> {
     pub(crate) fn accept_values(&self, sr: StreamReference) -> CompiledAcceptValues {
         self.wref2window
             .iter()
@@ -401,7 +402,7 @@ impl<E: Event> Closuregen<E> {
     }
 }
 
-impl<E: Event + 'static> Closuregen<E> {
+impl<E: Event + 'static, I: QueryInterface> Closuregen<E, I> {
     pub(crate) fn compile_instance_spawn(&self, wref: WindowReference) -> CompiledStmt<E> {
         match wref {
             WindowReference::Sliding(idx) => {

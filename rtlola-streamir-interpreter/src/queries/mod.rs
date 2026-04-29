@@ -1,0 +1,196 @@
+pub(crate) mod sqlite;
+
+use std::{
+    path::PathBuf,
+    sync::{
+        mpsc::{self, Receiver, Sender},
+        Arc, Mutex,
+    },
+};
+
+use rtlola_io_plugins::value::Value;
+use rtlola_streamir::ir::{InputReference, Type};
+use thiserror::Error;
+
+use crate::closuregen::expressions::CompiledExpr;
+
+/// The kind of success returned when preparing a query
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrepareQuerySuccess {
+    /// No runtime error can occur for the given query.
+    Safe,
+    /// It is possible that runtime errors can occur.
+    /// Additional safety measures (such as default values) must be taken.
+    Unsafe,
+}
+
+#[derive(Error, Debug)]
+pub enum OpenDatabaseError {
+    #[error("The given database is not supported by the backend")]
+    UnsupportedDatabase,
+    #[error("An error occured opening the database file")]
+    Io(#[from] std::io::Error),
+    #[error("An error occured opening the database: {0}")]
+    Other(String),
+}
+
+/// The kind of error than can happen when preparing a query
+#[derive(Error, Debug)]
+pub enum PrepareQueryError {
+    #[error("The query can not be type checked")]
+    UnsafeQuery,
+    #[error("The query is not supported by the backend")]
+    UnsupportedQuery,
+    #[error("The query contains placeholder which don't support the placeholder types")]
+    WrongPlaceholderTy,
+    #[error("The query produces values which are not compatible with the expected inputs")]
+    WrongTargetTy,
+    #[error("An error occured preparing a query: {0}")]
+    Other(String),
+}
+
+pub trait QueryInterface: Sized + Send + Sync + 'static {
+    /// Create a new query interface for a given database
+    fn new(database_path: PathBuf) -> Result<Self, OpenDatabaseError>;
+
+    /// Is called at the start of the monitor for each `query` call in the specification
+    ///
+    /// # Arguments
+    /// - `query_id`:
+    ///   Is unique for each query function in the specification.
+    ///   Is the same that is passed to [QueryInterface::accept_query] for a given query.
+    /// - `query`: The SQL/query statement of that function.
+    /// - `placeholder_ty`: The types of the placeholder that will be filled during monitoring
+    /// - `target_ty`: The types of the result that is expected by the inputs
+    ///
+    /// # Returns
+    /// Returns a result whether the query was sucessfully registered.
+    /// If it was successful, returns whether there is the options for runtime type errors to occur.
+    fn prepare_query(
+        &mut self,
+        query_id: usize,
+        query: &str,
+        placeholder_ty: Vec<Type>,
+        target_ty: Vec<Type>,
+    ) -> Result<PrepareQuerySuccess, PrepareQueryError>;
+
+    /// Is called for each executed query function during monitoring
+    ///
+    /// # Arguments
+    /// - `query_id`: The id of the query that was registered with [QueryInterface::accept_query].
+    /// - `placeholders`: The values for the placeholders in the query. They match the `placeholder_ty` types given when preparing.
+    fn accept_query(
+        &mut self,
+        query_id: usize,
+        placeholders: Vec<Value>,
+        result_queue: QueryResultSender,
+    );
+
+    /// Is called at the end of the monitor
+    fn finish(&mut self);
+}
+
+pub struct QueryManager<I: QueryInterface> {
+    interface: Arc<Mutex<I>>,
+    result_queue: Sender<(InputReference, Value)>,
+    cur_query_id: Mutex<usize>,
+	allow_unsafe: bool
+}
+
+#[derive(Debug, Clone)]
+pub struct QueryResultSender {
+    sender: Sender<(InputReference, Value)>,
+    input: InputReference,
+    id: usize,
+}
+
+impl QueryResultSender {
+    pub fn send(&self, value: Vec<Value>) -> Result<(), ()> {
+        let value = match value.len() {
+            0 => Value::Tuple(Box::new([])),
+            1 => value.into_iter().next().unwrap(),
+            2.. => Value::Tuple(value.into_boxed_slice()),
+        };
+        self.sender.send((self.input, value)).map_err(|_| ())
+    }
+}
+
+impl<I: QueryInterface> QueryManager<I> {
+    pub(crate) fn new(
+        database_path: PathBuf,
+		allow_unsafe: bool
+    ) -> Result<(Self, Receiver<(InputReference, Value)>), OpenDatabaseError> {
+        let (inputs_sender, inputs_receiver) = mpsc::channel();
+        let interface = I::new(database_path)?;
+        let manager = Self {
+            interface: Arc::new(Mutex::new(interface)),
+            result_queue: inputs_sender,
+            cur_query_id: Mutex::new(0),
+			allow_unsafe
+        };
+        Ok((manager, inputs_receiver))
+    }
+
+    pub(crate) fn prepare_query(
+        &self,
+        query: &str,
+        target: InputReference,
+        target_ty: Type,
+        placeholder_ty: Type,
+        placeholder_expr: CompiledExpr,
+    ) -> Result<CompiledExpr, PrepareQueryError> {
+        let mut cur_query_id = self.cur_query_id.lock().unwrap();
+        let query_id = *cur_query_id;
+        *cur_query_id += 1;
+
+        let mut interface = self.interface.lock().unwrap();
+        let target_ty = Self::unwrap_tuple_ty(target_ty);
+        let placeholder_ty = Self::unwrap_tuple_ty(placeholder_ty);
+        let succ = interface.prepare_query(query_id, query, placeholder_ty, target_ty)?;
+
+		if succ == PrepareQuerySuccess::Unsafe && !self.allow_unsafe {
+			return Err(PrepareQueryError::WrongTargetTy)
+		}
+
+        let interface = self.interface.clone();
+        let sender = self.result_queue.clone();
+
+        let result_id_counter = Mutex::new(0);
+
+        Ok(CompiledExpr::new(move |ctx| {
+            let mut result_id_counter = result_id_counter.lock().unwrap();
+            let id = *result_id_counter;
+            *result_id_counter += 1;
+            let placeholder = placeholder_expr.execute(ctx);
+            let placeholders = Self::unwrap_tuple(placeholder);
+            let result_queue = QueryResultSender {
+                sender: sender.clone(),
+                input: target,
+                id: id,
+            };
+            interface
+                .lock()
+                .unwrap()
+                .accept_query(query_id, placeholders, result_queue);
+            Value::Unsigned(id as u64)
+        }))
+    }
+
+    pub(crate) fn finish(self) {
+        self.interface.lock().unwrap().finish();
+    }
+
+    fn unwrap_tuple_ty(ty: Type) -> Vec<Type> {
+        match ty {
+            Type::Tuple(inner) => inner,
+            other => vec![other],
+        }
+    }
+
+    fn unwrap_tuple(value: Value) -> Vec<Value> {
+        match value {
+            Value::Tuple(inner) => inner.to_vec(),
+            other => vec![other],
+        }
+    }
+}

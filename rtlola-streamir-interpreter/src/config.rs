@@ -11,11 +11,12 @@ use rtlola_streamir::{
     formatter::statements::StmtFormatter, ir::StreamIr, optimize, rewrite_rules::FastGuards,
 };
 use rusqlite::Connection;
+use thiserror::Error;
 
 use crate::{
     closuregen::{Closuregen, InstanceCollection},
     monitor::{Inputs, Monitor},
-    query_manager::QueryManager,
+    queries::{OpenDatabaseError, PrepareQueryError, QueryInterface, QueryManager},
     schedule::{DeadlineEvent, Schedule},
     verdict::{RawVerdict, VerdictFactory},
 };
@@ -29,6 +30,7 @@ pub struct Config<
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation,
+    I,
 > {
     /// The representation of the specification as [StreamIr]
     ir: StreamIr,
@@ -44,25 +46,27 @@ pub struct Config<
     pub start_time: Option<SystemTime>,
 
     connection: Option<PathBuf>,
+    interface: PhantomData<I>,
 }
 
-impl<S, St, V, Vt> Config<S, St, V, Vt>
+impl<S, St, V, Vt, Qi> Config<S, St, V, Vt, Qi>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
+    Qi: QueryInterface,
 {
     /// Transformes the configuration into a [Monitor] using the provided data to setup the input source
     pub fn monitor_with_data(
         self,
         data: S::CreationData,
-    ) -> Result<Monitor<S, St, V, Vt>, EventFactoryError> {
+    ) -> Result<Monitor<S, St, V, Vt, Qi>, BuildMonitorError> {
         Monitor::build(self, data)
     }
 
     /// Transformes the configuration into a [Monitor]
-    pub fn monitor(self) -> Result<Monitor<S, St, V, Vt>, EventFactoryError>
+    pub fn monitor(self) -> Result<Monitor<S, St, V, Vt, Qi>, BuildMonitorError>
     where
         S: EventFactory<CreationData = ()>,
     {
@@ -70,21 +74,32 @@ where
     }
 }
 
-impl<S, St, V, Vt> Monitor<S, St, V, Vt>
+#[derive(Error, Debug)]
+pub enum BuildMonitorError {
+    #[error("Error while building query interface")]
+    QueryInterface(#[from] PrepareQueryError),
+    #[error("Error while building event factory")]
+    EventFactory(#[from] EventFactoryError),
+    #[error("Error opening the database")]
+    OpenDatabase(#[from] OpenDatabaseError),
+}
+
+impl<S, St, V, Vt, Qi> Monitor<S, St, V, Vt, Qi>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
+    Qi: QueryInterface,
 {
     /// Construct a new monitor for the given StreamIR
     ///
     /// Performs partial evaluation to split the IR into event-based and time-based fragment,
     /// and performs JIT compilation of both parts.
     pub(crate) fn build(
-        config: Config<S, St, V, Vt>,
+        config: Config<S, St, V, Vt, Qi>,
         data: S::CreationData,
-    ) -> Result<Self, EventFactoryError> {
+    ) -> Result<Self, BuildMonitorError> {
         let Config {
             ir,
             start_time,
@@ -124,14 +139,14 @@ where
         } = event_based;
 
         let (manager, queue) = if let Some(connection) = connection {
-            let (manager, queue) = QueryManager::new(connection);
+            let (manager, queue) = QueryManager::new(connection, true)?;
             (Some(manager), Some(queue))
         } else {
             (None, None)
         };
 
         // compile the event-based fragment using JIT compilation
-        let event_clouregen = Closuregen::<Inputs>::new(
+        let event_clouregen = Closuregen::<Inputs, Qi>::new(
             sr2memory,
             wref2window,
             lref2lfreq,
@@ -153,6 +168,7 @@ where
         let timed_prog = timed_closuregen.stmt(stmt);
         // And construct the memory (for the time-based fragment, but the memory information is identical to the event-based fragment).
         let memory = timed_closuregen.memory();
+        let manager = timed_closuregen.query_manager;
 
         let fresh_inputs = BitSet::with_capacity(num_inputs);
         let fresh_outputs = BitSet::with_capacity(num_unparameterized_outputs);
@@ -169,13 +185,6 @@ where
         let mut verdict_time_factory = Vt::default();
         let st = source_time.init_start_time(start_time);
         verdict_time_factory.set_start_time(st);
-
-        let query_handles = timed_closuregen
-            .query_manager
-            .map(|m| m.into_handles())
-            .into_iter()
-            .flatten()
-            .collect();
 
         Ok(Self {
             memory,
@@ -196,7 +205,7 @@ where
             verdict_time_factory,
             sr2name,
             query_queue: queue,
-            query_handles,
+            interface: manager,
         })
     }
 }

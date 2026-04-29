@@ -20,7 +20,7 @@ use rtlola_streamir::ir::{InputReference, StreamReference};
 use crate::{
     closuregen::{statements::CompiledStmt, EvaluationContext, InstanceCollection},
     memory::Memory,
-    query_manager::QueryCmd,
+    queries::{QueryInterface, QueryManager},
     schedule::{DeadlineEvent, Schedule},
     verdict::{RawVerdict, VerdictFactory},
 };
@@ -71,7 +71,7 @@ impl Deref for Inputs {
 }
 
 /// Represents the main monitor struct holding the state of the monitor between evaluation cycles
-pub struct Monitor<S, St, V, Vt> {
+pub struct Monitor<S, St, V, Vt, Qi: QueryInterface> {
     /// Holds current and old values of streams and windows
     pub(crate) memory: Memory,
     /// The StreamIR statement evaluating the event-based fragment of the specification
@@ -106,12 +106,12 @@ pub struct Monitor<S, St, V, Vt> {
     pub(crate) sr2name: HashMap<StreamReference, String>,
 
     pub(crate) query_queue: Option<Receiver<(InputReference, Value)>>,
-    pub(crate) query_handles: Vec<(JoinHandle<()>, Sender<QueryCmd>)>,
+    pub(crate) interface: Option<QueryManager<Qi>>,
     /// The representation of the output
     pub(crate) phantom: PhantomData<V>,
 }
 
-impl<S, St, V, Vt> std::fmt::Debug for Monitor<S, St, V, Vt> {
+impl<S, St, V, Vt, Qi: QueryInterface> std::fmt::Debug for Monitor<S, St, V, Vt, Qi> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Monitor")
             .field("memory", &self.memory)
@@ -119,12 +119,13 @@ impl<S, St, V, Vt> std::fmt::Debug for Monitor<S, St, V, Vt> {
     }
 }
 
-impl<S, St, V, Vt> Monitor<S, St, V, Vt>
+impl<S, St, V, Vt, Qi> Monitor<S, St, V, Vt, Qi>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
+    Qi: QueryInterface,
 {
     /// Update the monitor with a new event providing new values to input streams and returns the [Verdicts].
     ///
@@ -183,44 +184,42 @@ where
 
     /// Update all periodic streams that are due until the end time of the monitor.
     pub fn finish(&mut self, ts: St::InnerTime) -> Vec<(Vt::InnerTime, V)> {
-        for (_, sender) in &self.query_handles {
-            sender.send(QueryCmd::Stop).unwrap();
+        if let Some(manager) = self.interface.take() {
+            manager.finish();
         }
         self.accept_time::<true>(ts)
     }
 }
 
-impl<S, St, V, Vt> Monitor<S, St, V, Vt>
+impl<S, St, V, Vt, Qi> Monitor<S, St, V, Vt, Qi>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
+    Qi: QueryInterface,
 {
-    fn eval_queries<const WAIT: bool>(&mut self, ts: Time) -> Vec<V> {
+    fn eval_queries(&mut self, ts: Time) -> Vec<V> {
         let Some(receiver) = self.query_queue.as_ref() else {
             return Vec::new();
         };
 
-        let mut ctx = EvaluationContext::new(
-            ts,
-            &mut self.memory,
-            &mut self.fresh_inputs,
-            &mut self.fresh_outputs,
-            &mut self.spawned_streams,
-            &mut self.closing_streams,
-            &mut self.closing_param_local,
-            &mut self.closing_unparam_local,
-            &mut self.instances,
-            &mut self.schedule,
-        );
-
         let mut verdicts = Vec::new();
-        while let Some((i, value)) = if WAIT {
-            receiver.recv().ok()
-        } else {
-            receiver.try_recv().ok()
-        } {
+        while let Some((i, value)) = receiver.try_recv().ok() {
+            let mut ctx = EvaluationContext::new(
+                ts,
+                &mut self.memory,
+                &mut self.fresh_inputs,
+                &mut self.fresh_outputs,
+                &mut self.spawned_streams,
+                &mut self.closing_streams,
+                &mut self.closing_param_local,
+                &mut self.closing_unparam_local,
+                &mut self.instances,
+                &mut self.schedule,
+            );
+
+            ctx.fresh_inputs.insert(i);
             let mut inputs = vec![None; self.verdict_factory.num_inputs];
             inputs[i] = Some(value);
             self.event_prog.execute(&Inputs(inputs), &mut ctx);
@@ -260,7 +259,7 @@ where
             ctx.clear();
         }
         verdicts.extend(
-            self.eval_queries::<INCLUSIVE>(ts)
+            self.eval_queries(ts)
                 .into_iter()
                 .map(|v| (self.verdict_time_factory.convert_into(ts), v)),
         );
@@ -268,12 +267,13 @@ where
     }
 }
 
-impl<S, St, V, Vt> Monitor<S, St, V, Vt>
+impl<S, St, V, Vt, Qi> Monitor<S, St, V, Vt, Qi>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
+    Qi: QueryInterface,
 {
     /// Returns the name of the stream
     pub fn name(&self, sr: StreamReference) -> Option<&str> {

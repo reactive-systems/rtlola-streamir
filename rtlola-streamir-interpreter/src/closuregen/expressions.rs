@@ -13,14 +13,14 @@ use rtlola_streamir::{
     },
 };
 
-use crate::query_manager::QueryCmd;
+use crate::queries::QueryInterface;
 
 use super::{Closuregen, EvaluationContext, Event};
 
 pub(crate) struct CompiledExpr(Box<dyn Fn(&EvaluationContext) -> Value + Send + Sync>);
 
 impl CompiledExpr {
-    fn new(f: impl Fn(&EvaluationContext) -> Value + 'static + Send + Sync) -> Self {
+    pub(crate) fn new(f: impl Fn(&EvaluationContext) -> Value + 'static + Send + Sync) -> Self {
         Self(Box::new(f))
     }
 
@@ -40,7 +40,7 @@ fn translate_constant(c: Constant) -> Value {
     }
 }
 
-impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
+impl<E: Event + 'static, I: QueryInterface> ExprFormatter for Closuregen<E, I> {
     type Return = CompiledExpr;
 
     fn constant(&self, c: Constant) -> Self::Return {
@@ -595,7 +595,7 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
             }
             Function::Query => {
                 let (sql, with, into) = match args.len() {
-                    2 => (&args[0], None, &args[1]),
+                    2 => unimplemented!(),
                     3 => (&args[0], Some(&args[1]), &args[2]),
                     _ => unreachable!(),
                 };
@@ -616,28 +616,21 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     .query_manager
                     .as_ref()
                     .expect("database has to be given as command line arguments");
-                let sender = manager.prepare_sql(sql, *target, mem.ty.clone());
-
-                let id_counter = Mutex::new(0);
 
                 if let Some(with) = with {
+                    let placeholder_ty = &with.ty;
                     let sql_args = self.expr(with.clone());
-                    CompiledExpr::new(move |ctx| {
-                        let args = sql_args.execute(ctx);
-                        let mut id_counter = id_counter.lock().unwrap();
-                        *id_counter += 1;
-                        sender.send(QueryCmd::Query(args)).unwrap();
-                        Value::Unsigned(*id_counter)
-                    })
+                    manager
+                        .prepare_query(
+                            sql,
+                            *target,
+                            mem.ty.clone(),
+                            placeholder_ty.clone(),
+                            sql_args,
+                        )
+                        .unwrap()
                 } else {
-                    CompiledExpr::new(move |_ctx| {
-                        let mut id_counter = id_counter.lock().unwrap();
-                        *id_counter += 1;
-                        sender
-                            .send(QueryCmd::Query(Value::Tuple(Box::new([]))))
-                            .unwrap();
-                        Value::Unsigned(*id_counter)
-                    })
+                    unimplemented!()
                 }
             }
         }
