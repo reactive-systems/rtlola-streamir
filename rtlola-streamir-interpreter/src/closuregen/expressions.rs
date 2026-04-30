@@ -593,46 +593,40 @@ impl<E: Event + 'static, I: QueryInterface> ExprFormatter for Closuregen<E, I> {
                     }
                 })
             }
-            Function::Query => {
-                let (sql, with, into) = match args.len() {
-                    2 => unimplemented!(),
-                    3 => (&args[0], Some(&args[1]), &args[2]),
-                    _ => unreachable!(),
-                };
+        }
+    }
 
-                let ExprKind::Constant(Constant::Str(sql)) = &sql.kind else {
-                    panic!("string literal required for sql argument in query")
-                };
-                let ExprKind::Constant(Constant::Str(target)) = &into.kind else {
-                    panic!("string literal required for target argument in query")
-                };
-                let Some((StreamReference::In(target), mem)) =
-                    self.sr2memory.iter().find(|(_, m)| &m.name == target)
-                else {
-                    panic!("target argument in squery has to be an input stream")
-                };
+    fn query(
+        &self,
+        target: rtlola_streamir::ir::InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+    ) -> Self::Return {
+        let manager = self
+            .query_manager
+            .as_ref()
+            .expect("database has to be given as command line arguments");
 
-                let manager = self
-                    .query_manager
-                    .as_ref()
-                    .expect("database has to be given as command line arguments");
+        let Type::Tuple(target_ty) = &self.sr2memory.get(&StreamReference::In(target)).unwrap().ty
+        else {
+            unreachable!()
+        };
+        assert_eq!(target_ty.len(), 2);
 
-                if let Some(with) = with {
-                    let placeholder_ty = &with.ty;
-                    let sql_args = self.expr(with.clone());
-                    manager
-                        .prepare_query(
-                            sql,
-                            *target,
-                            mem.ty.clone(),
-                            placeholder_ty.clone(),
-                            sql_args,
-                        )
-                        .unwrap()
-                } else {
-                    unimplemented!()
-                }
-            }
+        if let Some(with) = placeholder {
+            let placeholder_ty = &with.ty;
+            let placeholder_expr = self.expr(*with.clone());
+            manager
+                .prepare_query(
+                    &query,
+                    target,
+                    target_ty[1].clone(),
+                    placeholder_ty.clone(),
+                    placeholder_expr,
+                )
+                .unwrap()
+        } else {
+            unimplemented!()
         }
     }
 }

@@ -40,7 +40,7 @@ pub enum PrepareQueryError {
     #[error("The query can not be type checked")]
     UnsafeQuery,
     #[error("The query is not supported by the backend")]
-    UnsupportedQuery,
+    UnsupportedQuery(Option<String>),
     #[error("The query contains placeholder which don't support the placeholder types")]
     WrongPlaceholderTy,
     #[error("The query produces values which are not compatible with the expected inputs")]
@@ -94,14 +94,15 @@ pub struct QueryManager<I: QueryInterface> {
     interface: Arc<Mutex<I>>,
     result_queue: Sender<(InputReference, Value)>,
     cur_query_id: Mutex<usize>,
-	allow_unsafe: bool
+    allow_unsafe: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct QueryResultSender {
     sender: Sender<(InputReference, Value)>,
     input: InputReference,
-    id: usize,
+    query_stmt_id: usize,
+    query_result_id: usize,
 }
 
 impl QueryResultSender {
@@ -111,6 +112,10 @@ impl QueryResultSender {
             1 => value.into_iter().next().unwrap(),
             2.. => Value::Tuple(value.into_boxed_slice()),
         };
+        let value = Value::Tuple(Box::new([
+            query_result_id(self.query_stmt_id, self.query_result_id),
+            value,
+        ]));
         self.sender.send((self.input, value)).map_err(|_| ())
     }
 }
@@ -118,7 +123,7 @@ impl QueryResultSender {
 impl<I: QueryInterface> QueryManager<I> {
     pub(crate) fn new(
         database_path: PathBuf,
-		allow_unsafe: bool
+        allow_unsafe: bool,
     ) -> Result<(Self, Receiver<(InputReference, Value)>), OpenDatabaseError> {
         let (inputs_sender, inputs_receiver) = mpsc::channel();
         let interface = I::new(database_path)?;
@@ -126,7 +131,7 @@ impl<I: QueryInterface> QueryManager<I> {
             interface: Arc::new(Mutex::new(interface)),
             result_queue: inputs_sender,
             cur_query_id: Mutex::new(0),
-			allow_unsafe
+            allow_unsafe,
         };
         Ok((manager, inputs_receiver))
     }
@@ -148,9 +153,9 @@ impl<I: QueryInterface> QueryManager<I> {
         let placeholder_ty = Self::unwrap_tuple_ty(placeholder_ty);
         let succ = interface.prepare_query(query_id, query, placeholder_ty, target_ty)?;
 
-		if succ == PrepareQuerySuccess::Unsafe && !self.allow_unsafe {
-			return Err(PrepareQueryError::WrongTargetTy)
-		}
+        if succ == PrepareQuerySuccess::Unsafe && !self.allow_unsafe {
+            return Err(PrepareQueryError::WrongTargetTy);
+        }
 
         let interface = self.interface.clone();
         let sender = self.result_queue.clone();
@@ -166,13 +171,14 @@ impl<I: QueryInterface> QueryManager<I> {
             let result_queue = QueryResultSender {
                 sender: sender.clone(),
                 input: target,
-                id: id,
+                query_stmt_id: query_id,
+                query_result_id: id,
             };
             interface
                 .lock()
                 .unwrap()
                 .accept_query(query_id, placeholders, result_queue);
-            Value::Unsigned(id as u64)
+            query_result_id(query_id, id)
         }))
     }
 
@@ -193,4 +199,11 @@ impl<I: QueryInterface> QueryManager<I> {
             other => vec![other],
         }
     }
+}
+
+fn query_result_id(query_stmt_id: usize, query_call_id: usize) -> Value {
+    Value::Tuple(Box::new([
+        Value::Unsigned(query_stmt_id as u64),
+        Value::Unsigned(query_call_id as u64),
+    ]))
 }

@@ -1,7 +1,7 @@
 //! Contains traits for formatting stream expressions in the target language
 
 use itertools::Itertools;
-use rtlola_frontend::mir::{IntTy, Type, UIntTy};
+use rtlola_frontend::mir::{InputReference, IntTy, Type, UIntTy};
 
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Function, Operator},
@@ -84,6 +84,14 @@ pub trait ExprFormatter {
     /// Returns the code, that is used to call a function.
     fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> Self::Return;
 
+    /// Returns the code, that is used for a query call.
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+    ) -> Self::Return;
+
     /// Formats any expression in the target language.
     fn expr(&self, expr: Expr) -> Self::Return {
         match expr.kind {
@@ -132,6 +140,11 @@ pub trait ExprFormatter {
             ExprKind::LambdaParameterAccess(window_reference, idx) => {
                 self.lambda_parameter_access(window_reference, idx)
             }
+            ExprKind::Query {
+                target,
+                query,
+                placeholder,
+            } => self.query(target, query, placeholder),
         }
     }
 }
@@ -226,6 +239,16 @@ where
         let arg_tys = args.iter().map(|e| e.ty.clone()).collect::<Vec<_>>();
         let args = args.into_iter().map(|e| self.expr(e)).join(", ");
         format!("{}({})", self.function(function, &arg_tys, ty), args)
+    }
+
+    /// Returns the code, that is used for a query function
+    fn query(
+        &self,
+        _target: InputReference,
+        _query: String,
+        _placeholder: Option<Box<Expr>>,
+    ) -> String {
+        unimplemented!()
     }
 }
 
@@ -325,6 +348,15 @@ where
 
     fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> Self::Return {
         <Self as DefaultExprFormatter>::function_call(self, function, args, ty)
+    }
+
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+    ) -> Self::Return {
+        <Self as DefaultExprFormatter>::query(self, target, query, placeholder)
     }
 }
 
@@ -678,9 +710,6 @@ pub trait FunctionFormatter {
     /// Returns the name of the log function in the target language.
     fn function_log(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
-    /// Returns the name of the query function in the target language.
-    fn function_query(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
-
     /// Formats a function in the target language.
     fn function(&self, f: Function, arg_ty: &[Type], return_ty: &Type) -> Self::Return {
         match f {
@@ -696,7 +725,6 @@ pub trait FunctionFormatter {
             Function::Max => self.function_max(arg_ty, return_ty),
             Function::Log => self.function_log(arg_ty, return_ty),
             Function::Ln => self.function_ln(arg_ty, return_ty),
-            Function::Query => self.function_query(arg_ty, return_ty),
         }
     }
 }
@@ -762,11 +790,6 @@ pub trait DefaultFunctionFormatter {
     fn function_ln(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "ln".into()
     }
-
-    /// Returns the name of the ln function in the target language.
-    fn function_query(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
-        "query".into()
-    }
 }
 
 impl<X> FunctionFormatter for X
@@ -821,10 +844,6 @@ where
 
     fn function_ln(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
         <Self as DefaultFunctionFormatter>::function_ln(self, arg_ty, areturn_ty)
-    }
-
-    fn function_query(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return {
-        <Self as DefaultFunctionFormatter>::function_query(self, arg_ty, return_ty)
     }
 }
 

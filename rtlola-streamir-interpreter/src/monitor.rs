@@ -184,10 +184,12 @@ where
 
     /// Update all periodic streams that are due until the end time of the monitor.
     pub fn finish(&mut self, ts: St::InnerTime) -> Vec<(Vt::InnerTime, V)> {
+        let mut verdicts = self.accept_time::<true>(ts.clone());
         if let Some(manager) = self.interface.take() {
             manager.finish();
         }
-        self.accept_time::<true>(ts)
+        verdicts.extend(self.accept_time::<true>(ts));
+        verdicts
     }
 }
 

@@ -112,7 +112,6 @@ pub(super) fn convert_stream_expression(
                 "max" => Function::Max,
                 "ln" => Function::Ln,
                 "log" => Function::Log,
-                "query" => Function::Query,
                 name => return Err(LoweringError::UnsupportedFunction(name.into())),
             };
             let args = inner_exps
@@ -135,6 +134,22 @@ pub(super) fn convert_stream_expression(
         }
         mir::ExpressionKind::LambdaParameterAccess { wref, pref } => {
             Ok(ExprKind::LambdaParameterAccess(wref.into(), pref))
+        }
+
+        mir::ExpressionKind::Query {
+            target,
+            query,
+            placeholder,
+        } => {
+            let placeholder = placeholder
+                .map(|p| convert_stream_expression(*p, None))
+                .transpose()?
+                .map(|p| Box::new(p));
+            Ok(ExprKind::Query {
+                target,
+                query,
+                placeholder,
+            })
         }
     }?;
 

@@ -1,6 +1,6 @@
 //! Contains the internal representation of stream expressions inside the StreamIR
 
-use rtlola_frontend::mir::{IntTy, Type, UIntTy};
+use rtlola_frontend::mir::{InputReference, IntTy, Type, UIntTy};
 
 use super::{StreamReference, WindowReference};
 
@@ -90,6 +90,11 @@ pub enum ExprKind {
     TupleAccess(Box<Expr>, usize),
     /// The access to a parameter of a lambda expression
     LambdaParameterAccess(WindowReference, usize),
+    Query {
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+    },
 }
 
 impl std::hash::Hash for ExprKind {
@@ -125,8 +130,6 @@ pub enum Function {
     Ln,
     /// The logarithm to a given base
     Log,
-    /// The query function
-    Query,
 }
 
 /// Represents a constant of a stream expression
@@ -319,6 +322,13 @@ impl Expr {
                 .contains_parameter_access()
                 .or_else(|| cons.contains_parameter_access())
                 .or_else(|| alt.contains_parameter_access()),
+            ExprKind::Query {
+                target: _,
+                query: _,
+                placeholder,
+            } => placeholder
+                .as_ref()
+                .and_then(|p| p.contains_parameter_access()),
             ExprKind::IsFresh {
                 target: _,
                 parameters,

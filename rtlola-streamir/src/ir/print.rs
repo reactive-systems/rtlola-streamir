@@ -502,6 +502,14 @@ impl TypeFormatter for StreamIrPrinter<'_> {
     fn type_vec3(&self) -> Self::Return {
         "Vec3".into()
     }
+
+    fn type_query_id(&self) -> Self::Return {
+        "QueryId".into()
+    }
+
+    fn type_query_status(&self) -> Self::Return {
+        "QueryStatus".into()
+    }
 }
 
 impl StreamIr {

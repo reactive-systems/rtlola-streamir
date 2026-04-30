@@ -41,14 +41,14 @@ impl QueryInterface for SqliteDatabase {
         &mut self,
         query_id: usize,
         query: &str,
-        _placeholder_ty: Vec<Type>,
+        placeholder_ty: Vec<Type>,
         target_ty: Vec<Type>,
     ) -> Result<PrepareQuerySuccess, PrepareQueryError> {
         let connection =
             Connection::open(&self.database_path).expect("error opening database connection");
         let stmt = connection
             .prepare(query)
-            .map_err(|_| PrepareQueryError::UnsupportedQuery)?;
+            .map_err(|e| PrepareQueryError::UnsupportedQuery(Some(e.to_string())))?;
 
         let columns = stmt.columns();
         let res = target_ty
@@ -66,6 +66,10 @@ impl QueryInterface for SqliteDatabase {
                 }
             })?;
 
+        if placeholder_ty.len() != stmt.parameter_count() {
+            return Err(PrepareQueryError::WrongPlaceholderTy);
+        }
+
         let sender = self.spawn_query_thread(query.to_owned(), target_ty);
         self.query_handlers.insert(query_id, sender);
         Ok(res)
@@ -77,9 +81,12 @@ impl QueryInterface for SqliteDatabase {
         placeholder: Vec<Value>,
         result_queue: QueryResultSender,
     ) {
-        self.query_handlers
-            .get(&query_id)
-            .unwrap()
+        let Some(queue) = self.query_handlers.get(&query_id) else {
+            // The monitor is already finished. Then queries are no-ops.
+            // This can happen if a query result triggers another query
+            return;
+        };
+        queue
             .send(QueryCmd::Query {
                 placeholder,
                 result_queue,
