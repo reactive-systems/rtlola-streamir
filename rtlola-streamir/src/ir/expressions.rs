@@ -1,6 +1,6 @@
 //! Contains the internal representation of stream expressions inside the StreamIR
 
-use rtlola_frontend::mir::{InputReference, IntTy, Type, UIntTy};
+use rtlola_frontend::mir::{InputReference, IntTy, QueryStatus, Type, UIntTy};
 
 use super::{StreamReference, WindowReference};
 
@@ -149,6 +149,7 @@ pub enum Constant {
     Float64(f64),
     /// A constant tuple
     Tuple(Vec<Constant>),
+    QueryStatus(QueryStatus),
 }
 
 /// Represents a binary or unary operation in a stream expression

@@ -1,14 +1,11 @@
-use std::{
-    ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub},
-    sync::Mutex,
-};
+use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub};
 
 use ordered_float::NotNan;
-use rtlola_io_plugins::{rtlola_frontend::mir::ExpressionKind, value::Value};
+use rtlola_io_plugins::value::Value;
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
     ir::{
-        expressions::{Constant, Expr, ExprKind, Function, Operator},
+        expressions::{Constant, Expr, Function, Operator},
         OutputReference, StreamReference, Type, WindowReference,
     },
 };
@@ -37,6 +34,7 @@ fn translate_constant(c: Constant) -> Value {
         Constant::Float64(f) | Constant::Float32(f) => Value::Float(NotNan::new(f).unwrap()),
         Constant::Str(s) => Value::Str(s.into_boxed_str()),
         Constant::Tuple(vec) => Value::Tuple(vec.into_iter().map(translate_constant).collect()),
+        Constant::QueryStatus(s) => Value::QueryStatus(s),
     }
 }
 

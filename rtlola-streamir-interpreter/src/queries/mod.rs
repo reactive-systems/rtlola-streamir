@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use rtlola_io_plugins::value::Value;
+use rtlola_io_plugins::{rtlola_frontend::mir::QueryStatus, value::Value};
 use rtlola_streamir::ir::{InputReference, Type};
 use thiserror::Error;
 
@@ -84,6 +84,7 @@ pub trait QueryInterface: Sized + Send + Sync + 'static {
         query_id: usize,
         placeholders: Vec<Value>,
         result_queue: QueryResultSender,
+        status_signal: StatusSignal,
     );
 
     /// Is called at the end of the monitor
@@ -95,6 +96,7 @@ pub struct QueryManager<I: QueryInterface> {
     result_queue: Sender<(InputReference, Value)>,
     cur_query_id: Mutex<usize>,
     allow_unsafe: bool,
+    query_status_stream: Option<InputReference>,
 }
 
 #[derive(Debug, Clone)]
@@ -120,10 +122,42 @@ impl QueryResultSender {
     }
 }
 
+pub struct StatusSignal {
+    sender: Sender<(InputReference, Value)>,
+    result_target: Option<InputReference>,
+    query_stmt_id: usize,
+    query_result_id: usize,
+}
+
+impl StatusSignal {
+    pub fn finished_successfully(self) {
+        self.send_status(QueryStatus::Finished)
+    }
+
+    pub fn error(self) {
+        self.send_status(QueryStatus::Error)
+    }
+
+    fn send_status(self, status: QueryStatus) {
+        if let Some(result_target) = self.result_target {
+            self.sender
+                .send((
+                    result_target,
+                    Value::Tuple(Box::new([
+                        query_result_id(self.query_stmt_id, self.query_result_id),
+                        Value::QueryStatus(status),
+                    ])),
+                ))
+                .unwrap()
+        }
+    }
+}
+
 impl<I: QueryInterface> QueryManager<I> {
     pub(crate) fn new(
         database_path: PathBuf,
         allow_unsafe: bool,
+        query_status_stream: Option<InputReference>,
     ) -> Result<(Self, Receiver<(InputReference, Value)>), OpenDatabaseError> {
         let (inputs_sender, inputs_receiver) = mpsc::channel();
         let interface = I::new(database_path)?;
@@ -132,6 +166,7 @@ impl<I: QueryInterface> QueryManager<I> {
             result_queue: inputs_sender,
             cur_query_id: Mutex::new(0),
             allow_unsafe,
+            query_status_stream,
         };
         Ok((manager, inputs_receiver))
     }
@@ -159,6 +194,7 @@ impl<I: QueryInterface> QueryManager<I> {
 
         let interface = self.interface.clone();
         let sender = self.result_queue.clone();
+        let status_stream = self.query_status_stream.clone();
 
         let result_id_counter = Mutex::new(0);
 
@@ -174,10 +210,18 @@ impl<I: QueryInterface> QueryManager<I> {
                 query_stmt_id: query_id,
                 query_result_id: id,
             };
-            interface
-                .lock()
-                .unwrap()
-                .accept_query(query_id, placeholders, result_queue);
+            let status_signal = StatusSignal {
+                sender: sender.clone(),
+                result_target: status_stream,
+                query_stmt_id: query_id,
+                query_result_id: id,
+            };
+            interface.lock().unwrap().accept_query(
+                query_id,
+                placeholders,
+                result_queue,
+                status_signal,
+            );
             query_result_id(query_id, id)
         }))
     }

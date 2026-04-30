@@ -8,7 +8,10 @@ use rtlola_io_plugins::{
     time::{OutputTimeRepresentation, TimeRepresentation},
 };
 use rtlola_streamir::{
-    formatter::statements::StmtFormatter, ir::StreamIr, optimize, rewrite_rules::FastGuards,
+    formatter::statements::StmtFormatter,
+    ir::{StreamIr, Type},
+    optimize,
+    rewrite_rules::FastGuards,
 };
 use rusqlite::Connection;
 use thiserror::Error;
@@ -82,6 +85,8 @@ pub enum BuildMonitorError {
     EventFactory(#[from] EventFactoryError),
     #[error("Error opening the database")]
     OpenDatabase(#[from] OpenDatabaseError),
+    #[error("Faulty query status annotation")]
+    InvalidQueryStatus(&'static str),
 }
 
 impl<S, St, V, Vt, Qi> Monitor<S, St, V, Vt, Qi>
@@ -135,11 +140,36 @@ where
             sr2memory,
             wref2window,
             lref2lfreq,
+            stream_tags,
             ..
         } = event_based;
 
+        let query_status_stream = stream_tags
+            .iter()
+            .find_map(|(sr, tags)| tags.get("query_status").map(|s| (sr, s)));
+        let query_status_stream = if let Some((sr, value)) = query_status_stream {
+            if value.is_some() {
+                return Err(BuildMonitorError::InvalidQueryStatus(
+                    "The query status tag can not have an associated value",
+                ));
+            }
+            if sr.is_output() {
+                return Err(BuildMonitorError::InvalidQueryStatus(
+                    "The query status tag was annotated to an output",
+                ));
+            }
+            if sr2memory[sr].ty != Type::Tuple(vec![Type::QueryId, Type::QueryStatus]) {
+                return Err(BuildMonitorError::InvalidQueryStatus(
+                    "The query status tag did not have the correct type",
+                ));
+            }
+            Some(sr.in_ix())
+        } else {
+            None
+        };
+
         let (manager, queue) = if let Some(connection) = connection {
-            let (manager, queue) = QueryManager::new(connection, true)?;
+            let (manager, queue) = QueryManager::new(connection, true, query_status_stream)?;
             (Some(manager), Some(queue))
         } else {
             (None, None)

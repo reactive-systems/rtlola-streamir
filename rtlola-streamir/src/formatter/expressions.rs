@@ -1,7 +1,7 @@
 //! Contains traits for formatting stream expressions in the target language
 
 use itertools::Itertools;
-use rtlola_frontend::mir::{InputReference, IntTy, Type, UIntTy};
+use rtlola_frontend::mir::{InputReference, IntTy, QueryStatus, Type, UIntTy};
 
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Function, Operator},
@@ -873,6 +873,8 @@ pub trait ConstantFormatter {
     /// Returns the Self::Return that the given language uses to format the tuple
     fn constant_tuple(&self, f: Vec<Constant>) -> Self::Return;
 
+    fn constant_query_status(&self, status: QueryStatus) -> Self::Return;
+
     /// Formats a constant in the target language.
     fn constant(&self, c: Constant) -> Self::Return {
         match c {
@@ -883,6 +885,7 @@ pub trait ConstantFormatter {
             Constant::Float32(f) => self.constant_float32(f),
             Constant::Float64(f) => self.constant_float64(f),
             Constant::Tuple(constants) => self.constant_tuple(constants),
+            Constant::QueryStatus(query_status) => self.constant_query_status(query_status),
         }
     }
 }
@@ -931,6 +934,10 @@ where
         let fields = f.into_iter().map(|v| self.constant(v)).join(", ");
         format!("({})", fields)
     }
+
+    fn constant_query_status(&self, status: QueryStatus) -> String {
+        format!("QueryStatus::{status}")
+    }
 }
 
 impl<X> ConstantFormatter for X
@@ -965,5 +972,9 @@ where
 
     fn constant_tuple(&self, f: Vec<Constant>) -> Self::Return {
         <Self as DefaultConstantFormatter>::constant_tuple(self, f)
+    }
+
+    fn constant_query_status(&self, status: QueryStatus) -> Self::Return {
+        <Self as DefaultConstantFormatter>::constant_query_status(self, status)
     }
 }

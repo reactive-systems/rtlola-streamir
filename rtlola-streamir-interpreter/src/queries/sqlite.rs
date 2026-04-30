@@ -11,12 +11,14 @@ use rusqlite::{params_from_iter, Column, Connection, Row};
 
 use crate::queries::{
     OpenDatabaseError, PrepareQueryError, PrepareQuerySuccess, QueryInterface, QueryResultSender,
+    StatusSignal,
 };
 
 enum QueryCmd {
     Query {
         placeholder: Vec<Value>,
         result_queue: QueryResultSender,
+        status_signal: StatusSignal,
     },
     Stop,
 }
@@ -80,6 +82,7 @@ impl QueryInterface for SqliteDatabase {
         query_id: usize,
         placeholder: Vec<Value>,
         result_queue: QueryResultSender,
+        status_signal: StatusSignal,
     ) {
         let Some(queue) = self.query_handlers.get(&query_id) else {
             // The monitor is already finished. Then queries are no-ops.
@@ -90,6 +93,7 @@ impl QueryInterface for SqliteDatabase {
             .send(QueryCmd::Query {
                 placeholder,
                 result_queue,
+                status_signal,
             })
             .unwrap();
     }
@@ -117,6 +121,7 @@ impl SqliteDatabase {
                     QueryCmd::Query {
                         placeholder,
                         result_queue,
+                        status_signal,
                     } => {
                         let params: Vec<_> = placeholder.iter().map(value_to_sqlite).collect();
                         for result in stmt
@@ -127,6 +132,7 @@ impl SqliteDatabase {
                         {
                             result_queue.send(result.unwrap()).unwrap()
                         }
+                        status_signal.finished_successfully();
                     }
                     QueryCmd::Stop => break,
                 }
