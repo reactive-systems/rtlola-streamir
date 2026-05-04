@@ -15,7 +15,7 @@ use rtlola_streamir::{
         types::TypeFormatter,
     },
     ir::{
-        expressions::{Expr, Function, Operator},
+        expressions::{Constant, Expr, ExprKind, Function, Operator},
         memory::Parameter,
         windows::{InstanceSelection, WindowKind},
         StreamReference, Type, WindowReference,
@@ -248,6 +248,17 @@ impl DefaultExprFormatter for RustFormatter {
             Function::Log => {
                 let [lhs, rhs]: [Expr; 2] = args.try_into().unwrap();
                 format!("({}).log({} as f64)", self.expr(lhs), self.expr(rhs))
+            }
+            Function::Format => {
+                let ExprKind::Constant(Constant::Str(fstr)) = &args[0].kind else {
+                    panic!("format string expected to be static");
+                };
+                let fstr = fstr.replace("{{}}", "{}");
+                format!(
+                    "format!(\"{}\", {})",
+                    fstr,
+                    args.into_iter().skip(1).map(|v| self.expr(v)).join(", ")
+                )
             }
         }
     }

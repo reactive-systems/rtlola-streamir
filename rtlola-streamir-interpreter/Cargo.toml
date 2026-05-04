@@ -34,6 +34,7 @@ rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/
   "csv_plugin",
   "log_printer",
 ] }
+string_template = "0.2.1"
 
 [dev-dependencies]
 rtlola-interpreter-macros = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "development" }

@@ -678,6 +678,9 @@ pub trait FunctionFormatter {
     /// Returns the name of the log function in the target language.
     fn function_log(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
+    /// Returns the name of the string format function in the target language.
+    fn function_format(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
+
     /// Formats a function in the target language.
     fn function(&self, f: Function, arg_ty: &[Type], return_ty: &Type) -> Self::Return {
         match f {
@@ -693,6 +696,7 @@ pub trait FunctionFormatter {
             Function::Max => self.function_max(arg_ty, return_ty),
             Function::Log => self.function_log(arg_ty, return_ty),
             Function::Ln => self.function_ln(arg_ty, return_ty),
+            Function::Format => self.function_format(arg_ty, return_ty),
         }
     }
 }
@@ -758,6 +762,11 @@ pub trait DefaultFunctionFormatter {
     fn function_ln(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "ln".into()
     }
+
+    /// Returns the name of the string format function in the target language.
+    fn function_format(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
+        "format".into()
+    }
 }
 
 impl<X> FunctionFormatter for X
@@ -812,6 +821,10 @@ where
 
     fn function_ln(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
         <Self as DefaultFunctionFormatter>::function_ln(self, arg_ty, areturn_ty)
+    }
+
+    fn function_format(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_format(self, arg_ty, return_ty)
     }
 }
 
