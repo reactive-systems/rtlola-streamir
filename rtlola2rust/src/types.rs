@@ -68,4 +68,12 @@ impl TypeFormatter for RustFormatter {
     fn type_vec3(&self) -> Self::Return {
         unimplemented!()
     }
+
+    fn type_query_id(&self) -> Self::Return {
+        todo!()
+    }
+
+    fn type_query_status(&self) -> Self::Return {
+        todo!()
+    }
 }

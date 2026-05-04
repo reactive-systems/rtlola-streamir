@@ -112,6 +112,7 @@ pub(super) fn convert_stream_expression(
                 "max" => Function::Max,
                 "ln" => Function::Ln,
                 "log" => Function::Log,
+                "format" => Function::Format,
                 name => return Err(LoweringError::UnsupportedFunction(name.into())),
             };
             let args = inner_exps

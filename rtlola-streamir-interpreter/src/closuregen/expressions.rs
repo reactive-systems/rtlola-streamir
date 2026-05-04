@@ -5,10 +5,11 @@ use rtlola_io_plugins::value::Value;
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
     ir::{
-        expressions::{Constant, Expr, Function, Operator},
+        expressions::{Constant, Expr, ExprKind, Function, Operator},
         OutputReference, StreamReference, Type, WindowReference,
     },
 };
+use string_template::Template;
 
 use crate::queries::QueryInterface;
 
@@ -589,6 +590,26 @@ impl<E: Event + 'static, I: QueryInterface> ExprFormatter for Closuregen<E, I> {
                         Value::Float(f) => Value::try_from(f.log(base)).unwrap(),
                         v => unreachable!("wrong Value type of {:?}, for function abs", v),
                     }
+                })
+            }
+            Function::Format => {
+                assert!(args.len() > 1);
+                let ExprKind::Constant(Constant::Str(fstr)) = &args[0].kind else {
+                    panic!("format string expected to be static");
+                };
+                let template = Template::new(fstr);
+                let args: Vec<_> = args
+                    .into_iter()
+                    .skip(1)
+                    .map(|e| self.expr(e.clone()))
+                    .collect();
+                CompiledExpr::new(move |ctx| {
+                    let vals = args
+                        .iter()
+                        .map(|exp| exp.execute(ctx).to_string())
+                        .collect::<Vec<_>>();
+                    let vals_ref = vals.iter().map(|s| s.as_str()).collect::<Vec<_>>();
+                    template.render_positional(&vals_ref).into()
                 })
             }
         }
