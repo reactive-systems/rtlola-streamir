@@ -46,8 +46,50 @@ impl QueryInterface for SqliteDatabase {
         placeholder_ty: Vec<Type>,
         target_ty: Vec<Type>,
     ) -> Result<PrepareQuerySuccess, PrepareQueryError> {
-        let connection =
+        let res = self.check_query_types(&query, &target_ty, &placeholder_ty)?;
+        let sender = self.spawn_query_thread(query.to_owned(), target_ty);
+        self.query_handlers.insert(query_id, sender);
+        Ok(res)
+    }
+
+    fn accept_query(
+        &mut self,
+        query_id: usize,
+        placeholder: Vec<Value>,
+        result_queue: QueryResultSender,
+        status_signal: StatusSignal,
+    ) {
+        self.query_handlers
+            .get(&query_id)
+            .unwrap()
+            .send(QueryCmd::Query {
+                placeholder,
+                result_queue,
+                status_signal,
+            })
+            .unwrap();
+    }
+
+    fn finish(&mut self) {
+        for (_, queries) in self.query_handlers.drain() {
+            queries.send(QueryCmd::Stop).unwrap();
+        }
+        for handle in self.join_handles.drain(..) {
+            handle.join().unwrap();
+        }
+    }
+}
+
+impl SqliteDatabase {
+    fn check_query_types(
+        &self,
+        query: &str,
+        target_ty: &[Type],
+        placeholder_ty: &[Type],
+    ) -> Result<PrepareQuerySuccess, PrepareQueryError> {
+        let mut connection =
             Connection::open(&self.database_path).expect("error opening database connection");
+        register_haversine(&mut connection).unwrap();
         let stmt = connection
             .prepare(query)
             .map_err(|e| PrepareQueryError::UnsupportedQuery(Some(e.to_string())))?;
@@ -71,49 +113,15 @@ impl QueryInterface for SqliteDatabase {
         if placeholder_ty.len() != stmt.parameter_count() {
             return Err(PrepareQueryError::WrongPlaceholderTy);
         }
-
-        let sender = self.spawn_query_thread(query.to_owned(), target_ty);
-        self.query_handlers.insert(query_id, sender);
         Ok(res)
     }
 
-    fn accept_query(
-        &mut self,
-        query_id: usize,
-        placeholder: Vec<Value>,
-        result_queue: QueryResultSender,
-        status_signal: StatusSignal,
-    ) {
-        let Some(queue) = self.query_handlers.get(&query_id) else {
-            // The monitor is already finished. Then queries are no-ops.
-            // This can happen if a query result triggers another query
-            return;
-        };
-        queue
-            .send(QueryCmd::Query {
-                placeholder,
-                result_queue,
-                status_signal,
-            })
-            .unwrap();
-    }
-
-    fn finish(&mut self) {
-        for (_, queries) in self.query_handlers.drain() {
-            queries.send(QueryCmd::Stop).unwrap();
-        }
-        for handle in self.join_handles.drain(..) {
-            handle.join().unwrap();
-        }
-    }
-}
-
-impl SqliteDatabase {
     fn spawn_query_thread(&mut self, query: String, target_ty: Vec<Type>) -> Sender<QueryCmd> {
         let (tx, rx) = mpsc::channel();
         let database_path = self.database_path.clone();
         let handle = thread::spawn(move || {
-            let conn = Connection::open(&database_path).unwrap();
+            let mut conn = Connection::open(&database_path).unwrap();
+            register_haversine(&mut conn).unwrap();
             let mut stmt = conn.prepare(&query).unwrap();
 
             while let Ok(cmd) = rx.recv() {
@@ -143,6 +151,30 @@ impl SqliteDatabase {
     }
 }
 
+fn register_haversine(conn: &mut Connection) -> rusqlite::Result<()> {
+    conn.create_scalar_function(
+        "haversine",
+        4,
+        rusqlite::functions::FunctionFlags::SQLITE_UTF8
+            | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let lat1: f64 = ctx.get(0)?;
+            let lon1: f64 = ctx.get(1)?;
+            let lat2: f64 = ctx.get(2)?;
+            let lon2: f64 = ctx.get(3)?;
+
+            let r = 6371.0_f64;
+            let dlat = (lat2 - lat1).to_radians();
+            let dlon = (lon2 - lon1).to_radians();
+            let a = (dlat / 2.0).sin().powi(2)
+                + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
+            let c = 2.0 * a.sqrt().asin();
+            Ok(r * c)
+        },
+    )?;
+    Ok(())
+}
+
 fn value_to_sqlite(v: &Value) -> rusqlite::types::Value {
     match v {
         Value::Unsigned(u) => rusqlite::types::Value::Integer(*u as i64),
@@ -163,6 +195,7 @@ fn row_to_values(row: &Row, target_ty: &[Type]) -> Vec<Value> {
             Type::Int(_) => Value::Signed(row.get::<_, i64>(i).unwrap()),
             Type::UInt(_) => Value::Unsigned(row.get::<_, u32>(i).unwrap() as u64),
             Type::Float(_) => Value::Float(row.get::<_, f64>(i).unwrap().try_into().unwrap()),
+            Type::String => Value::Str(row.get::<_, String>(i).unwrap().into_boxed_str()),
             _ => unimplemented!(),
         })
         .collect()
