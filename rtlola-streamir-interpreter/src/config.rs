@@ -48,7 +48,7 @@ pub struct Config<
     /// The start time to assume
     pub start_time: Option<SystemTime>,
 
-    connection: Option<PathBuf>,
+    connection: Option<String>,
     interface: PhantomData<I>,
 }
 

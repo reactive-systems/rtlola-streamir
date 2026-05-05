@@ -51,7 +51,7 @@ pub struct ConfigBuilder<
     verdict_representation: PhantomData<VerdictRepresentation>,
     output_time_representation: PhantomData<Ot>,
     start_time: Option<SystemTime>,
-    connection: Option<PathBuf>,
+    connection: Option<String>,
     interface: PhantomData<Qi>,
 }
 
@@ -428,10 +428,7 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation, Qi>
 }
 
 impl<S, St, V, Vt: OutputTimeRepresentation, Qi> ConfigBuilder<StreamIr, St, S, V, Vt, Qi> {
-    pub fn with_connection<Q: QueryInterface>(
-        self,
-        conn: PathBuf,
-    ) -> ConfigBuilder<StreamIr, St, S, V, Vt, Q> {
+    pub fn with_connection(self, conn: String) -> ConfigBuilder<StreamIr, St, S, V, Vt, Qi> {
         let ConfigBuilder {
             ir,
             source_time,
@@ -450,6 +447,31 @@ impl<S, St, V, Vt: OutputTimeRepresentation, Qi> ConfigBuilder<StreamIr, St, S, 
             output_time_representation,
             start_time,
             connection: Some(conn),
+            interface: PhantomData,
+        }
+    }
+
+    pub fn with_database_interface<I: QueryInterface>(
+        self,
+    ) -> ConfigBuilder<StreamIr, St, S, V, Vt, I> {
+        let ConfigBuilder {
+            ir,
+            source_time,
+            event_factory,
+            verdict_representation,
+            output_time_representation,
+            start_time,
+            connection,
+            interface: _,
+        } = self;
+        ConfigBuilder {
+            ir,
+            source_time,
+            event_factory,
+            verdict_representation,
+            output_time_representation,
+            start_time,
+            connection,
             interface: PhantomData,
         }
     }

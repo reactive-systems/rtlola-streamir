@@ -1,4 +1,5 @@
-pub(crate) mod sqlite;
+pub mod sqlite;
+pub mod tile38;
 
 use std::{
     path::PathBuf,
@@ -51,7 +52,7 @@ pub enum PrepareQueryError {
 
 pub trait QueryInterface: Sized + Send + Sync + 'static {
     /// Create a new query interface for a given database
-    fn new(database_path: PathBuf) -> Result<Self, OpenDatabaseError>;
+    fn new(database_path: String) -> Result<Self, OpenDatabaseError>;
 
     /// Is called at the start of the monitor for each `query` call in the specification
     ///
@@ -88,7 +89,7 @@ pub trait QueryInterface: Sized + Send + Sync + 'static {
     );
 
     /// Is called at the end of the monitor
-    fn finish(&mut self);
+    fn finish(&mut self) {}
 }
 
 pub struct QueryManager<I: QueryInterface> {
@@ -155,7 +156,7 @@ impl StatusSignal {
 
 impl<I: QueryInterface> QueryManager<I> {
     pub(crate) fn new(
-        database_path: PathBuf,
+        database_path: String,
         allow_unsafe: bool,
         query_status_stream: Option<InputReference>,
     ) -> Result<(Self, Receiver<(InputReference, Value)>), OpenDatabaseError> {

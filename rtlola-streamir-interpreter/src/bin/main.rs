@@ -15,6 +15,9 @@ use rtlola_io_plugins::outputs::{
 use rtlola_io_plugins::rtlola_frontend::{self, RtLolaMir};
 use rtlola_io_plugins::time::RelativeFloat;
 use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
+use rtlola_streamir_interpreter::queries::{
+    sqlite::SqliteDatabase, tile38::Tile38Database, QueryInterface,
+};
 use rusqlite::Connection;
 use termcolor::Ansi;
 
@@ -31,7 +34,15 @@ struct Args {
     #[arg(long, value_enum, default_value_t=OutputFormat::Logger)]
     output_format: OutputFormat,
     #[arg(long)]
-    database: Option<PathBuf>,
+    database: Option<String>,
+    #[arg(long)]
+    database_backend: DatabaseBackend,
+}
+
+#[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
+enum DatabaseBackend {
+    Sqlite,
+    Tile38,
 }
 
 #[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
@@ -71,13 +82,13 @@ impl From<Verbosity> for rtlola_io_plugins::outputs::log_printer::Verbosity {
     }
 }
 
-fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
+fn run<Interface: QueryInterface, S: VerdictsSink<TotalIncremental, RelativeFloat>>(
     ir: RtLolaMir,
     mut event_source: CsvEventSource<RelativeFloat>,
     mut verdict_sink: S,
     optimize: bool,
     benchmark: bool,
-    database: Option<PathBuf>,
+    database: Option<String>,
 ) -> anyhow::Result<()> {
     let config = ConfigBuilder::new()
         .offline::<RelativeFloat>()
@@ -94,7 +105,9 @@ fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
         config.with_connection(database)
     } else {
         config
-    };
+    }
+    .with_database_interface::<Interface>();
+
     let mut monitor = config
         .build()
         .monitor_with_data(event_source.init_data()?)
@@ -130,6 +143,29 @@ fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
     Ok(())
 }
 
+macro_rules! database_backend {
+    ($ir:expr, $event_source:expr, $csv_sink:expr, $optimize:expr, $benchmark:expr, $database:expr, $database_backend:expr) => {
+        match $database_backend {
+            DatabaseBackend::Sqlite => run::<SqliteDatabase, _>(
+                $ir,
+                $event_source,
+                $csv_sink,
+                $optimize,
+                $benchmark,
+                $database,
+            ),
+            DatabaseBackend::Tile38 => run::<Tile38Database, _>(
+                $ir,
+                $event_source,
+                $csv_sink,
+                $optimize,
+                $benchmark,
+                $database,
+            ),
+        }
+    };
+}
+
 fn main() -> anyhow::Result<()> {
     let Args {
         spec,
@@ -139,6 +175,7 @@ fn main() -> anyhow::Result<()> {
         optimize,
         output_format,
         database,
+        database_backend,
     } = Args::parse();
     let config = rtlola_frontend::ParserConfig::from_path(spec).unwrap_or_else(|e| {
         eprintln!("{}", e);
@@ -171,7 +208,15 @@ fn main() -> anyhow::Result<()> {
             )
             .unwrap()
             .sink(stdout());
-            run(ir, event_source, logger_sink, optimize, benchmark, database)?;
+            database_backend!(
+                ir,
+                event_source,
+                logger_sink,
+                optimize,
+                benchmark,
+                database,
+                database_backend
+            )?;
         }
         OutputFormat::Csv => {
             let csv_sink = CsvVerdictSink::<RelativeFloat, Stdout>::for_verbosity(
@@ -181,11 +226,27 @@ fn main() -> anyhow::Result<()> {
                 annotations,
             )
             .map_err(|e| anyhow!(e))?;
-            run(ir, event_source, csv_sink, optimize, benchmark, database)?;
+            database_backend!(
+                ir,
+                event_source,
+                csv_sink,
+                optimize,
+                benchmark,
+                database,
+                database_backend
+            )?;
         }
         OutputFormat::Benchmark => {
             let sink = DiscardSink::default();
-            run(ir, event_source, sink, optimize, benchmark, database)?;
+            database_backend!(
+                ir,
+                event_source,
+                sink,
+                optimize,
+                benchmark,
+                database,
+                database_backend
+            )?;
         }
     }
 

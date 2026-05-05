@@ -25,13 +25,13 @@ enum QueryCmd {
 
 #[derive(Debug)]
 pub struct SqliteDatabase {
-    database_path: PathBuf,
+    database_path: String,
     query_handlers: HashMap<usize, Sender<QueryCmd>>,
     join_handles: Vec<JoinHandle<()>>,
 }
 
 impl QueryInterface for SqliteDatabase {
-    fn new(database_path: PathBuf) -> Result<Self, OpenDatabaseError> {
+    fn new(database_path: String) -> Result<Self, OpenDatabaseError> {
         Ok(Self {
             database_path,
             query_handlers: HashMap::new(),
@@ -169,7 +169,7 @@ fn register_haversine(conn: &mut Connection) -> rusqlite::Result<()> {
             let a = (dlat / 2.0).sin().powi(2)
                 + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
             let c = 2.0 * a.sqrt().asin();
-            Ok(r * c)
+            Ok(r * c * 1000.0)
         },
     )?;
     Ok(())
