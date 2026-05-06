@@ -1,6 +1,7 @@
+//! Defines an sqlite3 database interface implementing [QueryInterface]
+
 use std::{
     collections::HashMap,
-    path::PathBuf,
     sync::mpsc::{self, Sender},
     thread::{self, JoinHandle},
 };
@@ -24,6 +25,7 @@ enum QueryCmd {
 }
 
 #[derive(Debug)]
+/// An sqlite3 database interface
 pub struct SqliteDatabase {
     database_path: String,
     query_handlers: HashMap<usize, Sender<QueryCmd>>,

@@ -1,7 +1,7 @@
 use std::{fmt::Debug, time::Duration};
 
 use crate::monitor::Time;
-use crate::queries::{self, QueryInterface};
+use crate::queries::QueryInterface;
 use aggregations::*;
 use all::AllAggregation;
 use dyn_clone::DynClone;

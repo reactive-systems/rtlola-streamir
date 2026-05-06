@@ -620,6 +620,7 @@ impl<E: Event + 'static, I: QueryInterface> ExprFormatter for Closuregen<E, I> {
         target: rtlola_streamir::ir::InputReference,
         query: String,
         placeholder: Option<Box<Expr>>,
+        unchecked: bool,
     ) -> Self::Return {
         let manager = self
             .query_manager
@@ -642,6 +643,7 @@ impl<E: Event + 'static, I: QueryInterface> ExprFormatter for Closuregen<E, I> {
                     target_ty[1].clone(),
                     placeholder_ty.clone(),
                     placeholder_expr,
+                    unchecked,
                 )
                 .unwrap()
         } else {

@@ -18,7 +18,6 @@ use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
 use rtlola_streamir_interpreter::queries::{
     sqlite::SqliteDatabase, tile38::Tile38Database, QueryInterface,
 };
-use rusqlite::Connection;
 use termcolor::Ansi;
 
 #[derive(Parser, Debug, Clone)]

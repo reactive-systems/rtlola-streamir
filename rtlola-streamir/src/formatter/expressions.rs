@@ -90,6 +90,7 @@ pub trait ExprFormatter {
         target: InputReference,
         query: String,
         placeholder: Option<Box<Expr>>,
+        unchecked: bool,
     ) -> Self::Return;
 
     /// Formats any expression in the target language.
@@ -144,7 +145,8 @@ pub trait ExprFormatter {
                 target,
                 query,
                 placeholder,
-            } => self.query(target, query, placeholder),
+                unchecked,
+            } => self.query(target, query, placeholder, unchecked),
         }
     }
 }
@@ -247,6 +249,7 @@ where
         _target: InputReference,
         _query: String,
         _placeholder: Option<Box<Expr>>,
+        _unchecked: bool,
     ) -> String {
         unimplemented!()
     }
@@ -355,8 +358,9 @@ where
         target: InputReference,
         query: String,
         placeholder: Option<Box<Expr>>,
+        unchecked: bool,
     ) -> Self::Return {
-        <Self as DefaultExprFormatter>::query(self, target, query, placeholder)
+        <Self as DefaultExprFormatter>::query(self, target, query, placeholder, unchecked)
     }
 }
 
@@ -886,6 +890,7 @@ pub trait ConstantFormatter {
     /// Returns the Self::Return that the given language uses to format the tuple
     fn constant_tuple(&self, f: Vec<Constant>) -> Self::Return;
 
+    /// Returns the Self::Return that the given language uses to format a query status
     fn constant_query_status(&self, status: QueryStatus) -> Self::Return;
 
     /// Formats a constant in the target language.
@@ -948,6 +953,7 @@ where
         format!("({})", fields)
     }
 
+    /// Returns the string that the given language uses to format a query status
     fn constant_query_status(&self, status: QueryStatus) -> String {
         format!("QueryStatus::{status}")
     }

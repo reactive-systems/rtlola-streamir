@@ -1,5 +1,5 @@
 //! Module to configure a [Monitor]
-use std::{marker::PhantomData, path::PathBuf, sync::mpsc, time::SystemTime};
+use std::{marker::PhantomData, time::SystemTime};
 
 use bit_set::BitSet;
 use rtlola_io_plugins::{
@@ -13,7 +13,6 @@ use rtlola_streamir::{
     optimize,
     rewrite_rules::FastGuards,
 };
-use rusqlite::Connection;
 use thiserror::Error;
 
 use crate::{
@@ -78,14 +77,19 @@ where
 }
 
 #[derive(Error, Debug)]
+/// An error that can happen when building the monitor
 pub enum BuildMonitorError {
     #[error("Error while building query interface")]
+    /// There is an error preparing the query interface
     QueryInterface(#[from] PrepareQueryError),
     #[error("Error while building event factory")]
+    /// There is an error with the event factory
     EventFactory(#[from] EventFactoryError),
     #[error("Error opening the database")]
+    /// There is an error opening a database
     OpenDatabase(#[from] OpenDatabaseError),
     #[error("Faulty query status annotation")]
+    /// There is an error with the tags on the query status stream
     InvalidQueryStatus(&'static str),
 }
 
@@ -169,7 +173,7 @@ where
         };
 
         let (manager, queue) = if let Some(connection) = connection {
-            let (manager, queue) = QueryManager::new(connection, true, query_status_stream)?;
+            let (manager, queue) = QueryManager::new(connection, query_status_stream)?;
             (Some(manager), Some(queue))
         } else {
             (None, None)

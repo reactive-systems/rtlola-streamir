@@ -141,6 +141,7 @@ pub(super) fn convert_stream_expression(
             target,
             query,
             placeholder,
+            unchecked,
         } => {
             let placeholder = placeholder
                 .map(|p| convert_stream_expression(*p, None))
@@ -150,6 +151,7 @@ pub(super) fn convert_stream_expression(
                 target,
                 query,
                 placeholder,
+                unchecked,
             })
         }
     }?;

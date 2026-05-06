@@ -1,12 +1,11 @@
+//! Defines methods and interfaces to query databases from the monitor
+
 pub mod sqlite;
 pub mod tile38;
 
-use std::{
-    path::PathBuf,
-    sync::{
-        mpsc::{self, Receiver, Sender},
-        Arc, Mutex,
-    },
+use std::sync::{
+    mpsc::{self, Receiver, Sender},
+    Arc, Mutex,
 };
 
 use rtlola_io_plugins::{rtlola_frontend::mir::QueryStatus, value::Value};
@@ -26,30 +25,40 @@ pub enum PrepareQuerySuccess {
 }
 
 #[derive(Error, Debug)]
+/// An error that can happen when opening a database
 pub enum OpenDatabaseError {
     #[error("The given database is not supported by the backend")]
+    /// The given database is not supported by the backend
     UnsupportedDatabase,
     #[error("An error occured opening the database file")]
+    /// There was an IO error when opening the database file
     Io(#[from] std::io::Error),
     #[error("An error occured opening the database: {0}")]
+    /// Some other error
     Other(String),
 }
 
 /// The kind of error than can happen when preparing a query
 #[derive(Error, Debug)]
 pub enum PrepareQueryError {
-    #[error("The query can not be type checked")]
+    #[error("The query can not be type checked. Must be marked with _unsafe.")]
+    /// The query can not be type checked
     UnsafeQuery,
     #[error("The query is not supported by the backend")]
+    /// The query string is not supported by the backend
     UnsupportedQuery(Option<String>),
     #[error("The query contains placeholder which don't support the placeholder types")]
+    /// The types of the placeholder values does not match the query
     WrongPlaceholderTy,
     #[error("The query produces values which are not compatible with the expected inputs")]
+    /// The types of the target input stream does not match the query
     WrongTargetTy,
     #[error("An error occured preparing a query: {0}")]
+    /// Some other error
     Other(String),
 }
 
+/// Defines the interface to a database backend
 pub trait QueryInterface: Sized + Send + Sync + 'static {
     /// Create a new query interface for a given database
     fn new(database_path: String) -> Result<Self, OpenDatabaseError>;
@@ -92,15 +101,16 @@ pub trait QueryInterface: Sized + Send + Sync + 'static {
     fn finish(&mut self) {}
 }
 
-pub struct QueryManager<I: QueryInterface> {
+pub(crate) struct QueryManager<I: QueryInterface> {
     interface: Arc<Mutex<I>>,
     result_queue: Sender<(InputReference, Value)>,
     cur_query_id: Mutex<usize>,
-    allow_unsafe: bool,
     query_status_stream: Option<InputReference>,
 }
 
 #[derive(Debug, Clone)]
+/// A queue which accepts query results and automatically assigns them to
+/// the corresponding input stream with the corresponding query id
 pub struct QueryResultSender {
     sender: Sender<(InputReference, Value)>,
     input: InputReference,
@@ -109,7 +119,7 @@ pub struct QueryResultSender {
 }
 
 impl QueryResultSender {
-    pub fn send(&self, value: Vec<Value>) -> Result<(), ()> {
+    pub(crate) fn send(&self, value: Vec<Value>) -> Result<(), ()> {
         let value = match value.len() {
             0 => Value::Tuple(Box::new([])),
             1 => value.into_iter().next().unwrap(),
@@ -123,6 +133,8 @@ impl QueryResultSender {
     }
 }
 
+#[derive(Debug, Clone)]
+/// Allows signalling the result of a query operation (whether there was an error or when a query is finished)
 pub struct StatusSignal {
     sender: Sender<(InputReference, Value)>,
     result_target: Option<InputReference>,
@@ -131,10 +143,12 @@ pub struct StatusSignal {
 }
 
 impl StatusSignal {
+    /// Signal that the query finished successfully
     pub fn finished_successfully(self) {
         self.send_status(QueryStatus::Finished)
     }
 
+    /// Signal that an error happened with that query
     pub fn error(self) {
         self.send_status(QueryStatus::Error)
     }
@@ -157,7 +171,6 @@ impl StatusSignal {
 impl<I: QueryInterface> QueryManager<I> {
     pub(crate) fn new(
         database_path: String,
-        allow_unsafe: bool,
         query_status_stream: Option<InputReference>,
     ) -> Result<(Self, Receiver<(InputReference, Value)>), OpenDatabaseError> {
         let (inputs_sender, inputs_receiver) = mpsc::channel();
@@ -166,7 +179,6 @@ impl<I: QueryInterface> QueryManager<I> {
             interface: Arc::new(Mutex::new(interface)),
             result_queue: inputs_sender,
             cur_query_id: Mutex::new(0),
-            allow_unsafe,
             query_status_stream,
         };
         Ok((manager, inputs_receiver))
@@ -179,6 +191,7 @@ impl<I: QueryInterface> QueryManager<I> {
         target_ty: Type,
         placeholder_ty: Type,
         placeholder_expr: CompiledExpr,
+        unchecked: bool,
     ) -> Result<CompiledExpr, PrepareQueryError> {
         let mut cur_query_id = self.cur_query_id.lock().unwrap();
         let query_id = *cur_query_id;
@@ -189,7 +202,7 @@ impl<I: QueryInterface> QueryManager<I> {
         let placeholder_ty = Self::unwrap_tuple_ty(placeholder_ty);
         let succ = interface.prepare_query(query_id, query, placeholder_ty, target_ty)?;
 
-        if succ == PrepareQuerySuccess::Unsafe && !self.allow_unsafe {
+        if succ == PrepareQuerySuccess::Unsafe && !unchecked {
             return Err(PrepareQueryError::WrongTargetTy);
         }
 

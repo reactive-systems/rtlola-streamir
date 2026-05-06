@@ -1,11 +1,6 @@
 //! Module to define the api of the libary
 use std::{
-    collections::HashMap,
-    marker::PhantomData,
-    ops::Deref,
-    sync::mpsc::{Receiver, Sender},
-    thread::JoinHandle,
-    time::Duration,
+    collections::HashMap, marker::PhantomData, ops::Deref, sync::mpsc::Receiver, time::Duration,
 };
 
 use bit_set::BitSet;

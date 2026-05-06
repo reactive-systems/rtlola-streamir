@@ -90,10 +90,16 @@ pub enum ExprKind {
     TupleAccess(Box<Expr>, usize),
     /// The access to a parameter of a lambda expression
     LambdaParameterAccess(WindowReference, usize),
+    /// A query function
     Query {
+        /// The target input of the query
         target: InputReference,
+        /// The query string
         query: String,
+        /// The placeholder expression
         placeholder: Option<Box<Expr>>,
+        /// Whether the query was marked as unchecked
+        unchecked: bool,
     },
 }
 
@@ -151,6 +157,7 @@ pub enum Constant {
     Float64(f64),
     /// A constant tuple
     Tuple(Vec<Constant>),
+    /// A query status
     QueryStatus(QueryStatus),
 }
 
@@ -329,6 +336,7 @@ impl Expr {
                 target: _,
                 query: _,
                 placeholder,
+                unchecked: _,
             } => placeholder
                 .as_ref()
                 .and_then(|p| p.contains_parameter_access()),

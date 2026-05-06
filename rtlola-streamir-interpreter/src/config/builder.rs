@@ -428,6 +428,7 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation, Qi>
 }
 
 impl<S, St, V, Vt: OutputTimeRepresentation, Qi> ConfigBuilder<StreamIr, St, S, V, Vt, Qi> {
+    /// Sets the database connection string
     pub fn with_connection(self, conn: String) -> ConfigBuilder<StreamIr, St, S, V, Vt, Qi> {
         let ConfigBuilder {
             ir,
@@ -451,6 +452,7 @@ impl<S, St, V, Vt: OutputTimeRepresentation, Qi> ConfigBuilder<StreamIr, St, S, 
         }
     }
 
+    /// Sets the type of database interface
     pub fn with_database_interface<I: QueryInterface>(
         self,
     ) -> ConfigBuilder<StreamIr, St, S, V, Vt, I> {
