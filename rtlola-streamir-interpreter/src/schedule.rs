@@ -103,7 +103,7 @@ impl DynamicSchedule {
         has_event
     }
 
-    fn peek_time(&self) -> Option<Time> {
+    pub(crate) fn peek_time(&self) -> Option<Time> {
         self.queue.peek().map(|state| state.time)
     }
 
@@ -167,7 +167,7 @@ impl StaticSchedule {
         })
     }
 
-    fn peek_time(&self) -> Time {
+    pub(crate) fn peek_time(&self) -> Time {
         self.timestamp
     }
 

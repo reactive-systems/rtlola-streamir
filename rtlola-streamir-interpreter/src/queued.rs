@@ -1,0 +1,174 @@
+use std::{
+    sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender},
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+use rtlola_io_plugins::{
+    inputs::{EventFactory, EventFactoryError},
+    outputs::{VerdictRepresentation, Verdicts},
+    time::{OutputTimeRepresentation, TimeRepresentation},
+};
+use thiserror::Error;
+
+use crate::{monitor::Monitor, verdict::RawVerdict};
+
+#[derive(Debug)]
+pub struct QueuedMonitor<T: TimeRepresentation, E: EventFactory> {
+    input_queue: Sender<WorkItem<T, E>>,
+    handle: JoinHandle<Result<(), QueuedMonitorError>>,
+}
+
+enum WorkItem<T: TimeRepresentation, E: EventFactory> {
+    Start,
+    Event(T::InnerTime, E::Record),
+}
+
+#[derive(Error, Debug)]
+pub enum QueuedMonitorError {
+    #[error("An event was send before the monitor was started")]
+    EventBeforeStart,
+    #[error("The monitor was started more than once")]
+    StartedTwice,
+    #[error("Error sending new work item")]
+    SendError,
+    #[error("The queued monitor has crashed")]
+    WorkerCrashed,
+    #[error("An event factory error occured")]
+    EventFactory(#[from] EventFactoryError),
+}
+
+struct Worker<
+    S: EventFactory,
+    St: TimeRepresentation,
+    V: VerdictRepresentation,
+    Vt: OutputTimeRepresentation,
+> {
+    input_queue: Receiver<WorkItem<St, S>>,
+    output_queue: Sender<(Vt::InnerTime, V)>,
+    monitor: Monitor<S, St, V, Vt>,
+}
+
+impl<S, St, V, Vt> Worker<S, St, V, Vt>
+where
+    S: EventFactory,
+    St: TimeRepresentation,
+    V: VerdictRepresentation,
+    Vt: OutputTimeRepresentation,
+{
+    fn wait_for_start(&self) -> Result<Instant, QueuedMonitorError> {
+        match self.input_queue.recv() {
+            Ok(WorkItem::Start) => Ok(Instant::now()),
+            Ok(WorkItem::Event(_, _)) => Err(QueuedMonitorError::EventBeforeStart),
+            Err(_) => todo!(),
+        }
+    }
+}
+
+impl<S, St, V, Vt> Worker<S, St, V, Vt>
+where
+    S: EventFactory,
+    St: TimeRepresentation,
+    V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
+    Vt: OutputTimeRepresentation,
+{
+    fn run(mut self) -> Result<(), QueuedMonitorError> {
+        let start_time = self.wait_for_start()?;
+        let mut wait_time = Duration::new(0, 0);
+
+        loop {
+            let (timed, event) = match self.input_queue.recv_timeout(wait_time) {
+                Ok(WorkItem::Event(ts, event)) => {
+                    let Verdicts { timed, ts, event } = self.monitor.accept_event(event, ts)?;
+                    (timed, Some((ts, event)))
+                }
+                Ok(WorkItem::Start) => return Err(QueuedMonitorError::StartedTwice),
+                Err(RecvTimeoutError::Timeout) => {
+                    let verdict = self.monitor.accept_time::<true>(
+                        self.monitor.source_time.convert_into(start_time.elapsed()),
+                    );
+                    (verdict, None)
+                }
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            };
+            for timed_event in timed {
+                self.output_queue.send(timed_event).unwrap();
+            }
+            if let Some(event) = event {
+                self.output_queue.send(event).unwrap()
+            }
+
+            let dynamic_deadline = self.monitor.schedule.dynamic_schedule.peek_time();
+            let static_deadline = self
+                .monitor
+                .schedule
+                .static_schedule
+                .as_ref()
+                .map(|s| s.peek_time());
+            wait_time = dynamic_deadline
+                .into_iter()
+                .chain(static_deadline)
+                .min()
+                .map(|dl| dl - start_time.elapsed())
+                .unwrap_or_else(|| Duration::new(1000, 0));
+        }
+    }
+}
+
+impl<S, St, V, Vt> Monitor<S, St, V, Vt>
+where
+    S: EventFactory + Send + Sync + 'static,
+    St: TimeRepresentation,
+    V: VerdictRepresentation + for<'a> From<RawVerdict<'a>> + Send + Sync + 'static,
+    Vt: OutputTimeRepresentation,
+{
+    /// Turn the monitor into a queued monitor which automatically evaluates periodic output streams and sends verdicts to a queue
+    pub fn into_queued(self) -> (QueuedMonitor<St, S>, Receiver<(Vt::InnerTime, V)>) {
+        let (input_sender, input_receiver) = channel();
+        let (verdict_sender, verdict_receiver) = channel();
+
+        let worker = Worker {
+            input_queue: input_receiver,
+            output_queue: verdict_sender,
+            monitor: self,
+        };
+
+        let handle = thread::spawn(|| worker.run());
+
+        let queued_monitor = QueuedMonitor {
+            input_queue: input_sender,
+            handle,
+        };
+
+        (queued_monitor, verdict_receiver)
+    }
+}
+
+impl<T: TimeRepresentation, E: EventFactory> QueuedMonitor<T, E> {
+    pub fn accept_event(
+        &self,
+        event: E::Record,
+        ts: T::InnerTime,
+    ) -> Result<(), QueuedMonitorError> {
+        self.input_queue
+            .send(WorkItem::Event(ts, event))
+            .map_err(|_| QueuedMonitorError::SendError)
+    }
+
+    pub fn start(&self) -> Result<(), QueuedMonitorError> {
+        self.input_queue
+            .send(WorkItem::Start)
+            .map_err(|_| QueuedMonitorError::SendError)
+    }
+
+    pub fn end(self) -> Result<(), QueuedMonitorError> {
+        let Self {
+            input_queue,
+            handle,
+        } = self;
+        drop(input_queue);
+        handle
+            .join()
+            .map_err(|_| QueuedMonitorError::WorkerCrashed)?
+    }
+}
