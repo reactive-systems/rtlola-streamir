@@ -1,5 +1,6 @@
 //! Defines methods and interfaces to query databases from the monitor
 
+pub mod bright_sky;
 pub mod sqlite;
 pub mod tile38;
 
@@ -203,7 +204,7 @@ impl<I: QueryInterface> QueryManager<I> {
         let succ = interface.prepare_query(query_id, query, placeholder_ty, target_ty)?;
 
         if succ == PrepareQuerySuccess::Unsafe && !unchecked {
-            return Err(PrepareQueryError::WrongTargetTy);
+            return Err(PrepareQueryError::UnsafeQuery);
         }
 
         let interface = self.interface.clone();

@@ -16,7 +16,7 @@ use rtlola_io_plugins::rtlola_frontend::{self, RtLolaMir};
 use rtlola_io_plugins::time::RelativeFloat;
 use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
 use rtlola_streamir_interpreter::queries::{
-    sqlite::SqliteDatabase, tile38::Tile38Database, QueryInterface,
+    bright_sky::BrightSky, sqlite::SqliteDatabase, tile38::Tile38Database, QueryInterface,
 };
 use termcolor::Ansi;
 
@@ -42,6 +42,7 @@ struct Args {
 enum DatabaseBackend {
     Sqlite,
     Tile38,
+    BrightSky,
 }
 
 #[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
@@ -154,6 +155,14 @@ macro_rules! database_backend {
                 $database,
             ),
             DatabaseBackend::Tile38 => run::<Tile38Database, _>(
+                $ir,
+                $event_source,
+                $csv_sink,
+                $optimize,
+                $benchmark,
+                $database,
+            ),
+            DatabaseBackend::BrightSky => run::<BrightSky, _>(
                 $ir,
                 $event_source,
                 $csv_sink,
