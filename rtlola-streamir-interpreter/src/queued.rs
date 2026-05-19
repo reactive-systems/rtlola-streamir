@@ -11,7 +11,7 @@ use rtlola_io_plugins::{
 };
 use thiserror::Error;
 
-use crate::{monitor::Monitor, verdict::RawVerdict};
+use crate::{config::Config, monitor::Monitor, verdict::RawVerdict};
 
 #[derive(Debug)]
 pub struct QueuedMonitor<T: TimeRepresentation, E: EventFactory> {
@@ -115,25 +115,30 @@ where
     }
 }
 
-impl<S, St, V, Vt> Monitor<S, St, V, Vt>
+impl<S, St, V, Vt> Config<S, St, V, Vt>
 where
-    S: EventFactory + Send + Sync + 'static,
+    S: EventFactory + Send + 'static,
     St: TimeRepresentation,
-    V: VerdictRepresentation + for<'a> From<RawVerdict<'a>> + Send + Sync + 'static,
+    V: VerdictRepresentation + for<'a> From<RawVerdict<'a>> + Send + 'static,
     Vt: OutputTimeRepresentation,
 {
     /// Turn the monitor into a queued monitor which automatically evaluates periodic output streams and sends verdicts to a queue
-    pub fn into_queued(self) -> (QueuedMonitor<St, S>, Receiver<(Vt::InnerTime, V)>) {
+    pub fn into_queued(
+        self,
+        init_data: S::CreationData,
+    ) -> (QueuedMonitor<St, S>, Receiver<(Vt::InnerTime, V)>) {
         let (input_sender, input_receiver) = channel();
         let (verdict_sender, verdict_receiver) = channel();
 
-        let worker = Worker {
-            input_queue: input_receiver,
-            output_queue: verdict_sender,
-            monitor: self,
-        };
-
-        let handle = thread::spawn(|| worker.run());
+        let handle = thread::spawn(move || {
+            let monitor = self.monitor_with_data(init_data).unwrap();
+            let worker = Worker {
+                input_queue: input_receiver,
+                output_queue: verdict_sender,
+                monitor,
+            };
+            worker.run()
+        });
 
         let queued_monitor = QueuedMonitor {
             input_queue: input_sender,
