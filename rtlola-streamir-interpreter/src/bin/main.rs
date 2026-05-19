@@ -1,7 +1,7 @@
 use std::io::{stdout, Stdout};
 use std::path::PathBuf;
-use std::ptr;
 use std::time::{Duration, Instant};
+use std::{ptr, thread};
 
 use anyhow::{anyhow, Context};
 use clap::{Parser, ValueEnum};
@@ -23,7 +23,8 @@ use termcolor::Ansi;
 #[derive(Parser, Debug, Clone)]
 struct Args {
     spec: PathBuf,
-    trace: PathBuf,
+    #[arg(long)]
+    trace: Option<PathBuf>,
     #[arg(short, long, value_enum, default_value_t=Verbosity::Outputs)]
     verbosity: Verbosity,
     #[arg(long)]
@@ -36,6 +37,8 @@ struct Args {
     database: Option<String>,
     #[arg(long)]
     database_backend: DatabaseBackend,
+    #[arg(long)]
+    online: bool,
 }
 
 #[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
@@ -82,7 +85,54 @@ impl From<Verbosity> for rtlola_io_plugins::outputs::log_printer::Verbosity {
     }
 }
 
-fn run<Interface: QueryInterface, S: VerdictsSink<TotalIncremental, RelativeFloat>>(
+fn run_online<
+    S: VerdictsSink<TotalIncremental, RelativeFloat> + Send + 'static,
+    Interface: QueryInterface,
+>(
+    ir: RtLolaMir,
+    mut event_source: CsvEventSource<RelativeFloat>,
+    mut verdict_sink: S,
+    optimize: bool,
+    database: Option<String>,
+) -> anyhow::Result<()> {
+    let config = ConfigBuilder::new()
+        .online()
+        .with_ir(ir)?
+        .output_time::<RelativeFloat>()
+        .with_event_factory::<<CsvRecord as AssociatedEventFactory>::Factory>()
+        .with_verdict::<TotalIncremental>();
+    let config = if let Some(database) = database {
+        config.with_connection(database)
+    } else {
+        config
+    }
+    .with_database_interface::<Interface>();
+    let config = if optimize {
+        config.optimize_all()?
+    } else {
+        config
+    };
+    let (monitor, receiver) = config.build().into_queued(event_source.init_data()?);
+
+    let output_handler = thread::spawn(move || {
+        while let Ok((ts, event)) = receiver.recv() {
+            verdict_sink.sink_verdict(ts, event).unwrap();
+        }
+    });
+
+    monitor.start().unwrap();
+    while let Some((inputs, _)) = event_source
+        .next_event()
+        .context("getting next event from csv source")?
+    {
+        monitor.accept_event(inputs, ()).unwrap();
+    }
+    monitor.end().unwrap();
+    output_handler.join().unwrap();
+    Ok(())
+}
+
+fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>, Interface: QueryInterface>(
     ir: RtLolaMir,
     mut event_source: CsvEventSource<RelativeFloat>,
     mut verdict_sink: S,
@@ -143,33 +193,145 @@ fn run<Interface: QueryInterface, S: VerdictsSink<TotalIncremental, RelativeFloa
     Ok(())
 }
 
-macro_rules! database_backend {
-    ($ir:expr, $event_source:expr, $csv_sink:expr, $optimize:expr, $benchmark:expr, $database:expr, $database_backend:expr) => {
+macro_rules! run_monitor1 {
+    ($ir:expr, $trace:expr, $output_format:expr, $optimize:expr, $benchmark:expr, $online:expr, $verbosity:expr, $annotations:expr, $database:expr, $database_backend:expr) => {
+        let input = match $trace {
+            Some(trace) => CsvInputSourceKind::File(trace),
+            None => CsvInputSourceKind::StdIn,
+        };
+
+        let event_source = CsvEventSource::<RelativeFloat>::setup(None, input, &$ir)
+            .map_err(|e| anyhow!("{e}"))?;
+        run_monitor2!(
+            $ir,
+            event_source,
+            $output_format,
+            $optimize,
+            $benchmark,
+            $online,
+            $verbosity,
+            $annotations,
+            $database,
+            $database_backend
+        )
+    };
+}
+
+macro_rules! run_monitor2 {
+    ($ir:expr, $event_source:expr, $output_format:expr, $optimize:expr, $benchmark:expr, $online:expr, $verbosity:expr, $annotations:expr, $database:expr, $database_backend:expr) => {
+        match $output_format {
+            OutputFormat::Logger => {
+                let logger_sink = LogPrinter::<RelativeFloat, Ansi<_>>::new_with_annotations(
+                    $verbosity.into(),
+                    &$ir,
+                    $annotations.clone(),
+                )
+                .unwrap()
+                .sink(stdout());
+                run_monitor3!(
+                    $ir,
+                    $event_source,
+                    logger_sink,
+                    $optimize,
+                    $benchmark,
+                    $online,
+                    $database,
+                    $database_backend
+                )?;
+            }
+            OutputFormat::Csv => {
+                let csv_sink = CsvVerdictSink::<RelativeFloat, Stdout>::for_verbosity(
+                    &$ir,
+                    stdout(),
+                    $verbosity.into(),
+                    $annotations,
+                )
+                .map_err(|e| anyhow!(e))?;
+                run_monitor3!(
+                    $ir,
+                    $event_source,
+                    csv_sink,
+                    $optimize,
+                    $benchmark,
+                    $online,
+                    $database,
+                    $database_backend
+                )?;
+            }
+            OutputFormat::Benchmark => {
+                let sink = DiscardSink::default();
+                run_monitor3!(
+                    $ir,
+                    $event_source,
+                    sink,
+                    $optimize,
+                    $benchmark,
+                    $online,
+                    $database,
+                    $database_backend
+                )?;
+            }
+        }
+    };
+}
+
+macro_rules! run_monitor3 {
+    ($ir:expr, $event_source:expr, $csv_sink:expr, $optimize:expr, $benchmark:expr, $online:expr, $database:expr, $database_backend:expr) => {
         match $database_backend {
-            DatabaseBackend::Sqlite => run::<SqliteDatabase, _>(
+            DatabaseBackend::Sqlite => run_monitor4!(
                 $ir,
                 $event_source,
                 $csv_sink,
                 $optimize,
                 $benchmark,
+                $online,
                 $database,
+                SqliteDatabase
             ),
-            DatabaseBackend::Tile38 => run::<Tile38Database, _>(
+            DatabaseBackend::Tile38 => run_monitor4!(
                 $ir,
                 $event_source,
                 $csv_sink,
                 $optimize,
                 $benchmark,
+                $online,
                 $database,
+                Tile38Database
             ),
-            DatabaseBackend::BrightSky => run::<BrightSky, _>(
+            DatabaseBackend::BrightSky => run_monitor4!(
                 $ir,
                 $event_source,
                 $csv_sink,
                 $optimize,
                 $benchmark,
+                $online,
                 $database,
+                BrightSky
             ),
+        }
+    };
+}
+
+macro_rules! run_monitor4 {
+    ($ir:expr, $event_source:expr, $logger_sink:expr, $optimize:expr, $benchmark:expr, $online:expr, $database:expr, $query_interface:ty) => {
+        if $online {
+            assert!(!$benchmark);
+            run_online::<_, $query_interface>(
+                $ir,
+                $event_source,
+                $logger_sink,
+                $optimize,
+                $database,
+            )
+        } else {
+            run::<_, $query_interface>(
+                $ir,
+                $event_source,
+                $logger_sink,
+                $optimize,
+                $benchmark,
+                $database,
+            )
         }
     };
 }
@@ -184,6 +346,7 @@ fn main() -> anyhow::Result<()> {
         output_format,
         database,
         database_backend,
+        online,
     } = Args::parse();
     let config = rtlola_frontend::ParserConfig::from_path(spec).unwrap_or_else(|e| {
         eprintln!("{}", e);
@@ -200,63 +363,20 @@ fn main() -> anyhow::Result<()> {
         .map(|s| s.trim().to_string())
         .collect::<Vec<_>>();
     let annotations = VerbosityAnnotations::new_with_debug(&ir, &output_streams)?;
-
-    let event_source =
-        CsvEventSource::<RelativeFloat>::setup(None, CsvInputSourceKind::File(trace), &ir)
-            .map_err(|e| anyhow!("{e}"))?;
-
     let benchmark = output_format == OutputFormat::Benchmark;
 
-    match output_format {
-        OutputFormat::Logger => {
-            let logger_sink = LogPrinter::<RelativeFloat, Ansi<_>>::new_with_annotations(
-                verbosity.into(),
-                &ir,
-                annotations.clone(),
-            )
-            .unwrap()
-            .sink(stdout());
-            database_backend!(
-                ir,
-                event_source,
-                logger_sink,
-                optimize,
-                benchmark,
-                database,
-                database_backend
-            )?;
-        }
-        OutputFormat::Csv => {
-            let csv_sink = CsvVerdictSink::<RelativeFloat, Stdout>::for_verbosity(
-                &ir,
-                stdout(),
-                verbosity.into(),
-                annotations,
-            )
-            .map_err(|e| anyhow!(e))?;
-            database_backend!(
-                ir,
-                event_source,
-                csv_sink,
-                optimize,
-                benchmark,
-                database,
-                database_backend
-            )?;
-        }
-        OutputFormat::Benchmark => {
-            let sink = DiscardSink::default();
-            database_backend!(
-                ir,
-                event_source,
-                sink,
-                optimize,
-                benchmark,
-                database,
-                database_backend
-            )?;
-        }
-    }
+    run_monitor1!(
+        ir,
+        trace,
+        output_format,
+        optimize,
+        benchmark,
+        online,
+        verbosity,
+        annotations,
+        database,
+        database_backend
+    );
 
     Ok(())
 }

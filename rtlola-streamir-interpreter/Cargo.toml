@@ -33,6 +33,7 @@ termcolor = "1.4.1"
 rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "sql_query", features = [
   "csv_plugin",
   "log_printer",
+  "send"
 ] }
 rusqlite = { version = "0.39.0", features=["bundled-full", "column_decltype"] }
 string_template = "0.2.1"
