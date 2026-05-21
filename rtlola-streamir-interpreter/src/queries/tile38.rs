@@ -2,43 +2,57 @@
 //!
 use std::{
     collections::HashMap,
-    sync::{
-        mpsc::{channel, Sender},
-        OnceLock,
-    },
-    thread::{spawn, JoinHandle},
+    sync::{Arc, OnceLock},
 };
 
-use redis::{Client, Cmd, Connection};
+use r2d2_redis::{
+    r2d2::{CustomizeConnection, Pool},
+    redis::{self, Connection},
+    RedisConnectionManager,
+};
+use redis::Cmd;
 use regex::Regex;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{FloatTy, Type};
 use serde::Deserialize;
+use threadpool::ThreadPool;
 
 use crate::queries::{
     OpenDatabaseError, PrepareQueryError, PrepareQuerySuccess, QueryInterface, QueryResultSender,
     StatusSignal,
 };
 
-#[derive(Debug)]
 /// An tile38 database interface
 pub struct Tile38Database {
-    handle: Option<JoinHandle<()>>,
-    sender: Sender<QueryCmd>,
+    thread_pool: ThreadPool,
+    prepared_cmds: HashMap<usize, Arc<PreparedCmd>>,
+    connection_pool: Pool<RedisConnectionManager>,
+}
+
+#[derive(Debug)]
+struct Tile38Customizer;
+impl CustomizeConnection<Connection, r2d2_redis::Error> for Tile38Customizer {
+    fn on_acquire(&self, conn: &mut Connection) -> Result<(), r2d2_redis::Error> {
+        redis::cmd("OUTPUT")
+            .arg("json")
+            .query::<()>(conn)
+            .map_err(r2d2_redis::Error::Other)?;
+        Ok(())
+    }
 }
 
 impl QueryInterface for Tile38Database {
     fn new(database_path: String) -> Result<Self, OpenDatabaseError> {
-        let client = Client::open(database_path).unwrap();
-        let mut connection = client.get_connection().unwrap();
-        redis::cmd("OUTPUT")
-            .arg("json")
-            .query::<()>(&mut connection)
-            .unwrap();
-        let (handle, sender) = spawn_query_thread(connection);
+        let manager = RedisConnectionManager::new(database_path)
+            .map_err(|_| OpenDatabaseError::Other("Error creating client".into()))?;
+        let pool = Pool::builder()
+            .connection_customizer(Box::new(Tile38Customizer))
+            .build(manager)
+            .map_err(|_| OpenDatabaseError::Other("Error creating connection pool".into()))?;
         Ok(Tile38Database {
-            handle: Some(handle),
-            sender,
+            thread_pool: ThreadPool::new(8),
+            prepared_cmds: HashMap::new(),
+            connection_pool: pool,
         })
     }
 
@@ -54,7 +68,7 @@ impl QueryInterface for Tile38Database {
             return Err(PrepareQueryError::WrongTargetTy);
         }
 
-        self.sender.send(QueryCmd::Prepare(query_id, cmd)).unwrap();
+        self.prepared_cmds.insert(query_id, Arc::new(cmd));
         Ok(PrepareQuerySuccess::Unsafe)
     }
 
@@ -65,50 +79,22 @@ impl QueryInterface for Tile38Database {
         result_queue: QueryResultSender,
         status_signal: StatusSignal,
     ) {
-        self.sender
-            .send(QueryCmd::Query(
-                query_id,
-                placeholders,
-                result_queue,
-                status_signal,
-            ))
-            .unwrap();
+        let pool = self.connection_pool.clone();
+        let prepared_cmd = self.prepared_cmds.get(&query_id).unwrap().clone();
+        self.thread_pool.execute(move || {
+            let Ok(mut connection) = pool.get() else {
+                status_signal.error();
+                return;
+            };
+            let cmd = prepared_cmd.fill_placeholders(placeholders);
+            let res = cmd.query::<String>(&mut *connection).unwrap();
+            prepared_cmd.parse_into(res, result_queue, status_signal);
+        });
     }
 
     fn finish(&mut self) {
-        self.sender.send(QueryCmd::Finish).unwrap();
-        if let Some(handle) = self.handle.take() {
-            handle.join().unwrap();
-        }
+        self.thread_pool.join();
     }
-}
-
-enum QueryCmd {
-    Prepare(usize, PreparedCmd),
-    Query(usize, Vec<Value>, QueryResultSender, StatusSignal),
-    Finish,
-}
-
-fn spawn_query_thread(mut connection: Connection) -> (JoinHandle<()>, Sender<QueryCmd>) {
-    let (sender, reciever) = channel();
-    let handle = spawn(move || {
-        let mut prepared_cmds = HashMap::new();
-        while let Ok(event) = reciever.recv() {
-            match event {
-                QueryCmd::Prepare(qid, cmd) => {
-                    prepared_cmds.insert(qid, cmd);
-                }
-                QueryCmd::Query(qid, values, sender, status) => {
-                    let prepared_cmd = prepared_cmds.get(&qid).unwrap();
-                    let cmd = prepared_cmd.fill_placeholders(values);
-                    let res = cmd.query::<String>(&mut connection).unwrap();
-                    prepared_cmd.parse_into(res, sender, status);
-                }
-                QueryCmd::Finish => break,
-            }
-        }
-    });
-    (handle, sender)
 }
 
 #[derive(Deserialize, Debug)]
@@ -118,14 +104,40 @@ struct NearbyObjects {
 
 #[derive(Deserialize, Debug)]
 struct NearbyObject {
-    object: ObjectInfo,
-    fields: [String; 1],
+    id: String,
+    object: Feature,
     distance: Option<f64>,
 }
 
+/// GeoJSON Feature
 #[derive(Deserialize, Debug)]
-struct ObjectInfo {
-    coordinates: [f64; 2],
+struct Feature {
+    geometry: Geometry,
+    properties: Properties,
+}
+
+/// GeoJSON Point geometry — coordinates are [lon, lat, alt]
+#[derive(Deserialize, Debug)]
+struct Geometry {
+    coordinates: [f64; 3],
+}
+
+impl Geometry {
+    fn lon(&self) -> f64 {
+        self.coordinates[0]
+    }
+    fn lat(&self) -> f64 {
+        self.coordinates[1]
+    }
+    fn alt(&self) -> f64 {
+        self.coordinates[2]
+    }
+}
+
+#[derive(Deserialize, Debug)]
+struct Properties {
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 struct PreparedCmd {
@@ -184,29 +196,36 @@ impl PreparedCmd {
 
         let result_parser = Box::new(
             move |res: String, sender: QueryResultSender, signal: StatusSignal| {
-                let Ok(objects): Result<NearbyObjects, _> = serde_json::from_str(&res) else {
-                    signal.error();
-                    return;
+                let objects: NearbyObjects = match serde_json::from_str(&res) {
+                    Ok(objects) => objects,
+                    Err(e) => {
+                        println!("{res}");
+                        println!("{e}");
+                        signal.error();
+                        return;
+                    }
                 };
                 for NearbyObject {
+                    id: _,
                     object:
-                        ObjectInfo {
-                            coordinates: [lat, lon],
+                        Feature {
+                            geometry:
+                                Geometry {
+                                    coordinates: [lat, lon, _alt],
+                                },
+                            properties: _,
                         },
-                    fields: [name],
                     distance,
                 } in objects.objects
                 {
                     let value = if includes_distance {
                         vec![
-                            Value::Str(name.into_boxed_str()),
-                            Value::Float(distance.unwrap().try_into().unwrap()),
                             Value::Float(lat.try_into().unwrap()),
                             Value::Float(lon.try_into().unwrap()),
+                            Value::Float(distance.unwrap().try_into().unwrap()),
                         ]
                     } else {
                         vec![
-                            Value::Str(name.into_boxed_str()),
                             Value::Float(lat.try_into().unwrap()),
                             Value::Float(lon.try_into().unwrap()),
                         ]
@@ -219,17 +238,12 @@ impl PreparedCmd {
 
         let result_type = if includes_distance {
             vec![
-                Type::String,
                 Type::Float(FloatTy::Float64),
                 Type::Float(FloatTy::Float64),
                 Type::Float(FloatTy::Float64),
             ]
         } else {
-            vec![
-                Type::String,
-                Type::Float(FloatTy::Float64),
-                Type::Float(FloatTy::Float64),
-            ]
+            vec![Type::Float(FloatTy::Float64), Type::Float(FloatTy::Float64)]
         };
 
         Self {

@@ -4,11 +4,9 @@ pub mod bright_sky;
 pub mod sqlite;
 pub mod tile38;
 
-use std::sync::{
-    mpsc::{self, Receiver, Sender},
-    Arc, Mutex,
-};
+use std::sync::{Arc, Mutex};
 
+use crossbeam::channel::{unbounded, Receiver, Sender};
 use rtlola_io_plugins::{rtlola_frontend::mir::QueryStatus, value::Value};
 use rtlola_streamir::ir::{InputReference, Type};
 use thiserror::Error;
@@ -120,7 +118,8 @@ pub struct QueryResultSender {
 }
 
 impl QueryResultSender {
-    pub(crate) fn send(&self, value: Vec<Value>) -> Result<(), ()> {
+    /// Send a result back to the monitor
+    pub fn send(&self, value: Vec<Value>) -> Result<(), ()> {
         let value = match value.len() {
             0 => Value::Tuple(Box::new([])),
             1 => value.into_iter().next().unwrap(),
@@ -174,7 +173,7 @@ impl<I: QueryInterface> QueryManager<I> {
         database_path: String,
         query_status_stream: Option<InputReference>,
     ) -> Result<(Self, Receiver<(InputReference, Value)>), OpenDatabaseError> {
-        let (inputs_sender, inputs_receiver) = mpsc::channel();
+        let (inputs_sender, inputs_receiver) = unbounded();
         let interface = I::new(database_path)?;
         let manager = Self {
             interface: Arc::new(Mutex::new(interface)),

@@ -1,9 +1,8 @@
 //! Module to define the api of the libary
-use std::{
-    collections::HashMap, marker::PhantomData, ops::Deref, sync::mpsc::Receiver, time::Duration,
-};
+use std::{collections::HashMap, marker::PhantomData, ops::Deref, time::Duration};
 
 use bit_set::BitSet;
+use crossbeam::channel::Receiver;
 use rtlola_io_plugins::{
     inputs::{EventFactory, EventFactoryError},
     outputs::{VerdictRepresentation, Verdicts},

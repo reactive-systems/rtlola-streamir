@@ -1,5 +1,11 @@
+use crossbeam::{
+    channel::{
+        unbounded, ReadyTimeoutError, Receiver, RecvError, RecvTimeoutError, Select, Sender,
+        TryRecvError,
+    },
+    select,
+};
 use std::{
-    sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -79,20 +85,36 @@ where
         let start_time = self.wait_for_start()?;
         let mut wait_time = Duration::new(0, 0);
 
+        let mut sel = Select::new();
+        sel.recv(&self.input_queue);
+        let query_queue = self.monitor.query_queue.clone();
+        if let Some(queue) = query_queue.as_ref() {
+            sel.recv(queue);
+        }
+
         loop {
-            let (timed, event) = match self.input_queue.recv_timeout(wait_time) {
-                Ok(WorkItem::Event(ts, event)) => {
-                    let Verdicts { timed, ts, event } = self.monitor.accept_event(event, ts)?;
-                    (timed, Some((ts, event)))
-                }
-                Ok(WorkItem::Start) => return Err(QueuedMonitorError::StartedTwice),
-                Err(RecvTimeoutError::Timeout) => {
+            let (timed, event) = match sel.ready_timeout(wait_time) {
+                Ok(0) => match self.input_queue.try_recv() {
+                    Ok(WorkItem::Event(ts, event)) => {
+                        let Verdicts { timed, ts, event } = self.monitor.accept_event(event, ts)?;
+                        (timed, Some((ts, event)))
+                    }
+                    Ok(WorkItem::Start) => {
+                        return Err(QueuedMonitorError::StartedTwice);
+                    }
+                    Err(TryRecvError::Empty) => {
+                        panic!("We should be the only ones consuming from this channel")
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        return Ok(());
+                    }
+                },
+                Ok(1..) | Err(ReadyTimeoutError) => {
                     let verdict = self.monitor.accept_time::<true>(
                         self.monitor.source_time.convert_into(start_time.elapsed()),
                     );
                     (verdict, None)
                 }
-                Err(RecvTimeoutError::Disconnected) => return Ok(()),
             };
             for timed_event in timed {
                 self.output_queue.send(timed_event).unwrap();
@@ -131,8 +153,8 @@ where
         self,
         init_data: S::CreationData,
     ) -> (QueuedMonitor<St, S>, Receiver<(Vt::InnerTime, V)>) {
-        let (input_sender, input_receiver) = channel();
-        let (verdict_sender, verdict_receiver) = channel();
+        let (input_sender, input_receiver) = unbounded();
+        let (verdict_sender, verdict_receiver) = unbounded();
 
         let handle = thread::spawn(move || {
             let monitor = self.monitor_with_data(init_data).unwrap();

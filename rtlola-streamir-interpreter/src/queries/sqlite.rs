@@ -1,43 +1,37 @@
 //! Defines an sqlite3 database interface implementing [QueryInterface]
 
-use std::{
-    collections::HashMap,
-    sync::mpsc::{self, Sender},
-    thread::{self, JoinHandle},
-};
+use std::{cell::OnceCell, collections::HashMap, sync::Arc};
 
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{FloatTy, IntTy, Type};
 use rusqlite::{params_from_iter, Column, Connection, Row};
+use threadpool::ThreadPool;
 
 use crate::queries::{
     OpenDatabaseError, PrepareQueryError, PrepareQuerySuccess, QueryInterface, QueryResultSender,
     StatusSignal,
 };
 
-enum QueryCmd {
-    Query {
-        placeholder: Vec<Value>,
-        result_queue: QueryResultSender,
-        status_signal: StatusSignal,
-    },
-    Stop,
+thread_local! {
+    static CONNECTION: OnceCell<Connection> = OnceCell::new();
 }
 
 #[derive(Debug)]
 /// An sqlite3 database interface
 pub struct SqliteDatabase {
-    database_path: String,
-    query_handlers: HashMap<usize, Sender<QueryCmd>>,
-    join_handles: Vec<JoinHandle<()>>,
+    database_path: Arc<String>,
+    thread_pool: ThreadPool,
+    queries: HashMap<usize, Arc<String>>,
+    target_tys: HashMap<usize, Arc<Vec<Type>>>,
 }
 
 impl QueryInterface for SqliteDatabase {
     fn new(database_path: String) -> Result<Self, OpenDatabaseError> {
         Ok(Self {
-            database_path,
-            query_handlers: HashMap::new(),
-            join_handles: Vec::new(),
+            database_path: Arc::new(database_path),
+            queries: HashMap::new(),
+            target_tys: HashMap::new(),
+            thread_pool: ThreadPool::new(8),
         })
     }
 
@@ -48,9 +42,9 @@ impl QueryInterface for SqliteDatabase {
         placeholder_ty: Vec<Type>,
         target_ty: Vec<Type>,
     ) -> Result<PrepareQuerySuccess, PrepareQueryError> {
-        let res = self.check_query_types(&query, &target_ty, &placeholder_ty)?;
-        let sender = self.spawn_query_thread(query.to_owned(), target_ty);
-        self.query_handlers.insert(query_id, sender);
+        let res = self.check_query_types(query, &target_ty, &placeholder_ty)?;
+        self.queries.insert(query_id, Arc::new(query.to_owned()));
+        self.target_tys.insert(query_id, Arc::new(target_ty));
         Ok(res)
     }
 
@@ -61,24 +55,41 @@ impl QueryInterface for SqliteDatabase {
         result_queue: QueryResultSender,
         status_signal: StatusSignal,
     ) {
-        self.query_handlers
-            .get(&query_id)
-            .unwrap()
-            .send(QueryCmd::Query {
-                placeholder,
-                result_queue,
-                status_signal,
-            })
-            .unwrap();
+        let database_path = self.database_path.clone();
+        let query = self.queries.get(&query_id).unwrap().clone();
+        let target_ty = self.target_tys.get(&query_id).unwrap().clone();
+
+        self.thread_pool.execute(move || {
+            CONNECTION.with(|cell| {
+                let conn = cell.get_or_init(|| {
+                    let mut c = Connection::open(database_path.as_str())
+                        .expect("failed to open database connection");
+                    register_haversine(&mut c).expect("failed to register haversine");
+                    c
+                });
+
+                // this is cached for each thread
+                let mut stmt = conn
+                    .prepare_cached(&query)
+                    .expect("failed to prepare statement");
+                let params: Vec<_> = placeholder.iter().map(value_to_sqlite).collect();
+                for result in stmt
+                    .query_map(params_from_iter(params.iter()), |row| {
+                        Ok(row_to_values(row, &target_ty))
+                    })
+                    .expect("query failed")
+                {
+                    result_queue.send(result.unwrap()).unwrap();
+                }
+                status_signal.finished_successfully();
+            });
+        });
     }
 
     fn finish(&mut self) {
-        for (_, queries) in self.query_handlers.drain() {
-            queries.send(QueryCmd::Stop).unwrap();
-        }
-        for handle in self.join_handles.drain(..) {
-            handle.join().unwrap();
-        }
+        self.thread_pool.join();
+        self.queries.clear();
+        self.target_tys.clear();
     }
 }
 
@@ -89,10 +100,10 @@ impl SqliteDatabase {
         target_ty: &[Type],
         placeholder_ty: &[Type],
     ) -> Result<PrepareQuerySuccess, PrepareQueryError> {
-        let mut connection =
-            Connection::open(&self.database_path).expect("error opening database connection");
-        register_haversine(&mut connection).unwrap();
-        let stmt = connection
+        let mut conn = Connection::open(self.database_path.as_str())
+            .map_err(|_| PrepareQueryError::Other("Connection error".into()))?;
+        register_haversine(&mut conn).unwrap();
+        let stmt = conn
             .prepare(query)
             .map_err(|e| PrepareQueryError::UnsupportedQuery(Some(e.to_string())))?;
 
@@ -116,40 +127,6 @@ impl SqliteDatabase {
             return Err(PrepareQueryError::WrongPlaceholderTy);
         }
         Ok(res)
-    }
-
-    fn spawn_query_thread(&mut self, query: String, target_ty: Vec<Type>) -> Sender<QueryCmd> {
-        let (tx, rx) = mpsc::channel();
-        let database_path = self.database_path.clone();
-        let handle = thread::spawn(move || {
-            let mut conn = Connection::open(&database_path).unwrap();
-            register_haversine(&mut conn).unwrap();
-            let mut stmt = conn.prepare(&query).unwrap();
-
-            while let Ok(cmd) = rx.recv() {
-                match cmd {
-                    QueryCmd::Query {
-                        placeholder,
-                        result_queue,
-                        status_signal,
-                    } => {
-                        let params: Vec<_> = placeholder.iter().map(value_to_sqlite).collect();
-                        for result in stmt
-                            .query_map(params_from_iter(params.iter()), |row| {
-                                Ok(row_to_values(row, &target_ty))
-                            })
-                            .unwrap()
-                        {
-                            result_queue.send(result.unwrap()).unwrap()
-                        }
-                        status_signal.finished_successfully();
-                    }
-                    QueryCmd::Stop => break,
-                }
-            }
-        });
-        self.join_handles.push(handle);
-        tx
     }
 }
 
