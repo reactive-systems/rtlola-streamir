@@ -100,9 +100,14 @@ pub trait QueryInterface: Sized + Send + Sync + 'static {
     fn finish(&mut self) {}
 }
 
+pub(crate) enum QueryResult {
+    Result(InputReference, Value),
+    Finished,
+}
+
 pub(crate) struct QueryManager<I: QueryInterface> {
     interface: Arc<Mutex<I>>,
-    result_queue: Sender<(InputReference, Value)>,
+    result_queue: Sender<QueryResult>,
     cur_query_id: Mutex<usize>,
     query_status_stream: Option<InputReference>,
 }
@@ -111,7 +116,7 @@ pub(crate) struct QueryManager<I: QueryInterface> {
 /// A queue which accepts query results and automatically assigns them to
 /// the corresponding input stream with the corresponding query id
 pub struct QueryResultSender {
-    sender: Sender<(InputReference, Value)>,
+    sender: Sender<QueryResult>,
     input: InputReference,
     query_stmt_id: usize,
     query_result_id: usize,
@@ -129,14 +134,16 @@ impl QueryResultSender {
             query_result_id(self.query_stmt_id, self.query_result_id),
             value,
         ]));
-        self.sender.send((self.input, value)).map_err(|_| ())
+        self.sender
+            .send(QueryResult::Result(self.input, value))
+            .map_err(|_| ())
     }
 }
 
 #[derive(Debug, Clone)]
 /// Allows signalling the result of a query operation (whether there was an error or when a query is finished)
 pub struct StatusSignal {
-    sender: Sender<(InputReference, Value)>,
+    sender: Sender<QueryResult>,
     result_target: Option<InputReference>,
     query_stmt_id: usize,
     query_result_id: usize,
@@ -156,7 +163,7 @@ impl StatusSignal {
     fn send_status(self, status: QueryStatus) {
         if let Some(result_target) = self.result_target {
             self.sender
-                .send((
+                .send(QueryResult::Result(
                     result_target,
                     Value::Tuple(Box::new([
                         query_result_id(self.query_stmt_id, self.query_result_id),
@@ -172,7 +179,7 @@ impl<I: QueryInterface> QueryManager<I> {
     pub(crate) fn new(
         database_path: String,
         query_status_stream: Option<InputReference>,
-    ) -> Result<(Self, Receiver<(InputReference, Value)>), OpenDatabaseError> {
+    ) -> Result<(Self, Receiver<QueryResult>), OpenDatabaseError> {
         let (inputs_sender, inputs_receiver) = unbounded();
         let interface = I::new(database_path)?;
         let manager = Self {
@@ -242,6 +249,7 @@ impl<I: QueryInterface> QueryManager<I> {
 
     pub(crate) fn finish(self) {
         self.interface.lock().unwrap().finish();
+        self.result_queue.send(QueryResult::Finished).unwrap();
     }
 
     fn unwrap_tuple_ty(ty: Type) -> Vec<Type> {

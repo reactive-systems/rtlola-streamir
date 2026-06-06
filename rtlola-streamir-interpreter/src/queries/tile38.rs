@@ -3,6 +3,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, OnceLock},
+    time::Instant,
 };
 
 use r2d2_redis::{
@@ -13,7 +14,7 @@ use r2d2_redis::{
 use redis::Cmd;
 use regex::Regex;
 use rtlola_io_plugins::value::Value;
-use rtlola_streamir::ir::{FloatTy, Type};
+use rtlola_streamir::ir::{FloatTy, Type, UIntTy};
 use serde::Deserialize;
 use threadpool::ThreadPool;
 
@@ -63,10 +64,12 @@ impl QueryInterface for Tile38Database {
         _placeholder_ty: Vec<Type>,
         target_ty: Vec<Type>,
     ) -> Result<PrepareQuerySuccess, PrepareQueryError> {
-        let cmd = PreparedCmd::new(query.to_owned());
+        let cmd = PreparedCmd::new(query.to_owned())
+            .map_err(|s| PrepareQueryError::UnsupportedQuery(Some(s)))?;
         if target_ty != cmd.result_type {
             return Err(PrepareQueryError::WrongTargetTy);
         }
+        self.check_table_exists(&cmd.table_name)?;
 
         self.prepared_cmds.insert(query_id, Arc::new(cmd));
         Ok(PrepareQuerySuccess::Unsafe)
@@ -97,6 +100,40 @@ impl QueryInterface for Tile38Database {
     }
 }
 
+impl Tile38Database {
+    fn check_table_exists(&self, table_name: &str) -> Result<(), PrepareQueryError> {
+        let Ok(mut connection) = self.connection_pool.get() else {
+            return Err(PrepareQueryError::Other(
+                "Could not connect to database".into(),
+            ));
+        };
+        let mut cmd = redis::cmd("STATS");
+        cmd.arg(table_name);
+        let res: String = cmd.query(&mut *connection).unwrap();
+
+        #[derive(Deserialize)]
+        struct Stats {
+            stats: Vec<Option<serde_json::Value>>,
+        }
+
+        let stats: Stats = match serde_json::from_str(&res) {
+            Ok(stats) => stats,
+            Err(_) => {
+                return Err(PrepareQueryError::Other(
+                    "Could not get statistics for table".into(),
+                ))?
+            }
+        };
+        if stats.stats.is_empty() || stats.stats[0].is_none() {
+            return Err(PrepareQueryError::Other(format!(
+                "Table {} does not exist",
+                table_name
+            )));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Deserialize, Debug)]
 struct NearbyObjects {
     objects: Vec<NearbyObject>,
@@ -122,40 +159,35 @@ struct Geometry {
     coordinates: [f64; 3],
 }
 
-impl Geometry {
-    fn lon(&self) -> f64 {
-        self.coordinates[0]
-    }
-    fn lat(&self) -> f64 {
-        self.coordinates[1]
-    }
-    fn alt(&self) -> f64 {
-        self.coordinates[2]
-    }
-}
-
 #[derive(Deserialize, Debug)]
 struct Properties {
     #[serde(default)]
     tags: Vec<String>,
 }
 
+#[derive(Deserialize, Debug)]
+struct ObjectCount {
+    count: u64,
+}
+
 struct PreparedCmd {
     result_type: Vec<Type>,
     command_builder: Box<dyn Fn(Vec<Value>) -> Cmd + Send + Sync + 'static>,
     result_parser: Box<dyn Fn(String, QueryResultSender, StatusSignal) + Send + Sync>,
+    table_name: String,
 }
 
 static PLACEHOLDER_REGEX: OnceLock<Regex> = OnceLock::new();
 
 impl PreparedCmd {
-    fn new(cmd: String) -> PreparedCmd {
+    fn new(cmd: String) -> Result<PreparedCmd, String> {
         let args = cmd.split_ascii_whitespace().collect::<Vec<_>>();
 
-        match args.as_slice() {
+        Ok(match args.as_slice() {
+            ["NEARBY", other @ ..] if other.contains(&"COUNT") => Self::parse_count_cmd(other),
             ["NEARBY", other @ ..] => Self::parse_nearby_cmd(other),
-            _ => panic!("unsupported command: {:?}", cmd),
-        }
+            _ => return Err(format!("unsupported command: {:?}", cmd)),
+        })
     }
 
     fn fill_placeholders(&self, placeholders: Vec<Value>) -> Cmd {
@@ -179,8 +211,53 @@ impl PreparedCmd {
         (self.result_parser)(s, sender, signal)
     }
 
+    fn parse_count_cmd(args: &[&str]) -> PreparedCmd {
+        assert!(args.contains(&"COUNT"));
+        let table_name = args[0].to_owned();
+
+        let args = args
+            .iter()
+            .map(|s| Self::build_placeholder_resolver(*s))
+            .collect::<Vec<_>>();
+
+        let command_builder = Box::new(move |values| {
+            args.iter().fold(redis::cmd("NEARBY"), |mut cmd, arg| {
+                cmd.arg(arg(&values));
+                cmd
+            })
+        });
+
+        let result_parser = Box::new(
+            move |res: String, sender: QueryResultSender, signal: StatusSignal| {
+                let object_count: ObjectCount = match serde_json::from_str(&res) {
+                    Ok(count) => count,
+                    Err(e) => {
+                        println!("{res}");
+                        println!("{e}");
+                        signal.error();
+                        return;
+                    }
+                };
+                sender
+                    .send(vec![Value::Unsigned(object_count.count)])
+                    .unwrap();
+                signal.finished_successfully();
+            },
+        );
+
+        let result_type = vec![Type::UInt(UIntTy::UInt64)];
+
+        PreparedCmd {
+            result_type,
+            command_builder,
+            result_parser,
+            table_name,
+        }
+    }
+
     fn parse_nearby_cmd(args: &[&str]) -> PreparedCmd {
         let includes_distance = args.contains(&"DISTANCE");
+        let table_name = args[0].to_owned();
 
         let args = args
             .iter()
@@ -250,6 +327,7 @@ impl PreparedCmd {
             result_type,
             command_builder,
             result_parser,
+            table_name,
         }
     }
 }

@@ -1,5 +1,8 @@
 //! Module to configure a [Monitor]
-use std::{marker::PhantomData, time::SystemTime};
+use std::{
+    marker::PhantomData,
+    time::{Duration, SystemTime},
+};
 
 use bit_set::BitSet;
 use rtlola_io_plugins::{
@@ -49,6 +52,7 @@ pub struct Config<
 
     connection: Option<String>,
     interface: PhantomData<I>,
+    query_delay: Duration,
 }
 
 impl<S, St, V, Vt, Qi> Config<S, St, V, Vt, Qi>
@@ -240,6 +244,7 @@ where
             sr2name,
             query_queue: queue,
             interface: manager,
+            query_delay: config.query_delay,
         })
     }
 }

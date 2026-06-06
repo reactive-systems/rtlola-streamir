@@ -1,0 +1,20 @@
+[package]
+name = "rtlola-interpreter-bin"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "rtlola-streamir-interpreter"
+path = "src/main.rs"
+
+[dependencies]
+rtlola-kdtree-backend = { path = "../../rtlola-kdtree-backend" }
+rtlola-streamir-interpreter = { path = "../rtlola-streamir-interpreter" }
+rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "sql_query", features = [
+  "csv_plugin",
+  "log_printer",
+  "send"
+] }
+clap = { version = "4.5.32", features = ["derive"] }
+termcolor = "1.4.1"
+anyhow = "1.0.97"

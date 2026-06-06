@@ -14,7 +14,7 @@ use rtlola_streamir::ir::{InputReference, StreamReference};
 use crate::{
     closuregen::{statements::CompiledStmt, EvaluationContext, InstanceCollection},
     memory::Memory,
-    queries::{QueryInterface, QueryManager},
+    queries::{QueryInterface, QueryManager, QueryResult},
     schedule::{DeadlineEvent, Schedule},
     verdict::{RawVerdict, VerdictFactory},
 };
@@ -99,10 +99,12 @@ pub struct Monitor<S, St, V, Vt, Qi: QueryInterface> {
     /// Maps the StreamReference to its Streamname
     pub(crate) sr2name: HashMap<StreamReference, String>,
 
-    pub(crate) query_queue: Option<Receiver<(InputReference, Value)>>,
+    pub(crate) query_queue: Option<Receiver<QueryResult>>,
     pub(crate) interface: Option<QueryManager<Qi>>,
     /// The representation of the output
     pub(crate) phantom: PhantomData<V>,
+    /// The time duration each cycle that is waited for query responses
+    pub(crate) query_delay: Duration,
 }
 
 impl<S, St, V, Vt, Qi: QueryInterface> std::fmt::Debug for Monitor<S, St, V, Vt, Qi> {
@@ -182,7 +184,12 @@ where
         if let Some(manager) = self.interface.take() {
             manager.finish();
         }
-        verdicts.extend(self.accept_time::<true>(ts));
+        let ts = self.source_time.convert_from(ts);
+        verdicts.extend(
+            self.eval_queries::<true>(ts)
+                .into_iter()
+                .map(|v| (self.verdict_time_factory.convert_into(ts), v)),
+        );
         verdicts
     }
 }
@@ -195,13 +202,17 @@ where
     Vt: OutputTimeRepresentation + 'static,
     Qi: QueryInterface,
 {
-    fn eval_queries(&mut self, ts: Time) -> Vec<V> {
+    fn eval_queries<const WAIT: bool>(&mut self, ts: Time) -> Vec<V> {
         let Some(receiver) = self.query_queue.as_ref() else {
             return Vec::new();
         };
 
         let mut verdicts = Vec::new();
-        while let Some((i, value)) = receiver.try_recv().ok() {
+        while let Some(QueryResult::Result(i, value)) = if WAIT {
+            receiver.recv().ok()
+        } else {
+            receiver.recv_timeout(self.query_delay).ok()
+        } {
             let mut ctx = EvaluationContext::new(
                 ts,
                 &mut self.memory,
@@ -254,11 +265,13 @@ where
             ));
             ctx.clear();
         }
+
         verdicts.extend(
-            self.eval_queries(ts)
+            self.eval_queries::<false>(ts)
                 .into_iter()
                 .map(|v| (self.verdict_time_factory.convert_into(ts), v)),
         );
+
         verdicts
     }
 }

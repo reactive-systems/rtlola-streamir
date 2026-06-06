@@ -1,4 +1,5 @@
 //! Module to describe the [ConfigBuilder]
+use std::time::Duration;
 use std::{marker::PhantomData, path::PathBuf, time::SystemTime};
 
 use rtlola_io_plugins::inputs::{
@@ -53,6 +54,7 @@ pub struct ConfigBuilder<
     start_time: Option<SystemTime>,
     connection: Option<String>,
     interface: PhantomData<Qi>,
+    query_delay: Duration,
 }
 
 impl
@@ -76,6 +78,7 @@ impl
             start_time: None,
             connection: None,
             interface: PhantomData,
+            query_delay: Duration::new(0, 0),
         }
     }
 
@@ -118,6 +121,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
             start_time,
             connection,
             interface,
+            query_delay,
         } = self;
         ConfigBuilder {
             ir,
@@ -128,6 +132,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
             start_time,
             connection,
             interface,
+            query_delay,
         }
     }
 
@@ -217,6 +222,7 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         } = self;
         ConfigBuilder {
             ir,
@@ -227,6 +233,7 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         }
     }
 
@@ -262,6 +269,7 @@ impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresen
             start_time,
             connection,
             interface,
+            query_delay,
         } = self;
         ConfigBuilder {
             ir,
@@ -272,6 +280,7 @@ impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresen
             start_time,
             connection,
             interface,
+            query_delay,
         }
     }
 }
@@ -296,6 +305,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         } = self;
 
         ConfigBuilder {
@@ -307,6 +317,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         }
     }
 
@@ -326,6 +337,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         } = self;
 
         ConfigBuilder {
@@ -337,6 +349,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         }
     }
 
@@ -354,6 +367,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         } = self;
 
         ConfigBuilder {
@@ -365,6 +379,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         }
     }
 
@@ -381,6 +396,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         } = self;
 
         ConfigBuilder {
@@ -392,6 +408,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         }
     }
 }
@@ -412,6 +429,7 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         } = self;
 
         ConfigBuilder {
@@ -423,6 +441,7 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation, Qi>
             start_time,
             connection,
             interface,
+            query_delay,
         }
     }
 }
@@ -439,6 +458,7 @@ impl<S, St, V, Vt: OutputTimeRepresentation, Qi> ConfigBuilder<StreamIr, St, S, 
             start_time,
             connection: _,
             interface: _,
+            query_delay,
         } = self;
         ConfigBuilder {
             ir,
@@ -449,6 +469,7 @@ impl<S, St, V, Vt: OutputTimeRepresentation, Qi> ConfigBuilder<StreamIr, St, S, 
             start_time,
             connection: Some(conn),
             interface: PhantomData,
+            query_delay,
         }
     }
 
@@ -465,6 +486,7 @@ impl<S, St, V, Vt: OutputTimeRepresentation, Qi> ConfigBuilder<StreamIr, St, S, 
             start_time,
             connection,
             interface: _,
+            query_delay,
         } = self;
         ConfigBuilder {
             ir,
@@ -475,6 +497,15 @@ impl<S, St, V, Vt: OutputTimeRepresentation, Qi> ConfigBuilder<StreamIr, St, S, 
             start_time,
             connection,
             interface: PhantomData,
+            query_delay,
+        }
+    }
+
+    /// Sets the query delay
+    pub fn with_query_delay(self, query_delay: Duration) -> Self {
+        ConfigBuilder {
+            query_delay,
+            ..self
         }
     }
 }
@@ -497,6 +528,7 @@ impl<
             start_time,
             connection,
             interface,
+            query_delay,
         } = value;
         Self {
             ir,
@@ -507,6 +539,7 @@ impl<
             start_time,
             connection,
             interface,
+            query_delay,
         }
     }
 }
