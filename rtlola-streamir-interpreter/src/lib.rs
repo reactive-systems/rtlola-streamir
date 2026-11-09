@@ -20,7 +20,7 @@ mod closuregen;
 pub mod config;
 mod memory;
 pub mod monitor;
-mod queued;
+pub mod queued;
 mod schedule;
 #[cfg(test)]
 mod tests;
