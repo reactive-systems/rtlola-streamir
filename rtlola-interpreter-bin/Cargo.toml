@@ -7,8 +7,14 @@ edition = "2024"
 name = "rtlola-streamir-interpreter"
 path = "src/main.rs"
 
+[features]
+queries = ["rtlola-streamir-interpreter/queries"]
+sqlite = ["queries", "rtlola-streamir-interpreter/sqlite"]
+tile38 = ["queries", "rtlola-streamir-interpreter/tile38"]
+bright_sky = ["queries", "rtlola-streamir-interpreter/bright_sky"]
+
 [dependencies]
-rtlola-kdtree-backend = { path = "../../rtlola-kdtree-backend" }
+rtlola-streamir = { path = "../rtlola-streamir" }
 rtlola-streamir-interpreter = { path = "../rtlola-streamir-interpreter" }
 rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "sql_query", features = [
   "csv_plugin",

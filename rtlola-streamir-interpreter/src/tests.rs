@@ -8,15 +8,13 @@ use rtlola_io_plugins::{
 use std::{convert::Infallible, time::Duration};
 
 use crate::{
-    config::builder::ConfigBuilder, monitor::Inputs, queries::sqlite::SqliteDatabase,
-    verdict::verdicts_only_values,
+    config::builder::ConfigBuilder, monitor::Inputs, verdict::verdicts_only_values,
 };
 type Monitor = crate::monitor::Monitor<
     VectorFactory<Infallible, Vec<Value>>,
     RelativeFloat,
     TotalIncremental,
     RelativeFloat,
-    SqliteDatabase,
 >;
 
 fn setup(spec: &str) -> (Monitor, Monitor) {

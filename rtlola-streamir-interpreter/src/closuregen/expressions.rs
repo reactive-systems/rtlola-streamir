@@ -11,7 +11,6 @@ use rtlola_streamir::{
 };
 use string_template::Template;
 
-use crate::queries::QueryInterface;
 
 use super::{Closuregen, EvaluationContext, Event};
 
@@ -39,7 +38,7 @@ fn translate_constant(c: Constant) -> Value {
     }
 }
 
-impl<E: Event + 'static, I: QueryInterface> ExprFormatter for Closuregen<E, I> {
+impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
     type Return = CompiledExpr;
 
     fn constant(&self, c: Constant) -> Self::Return {
@@ -615,6 +614,18 @@ impl<E: Event + 'static, I: QueryInterface> ExprFormatter for Closuregen<E, I> {
         }
     }
 
+    #[cfg(not(feature = "queries"))]
+    fn query(
+        &self,
+        _target: rtlola_streamir::ir::InputReference,
+        _query: String,
+        _placeholder: Option<Box<Expr>>,
+        _unchecked: bool,
+    ) -> Self::Return {
+        panic!("the specification uses queries, but the interpreter was built without the `queries` feature")
+    }
+
+    #[cfg(feature = "queries")]
     fn query(
         &self,
         target: rtlola_streamir::ir::InputReference,

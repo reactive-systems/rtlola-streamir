@@ -1,9 +1,8 @@
 use std::{cell::RefCell, collections::HashMap, marker::PhantomData, sync::Arc};
 
-use crate::{
-    monitor::Time,
-    queries::{QueryInterface, QueryManager},
-};
+use crate::monitor::Time;
+#[cfg(feature = "queries")]
+use crate::queries::QueryManager;
 use bit_set::BitSet;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{
@@ -22,39 +21,49 @@ mod guards;
 pub(crate) mod statements;
 pub(crate) mod windows;
 
-pub(crate) struct Closuregen<E: Event, I: QueryInterface> {
+pub(crate) struct Closuregen<E: Event> {
     pub(crate) sr2memory: HashMap<StreamReference, IrMemory>,
     pub(crate) wref2window: HashMap<WindowReference, Window>,
     pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
     pub(crate) static_schedule: Option<StaticSchedule>,
     phantom: PhantomData<E>,
-    pub(crate) query_manager: Option<QueryManager<I>>,
+    #[cfg(feature = "queries")]
+    pub(crate) query_manager: Option<QueryManager>,
 }
 
-impl<E: Event, I: QueryInterface> Closuregen<E, I> {
+impl<E: Event> Closuregen<E> {
     pub fn new(
         sr2memory: HashMap<StreamReference, IrMemory>,
         wref2window: HashMap<WindowReference, Window>,
         lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
         static_schedule: Option<StaticSchedule>,
-        query_manager: Option<QueryManager<I>>,
     ) -> Self {
         Self {
             sr2memory,
             wref2window,
             lr2local_freq,
             static_schedule,
-            query_manager,
+            #[cfg(feature = "queries")]
+            query_manager: None,
             phantom: PhantomData,
         }
     }
 
-    pub fn with_event<O: Event>(self) -> Closuregen<O, I> {
+    #[cfg(feature = "queries")]
+    pub fn with_query_manager(self, query_manager: Option<QueryManager>) -> Self {
+        Self {
+            query_manager,
+            ..self
+        }
+    }
+
+    pub fn with_event<O: Event>(self) -> Closuregen<O> {
         let Self {
             sr2memory,
             wref2window,
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "queries")]
             query_manager,
             ..
         } = self;
@@ -63,6 +72,7 @@ impl<E: Event, I: QueryInterface> Closuregen<E, I> {
             wref2window,
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "queries")]
             query_manager,
             phantom: Default::default(),
         }

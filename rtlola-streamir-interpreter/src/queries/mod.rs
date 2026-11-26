@@ -1,7 +1,10 @@
 //! Defines methods and interfaces to query databases from the monitor
 
+#[cfg(feature = "bright_sky")]
 pub mod bright_sky;
+#[cfg(feature = "sqlite")]
 pub mod sqlite;
+#[cfg(feature = "tile38")]
 pub mod tile38;
 
 use std::sync::{Arc, Mutex};
@@ -58,9 +61,11 @@ pub enum PrepareQueryError {
 }
 
 /// Defines the interface to a database backend
-pub trait QueryInterface: Sized + Send + Sync + 'static {
+pub trait QueryInterface: Send + Sync + 'static {
     /// Create a new query interface for a given database
-    fn new(database_path: String) -> Result<Self, OpenDatabaseError>;
+    fn new(database_path: String) -> Result<Self, OpenDatabaseError>
+    where
+        Self: Sized;
 
     /// Is called at the start of the monitor for each `query` call in the specification
     ///
@@ -105,8 +110,12 @@ pub(crate) enum QueryResult {
     Finished,
 }
 
-pub(crate) struct QueryManager<I: QueryInterface> {
-    interface: Arc<Mutex<I>>,
+/// Opens the [QueryInterface] chosen with [with_database](crate::config::builder::ConfigBuilder::with_database)
+pub(crate) type OpenQueryInterface =
+    fn(String) -> Result<Box<dyn QueryInterface>, OpenDatabaseError>;
+
+pub(crate) struct QueryManager {
+    interface: Arc<Mutex<Box<dyn QueryInterface>>>,
     result_queue: Sender<QueryResult>,
     cur_query_id: Mutex<usize>,
     query_status_stream: Option<InputReference>,
@@ -175,13 +184,14 @@ impl StatusSignal {
     }
 }
 
-impl<I: QueryInterface> QueryManager<I> {
+impl QueryManager {
     pub(crate) fn new(
+        open: OpenQueryInterface,
         database_path: String,
         query_status_stream: Option<InputReference>,
     ) -> Result<(Self, Receiver<QueryResult>), OpenDatabaseError> {
         let (inputs_sender, inputs_receiver) = unbounded();
-        let interface = I::new(database_path)?;
+        let interface = open(database_path)?;
         let manager = Self {
             interface: Arc::new(Mutex::new(interface)),
             result_queue: inputs_sender,

@@ -2,6 +2,7 @@
 use std::{collections::HashMap, marker::PhantomData, ops::Deref, time::Duration};
 
 use bit_set::BitSet;
+#[cfg(feature = "queries")]
 use crossbeam::channel::Receiver;
 use rtlola_io_plugins::{
     inputs::{EventFactory, EventFactoryError},
@@ -9,15 +10,16 @@ use rtlola_io_plugins::{
     time::{OutputTimeRepresentation, TimeRepresentation},
     value::Value,
 };
-use rtlola_streamir::ir::{InputReference, StreamReference};
+use rtlola_streamir::ir::StreamReference;
 
 use crate::{
     closuregen::{statements::CompiledStmt, EvaluationContext, InstanceCollection},
     memory::Memory,
-    queries::{QueryInterface, QueryManager, QueryResult},
     schedule::{DeadlineEvent, Schedule},
     verdict::{RawVerdict, VerdictFactory},
 };
+#[cfg(feature = "queries")]
+use crate::queries::{QueryManager, QueryResult};
 
 pub(crate) type Time = Duration;
 
@@ -65,7 +67,7 @@ impl Deref for Inputs {
 }
 
 /// Represents the main monitor struct holding the state of the monitor between evaluation cycles
-pub struct Monitor<S, St, V, Vt, Qi: QueryInterface> {
+pub struct Monitor<S, St, V, Vt> {
     /// Holds current and old values of streams and windows
     pub(crate) memory: Memory,
     /// The StreamIR statement evaluating the event-based fragment of the specification
@@ -98,16 +100,21 @@ pub struct Monitor<S, St, V, Vt, Qi: QueryInterface> {
     pub(crate) verdict_time_factory: Vt,
     /// Maps the StreamReference to its Streamname
     pub(crate) sr2name: HashMap<StreamReference, String>,
-
-    pub(crate) query_queue: Option<Receiver<QueryResult>>,
-    pub(crate) interface: Option<QueryManager<Qi>>,
     /// The representation of the output
     pub(crate) phantom: PhantomData<V>,
+
+    /// Receives the results of the database queries
+    #[cfg(feature = "queries")]
+    pub(crate) query_queue: Option<Receiver<QueryResult>>,
+    /// Manages the connection to the database
+    #[cfg(feature = "queries")]
+    pub(crate) interface: Option<QueryManager>,
     /// The time duration each cycle that is waited for query responses
+    #[cfg(feature = "queries")]
     pub(crate) query_delay: Duration,
 }
 
-impl<S, St, V, Vt, Qi: QueryInterface> std::fmt::Debug for Monitor<S, St, V, Vt, Qi> {
+impl<S, St, V, Vt> std::fmt::Debug for Monitor<S, St, V, Vt> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Monitor")
             .field("memory", &self.memory)
@@ -115,13 +122,12 @@ impl<S, St, V, Vt, Qi: QueryInterface> std::fmt::Debug for Monitor<S, St, V, Vt,
     }
 }
 
-impl<S, St, V, Vt, Qi> Monitor<S, St, V, Vt, Qi>
+impl<S, St, V, Vt> Monitor<S, St, V, Vt>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
-    Qi: QueryInterface,
 {
     /// Update the monitor with a new event providing new values to input streams and returns the [Verdicts].
     ///
@@ -180,28 +186,33 @@ where
 
     /// Update all periodic streams that are due until the end time of the monitor.
     pub fn finish(&mut self, ts: St::InnerTime) -> Vec<(Vt::InnerTime, V)> {
-        let mut verdicts = self.accept_time::<true>(ts.clone());
-        if let Some(manager) = self.interface.take() {
-            manager.finish();
+        #[cfg(not(feature = "queries"))]
+        return self.accept_time::<true>(ts);
+        #[cfg(feature = "queries")]
+        {
+            let mut verdicts = self.accept_time::<true>(ts.clone());
+            if let Some(manager) = self.interface.take() {
+                manager.finish();
+            }
+            let ts = self.source_time.convert_from(ts);
+            verdicts.extend(
+                self.eval_queries::<true>(ts)
+                    .into_iter()
+                    .map(|v| (self.verdict_time_factory.convert_into(ts), v)),
+            );
+            verdicts
         }
-        let ts = self.source_time.convert_from(ts);
-        verdicts.extend(
-            self.eval_queries::<true>(ts)
-                .into_iter()
-                .map(|v| (self.verdict_time_factory.convert_into(ts), v)),
-        );
-        verdicts
     }
 }
 
-impl<S, St, V, Vt, Qi> Monitor<S, St, V, Vt, Qi>
+impl<S, St, V, Vt> Monitor<S, St, V, Vt>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
-    Qi: QueryInterface,
 {
+    #[cfg(feature = "queries")]
     fn eval_queries<const WAIT: bool>(&mut self, ts: Time) -> Vec<V> {
         let Some(receiver) = self.query_queue.as_ref() else {
             return Vec::new();
@@ -266,6 +277,7 @@ where
             ctx.clear();
         }
 
+        #[cfg(feature = "queries")]
         verdicts.extend(
             self.eval_queries::<false>(ts)
                 .into_iter()
@@ -276,13 +288,12 @@ where
     }
 }
 
-impl<S, St, V, Vt, Qi> Monitor<S, St, V, Vt, Qi>
+impl<S, St, V, Vt> Monitor<S, St, V, Vt>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
-    Qi: QueryInterface,
 {
     /// Returns the name of the stream
     pub fn name(&self, sr: StreamReference) -> Option<&str> {

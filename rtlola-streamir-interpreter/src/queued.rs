@@ -13,7 +13,7 @@ use rtlola_io_plugins::{
 };
 use thiserror::Error;
 
-use crate::{config::Config, monitor::Monitor, queries::QueryInterface, verdict::RawVerdict};
+use crate::{config::Config, monitor::Monitor, verdict::RawVerdict};
 
 #[derive(Debug)]
 pub struct QueuedMonitor<T: TimeRepresentation, E: EventFactory> {
@@ -81,20 +81,18 @@ struct Worker<
     St: TimeRepresentation,
     V: VerdictRepresentation,
     Vt: OutputTimeRepresentation,
-    Qi: QueryInterface,
 > {
     input_queue: Receiver<WorkItem<St, S>>,
     output_queue: Sender<QueuedVerdict<Vt::InnerTime, V>>,
-    monitor: Monitor<S, St, V, Vt, Qi>,
+    monitor: Monitor<S, St, V, Vt>,
 }
 
-impl<S, St, V, Vt, Qi> Worker<S, St, V, Vt, Qi>
+impl<S, St, V, Vt> Worker<S, St, V, Vt>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation,
     Vt: OutputTimeRepresentation,
-    Qi: QueryInterface,
 {
     fn wait_for_start(&self) -> Result<Instant, QueuedMonitorError> {
         match self.input_queue.recv() {
@@ -105,13 +103,12 @@ where
     }
 }
 
-impl<S, St, V, Vt, Qi> Worker<S, St, V, Vt, Qi>
+impl<S, St, V, Vt> Worker<S, St, V, Vt>
 where
     S: EventFactory,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation,
-    Qi: QueryInterface,
 {
     fn run(mut self) -> Result<(), QueuedMonitorError> {
         let start_time = self.wait_for_start()?;
@@ -119,7 +116,9 @@ where
 
         let mut sel = Select::new();
         sel.recv(&self.input_queue);
+        #[cfg(feature = "queries")]
         let query_queue = self.monitor.query_queue.clone();
+        #[cfg(feature = "queries")]
         if let Some(queue) = query_queue.as_ref() {
             sel.recv(queue);
         }
@@ -176,13 +175,12 @@ where
     }
 }
 
-impl<S, St, V, Vt, Qi> Config<S, St, V, Vt, Qi>
+impl<S, St, V, Vt> Config<S, St, V, Vt>
 where
     S: EventFactory + Send + 'static,
     St: TimeRepresentation,
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>> + Send + 'static,
     Vt: OutputTimeRepresentation,
-    Qi: QueryInterface,
 {
     /// Turn the monitor into a queued monitor which automatically evaluates periodic output streams and sends verdicts to a queue
     pub fn into_queued(

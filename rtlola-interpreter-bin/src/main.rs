@@ -13,12 +13,15 @@ use rtlola_io_plugins::outputs::{
     DiscardSink, TotalIncremental, VerbosityAnnotations, VerdictsSink,
 };
 use rtlola_io_plugins::rtlola_frontend::{self, RtLolaMir};
-use rtlola_io_plugins::time::RelativeFloat;
-use rtlola_kdtree_backend::Backend as KdtreeBackend;
+use rtlola_io_plugins::time::{OutputTimeRepresentation, RelativeFloat};
+use rtlola_streamir::ir::StreamIr;
 use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
-use rtlola_streamir_interpreter::queries::{
-    QueryInterface, bright_sky::BrightSky, sqlite::SqliteDatabase, tile38::Tile38Database,
-};
+#[cfg(feature = "bright_sky")]
+use rtlola_streamir_interpreter::queries::bright_sky::BrightSky;
+#[cfg(feature = "sqlite")]
+use rtlola_streamir_interpreter::queries::sqlite::SqliteDatabase;
+#[cfg(feature = "tile38")]
+use rtlola_streamir_interpreter::queries::tile38::Tile38Database;
 use termcolor::Ansi;
 
 #[derive(Parser, Debug, Clone)]
@@ -35,21 +38,62 @@ struct Args {
     #[arg(long, value_enum, default_value_t=OutputFormat::Logger)]
     output_format: OutputFormat,
     #[arg(long)]
+    online: bool,
+    #[command(flatten)]
+    queries: QueryArgs,
+}
+
+// The arguments for database queries. Is empty without the `queries` feature.
+#[derive(clap::Args, Debug, Clone)]
+struct QueryArgs {
+    #[cfg(feature = "queries")]
+    #[arg(long)]
     database: Option<String>,
+    #[cfg(feature = "queries")]
     #[arg(long)]
     database_backend: DatabaseBackend,
-    #[arg(long)]
-    online: bool,
-    #[arg(long, conflicts_with = "onlin")]
+    #[cfg(feature = "queries")]
+    #[arg(long, conflicts_with = "online")]
     query_delay: Option<f64>,
 }
 
+#[cfg(feature = "queries")]
 #[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
 enum DatabaseBackend {
+    #[cfg(feature = "sqlite")]
     Sqlite,
+    #[cfg(feature = "tile38")]
     Tile38,
-    Kdtree,
+    #[cfg(feature = "bright_sky")]
     BrightSky,
+}
+
+#[cfg(feature = "queries")]
+fn with_queries<St, S, V, Vt: OutputTimeRepresentation>(
+    config: ConfigBuilder<StreamIr, St, S, V, Vt>,
+    args: QueryArgs,
+) -> ConfigBuilder<StreamIr, St, S, V, Vt> {
+    let config =
+        config.with_query_delay(Duration::from_secs_f64(args.query_delay.unwrap_or(0.0)));
+    let Some(database) = args.database else {
+        return config;
+    };
+    match args.database_backend {
+        #[cfg(feature = "sqlite")]
+        DatabaseBackend::Sqlite => config.with_database::<SqliteDatabase>(database),
+        #[cfg(feature = "tile38")]
+        DatabaseBackend::Tile38 => config.with_database::<Tile38Database>(database),
+        #[cfg(feature = "bright_sky")]
+        DatabaseBackend::BrightSky => config.with_database::<BrightSky>(database),
+    }
+}
+
+#[cfg(not(feature = "queries"))]
+fn with_queries<St, S, V, Vt: OutputTimeRepresentation>(
+    config: ConfigBuilder<StreamIr, St, S, V, Vt>,
+    _args: QueryArgs,
+) -> ConfigBuilder<StreamIr, St, S, V, Vt> {
+    config
 }
 
 #[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
@@ -92,15 +136,12 @@ impl From<Verbosity> for rtlola_io_plugins::outputs::log_printer::Verbosity {
     }
 }
 
-fn run_online<
-    S: VerdictsSink<TotalIncremental, RelativeFloat> + Send + 'static,
-    Interface: QueryInterface,
->(
+fn run_online<S: VerdictsSink<TotalIncremental, RelativeFloat> + Send + 'static>(
     ir: RtLolaMir,
     mut event_source: CsvEventSource<RelativeFloat>,
     mut verdict_sink: S,
     optimize: bool,
-    database: Option<String>,
+    queries: QueryArgs,
 ) -> anyhow::Result<()> {
     let config = ConfigBuilder::new()
         .online()
@@ -108,12 +149,7 @@ fn run_online<
         .output_time::<RelativeFloat>()
         .with_event_factory::<<CsvRecord as AssociatedEventFactory>::Factory>()
         .with_verdict::<TotalIncremental>();
-    let config = if let Some(database) = database {
-        config.with_connection(database)
-    } else {
-        config
-    }
-    .with_database_interface::<Interface>();
+    let config = with_queries(config, queries);
     let config = if optimize {
         config.optimize_all()?
     } else {
@@ -140,33 +176,26 @@ fn run_online<
     Ok(())
 }
 
-fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>, Interface: QueryInterface>(
+fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
     ir: RtLolaMir,
     mut event_source: CsvEventSource<RelativeFloat>,
     mut verdict_sink: S,
     optimize: bool,
     benchmark: bool,
-    database: Option<String>,
-    query_delay: Option<f64>,
+    queries: QueryArgs,
 ) -> anyhow::Result<()> {
     let config = ConfigBuilder::new()
         .offline::<RelativeFloat>()
         .with_ir(ir)?
         .output_time::<RelativeFloat>()
         .with_event_factory::<<CsvRecord as AssociatedEventFactory>::Factory>()
-        .with_verdict::<TotalIncremental>()
-        .with_query_delay(Duration::from_secs_f64(query_delay.unwrap_or(0.0)));
+        .with_verdict::<TotalIncremental>();
     let config = if optimize {
         config.optimize_all()?
     } else {
         config
     };
-    let config = if let Some(database) = database {
-        config.with_connection(database)
-    } else {
-        config
-    }
-    .with_database_interface::<Interface>();
+    let config = with_queries(config, queries);
 
     let mut monitor = config
         .build()
@@ -204,7 +233,7 @@ fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>, Interface: QueryInterfa
 }
 
 macro_rules! run_monitor1 {
-    ($ir:expr, $trace:expr, $output_format:expr, $optimize:expr, $benchmark:expr, $online:expr, $verbosity:expr, $annotations:expr, $database:expr, $database_backend:expr, $query_delay:expr) => {
+    ($ir:expr, $trace:expr, $output_format:expr, $optimize:expr, $benchmark:expr, $online:expr, $verbosity:expr, $annotations:expr, $queries:expr) => {
         let input = match $trace {
             Some(trace) => CsvInputSourceKind::File(trace),
             None => CsvInputSourceKind::StdIn,
@@ -221,15 +250,13 @@ macro_rules! run_monitor1 {
             $online,
             $verbosity,
             $annotations,
-            $database,
-            $database_backend,
-            $query_delay
+            $queries
         )
     };
 }
 
 macro_rules! run_monitor2 {
-    ($ir:expr, $event_source:expr, $output_format:expr, $optimize:expr, $benchmark:expr, $online:expr, $verbosity:expr, $annotations:expr, $database:expr, $database_backend:expr, $query_delay:expr) => {
+    ($ir:expr, $event_source:expr, $output_format:expr, $optimize:expr, $benchmark:expr, $online:expr, $verbosity:expr, $annotations:expr, $queries:expr) => {
         match $output_format {
             OutputFormat::Logger => {
                 let logger_sink = LogPrinter::<RelativeFloat, Ansi<_>>::new_with_annotations(
@@ -246,9 +273,7 @@ macro_rules! run_monitor2 {
                     $optimize,
                     $benchmark,
                     $online,
-                    $database,
-                    $database_backend,
-                    $query_delay
+                    $queries
                 )?;
             }
             OutputFormat::Csv => {
@@ -266,9 +291,7 @@ macro_rules! run_monitor2 {
                     $optimize,
                     $benchmark,
                     $online,
-                    $database,
-                    $database_backend,
-                    $query_delay
+                    $queries
                 )?;
             }
             OutputFormat::Benchmark => {
@@ -280,9 +303,7 @@ macro_rules! run_monitor2 {
                     $optimize,
                     $benchmark,
                     $online,
-                    $database,
-                    $database_backend,
-                    $query_delay
+                    $queries
                 )?;
             }
         }
@@ -290,76 +311,18 @@ macro_rules! run_monitor2 {
 }
 
 macro_rules! run_monitor3 {
-    ($ir:expr, $event_source:expr, $csv_sink:expr, $optimize:expr, $benchmark:expr, $online:expr, $database:expr, $database_backend:expr, $query_delay:expr) => {
-        match $database_backend {
-            DatabaseBackend::Sqlite => run_monitor4!(
-                $ir,
-                $event_source,
-                $csv_sink,
-                $optimize,
-                $benchmark,
-                $online,
-                $database,
-                SqliteDatabase,
-                $query_delay
-            ),
-            DatabaseBackend::Tile38 => run_monitor4!(
-                $ir,
-                $event_source,
-                $csv_sink,
-                $optimize,
-                $benchmark,
-                $online,
-                $database,
-                Tile38Database,
-                $query_delay
-            ),
-            DatabaseBackend::BrightSky => run_monitor4!(
-                $ir,
-                $event_source,
-                $csv_sink,
-                $optimize,
-                $benchmark,
-                $online,
-                $database,
-                BrightSky,
-                $query_delay
-            ),
-            DatabaseBackend::Kdtree => run_monitor4!(
-                $ir,
-                $event_source,
-                $csv_sink,
-                $optimize,
-                $benchmark,
-                $online,
-                $database,
-                KdtreeBackend,
-                $query_delay
-            ),
-        }
-    };
-}
-
-macro_rules! run_monitor4 {
-    ($ir:expr, $event_source:expr, $logger_sink:expr, $optimize:expr, $benchmark:expr, $online:expr, $database:expr, $query_interface:ty, $query_delay:expr) => {
+    ($ir:expr, $event_source:expr, $logger_sink:expr, $optimize:expr, $benchmark:expr, $online:expr, $queries:expr) => {
         if $online {
             assert!(!$benchmark);
-            run_online::<_, $query_interface>(
-                $ir,
-                $event_source,
-                $logger_sink,
-                $optimize,
-                $database,
-            )
+            run_online($ir, $event_source, $logger_sink, $optimize, $queries)
         } else {
-            run::<_, $query_interface>(
+            run(
                 $ir,
                 $event_source,
                 $logger_sink,
                 $optimize,
                 $benchmark,
-                $database,
-                $query_delay,
+                $queries,
             )
         }
     };
@@ -373,10 +336,8 @@ fn main() -> anyhow::Result<()> {
         output_streams,
         optimize,
         output_format,
-        database,
-        database_backend,
         online,
-        query_delay,
+        queries,
     } = Args::parse();
     let config = rtlola_frontend::ParserConfig::from_path(spec).unwrap_or_else(|e| {
         eprintln!("{}", e);
@@ -404,9 +365,7 @@ fn main() -> anyhow::Result<()> {
         online,
         verbosity,
         annotations,
-        database,
-        database_backend,
-        query_delay
+        queries
     );
 
     Ok(())

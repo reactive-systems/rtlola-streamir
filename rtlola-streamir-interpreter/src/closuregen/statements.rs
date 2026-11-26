@@ -10,7 +10,6 @@ use rtlola_streamir::{
     },
 };
 
-use crate::queries::QueryInterface;
 
 use super::{Closuregen, EvaluationContext, Event};
 
@@ -39,7 +38,7 @@ impl<E: 'static> FromIterator<CompiledStmt<E>> for CompiledStmt<E> {
     }
 }
 
-impl<E: Event + 'static, I: QueryInterface> StmtFormatter for Closuregen<E, I> {
+impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
     type Return = CompiledStmt<E>;
 
     fn skip(&self) -> Self::Return {

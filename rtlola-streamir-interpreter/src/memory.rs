@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::monitor::Time;
-use crate::queries::QueryInterface;
 use itertools::Itertools;
 use rtlola_streamir::ir::memory::{Memory as IrMemory, StreamMemory};
 use rtlola_streamir::ir::{InputReference, OutputReference, StreamReference, WindowReference};
@@ -449,7 +448,7 @@ impl Memory {
     }
 }
 
-impl<E: Event + 'static, I: QueryInterface> Closuregen<E, I> {
+impl<E: Event + 'static> Closuregen<E> {
     pub(crate) fn memory(&self) -> Memory {
         let mut sliding_windows = Vec::new();
         let mut instanced_sliding_windows = Vec::new();
