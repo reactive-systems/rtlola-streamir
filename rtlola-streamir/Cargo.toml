@@ -28,3 +28,7 @@ rtlola-frontend = { git="ssh://git@projects.cispa.saarland/group-finkbeiner/tool
 thiserror = "2.0.12"
 uom = { version = "0.31.1", features = ["rational64"] }
 winnow = "0.7.3"
+
+[features]
+# Enables the `query` function in the frontend
+queries = ["rtlola-frontend/queries"]

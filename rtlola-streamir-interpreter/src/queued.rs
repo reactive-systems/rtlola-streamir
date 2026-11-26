@@ -1,6 +1,4 @@
-use crossbeam::channel::{
-    unbounded, ReadyTimeoutError, Receiver, Select, Sender, TryRecvError,
-};
+use crossbeam::channel::{unbounded, ReadyTimeoutError, Receiver, Select, Sender, TryRecvError};
 use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},

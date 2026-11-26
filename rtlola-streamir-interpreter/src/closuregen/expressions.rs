@@ -11,7 +11,6 @@ use rtlola_streamir::{
 };
 use string_template::Template;
 
-
 use super::{Closuregen, EvaluationContext, Event};
 
 pub(crate) struct CompiledExpr(Box<dyn Fn(&EvaluationContext) -> Value + Send + Sync>);
@@ -34,6 +33,7 @@ fn translate_constant(c: Constant) -> Value {
         Constant::Float64(f) | Constant::Float32(f) => Value::Float(NotNan::new(f).unwrap()),
         Constant::Str(s) => Value::Str(s.into_boxed_str()),
         Constant::Tuple(vec) => Value::Tuple(vec.into_iter().map(translate_constant).collect()),
+        #[cfg(feature = "queries")]
         Constant::QueryStatus(s) => Value::QueryStatus(s),
     }
 }
@@ -612,17 +612,6 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                 })
             }
         }
-    }
-
-    #[cfg(not(feature = "queries"))]
-    fn query(
-        &self,
-        _target: rtlola_streamir::ir::InputReference,
-        _query: String,
-        _placeholder: Option<Box<Expr>>,
-        _unchecked: bool,
-    ) -> Self::Return {
-        panic!("the specification uses queries, but the interpreter was built without the `queries` feature")
     }
 
     #[cfg(feature = "queries")]

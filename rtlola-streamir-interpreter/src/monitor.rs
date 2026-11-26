@@ -12,14 +12,14 @@ use rtlola_io_plugins::{
 };
 use rtlola_streamir::ir::StreamReference;
 
+#[cfg(feature = "queries")]
+use crate::queries::{QueryManager, QueryResult};
 use crate::{
     closuregen::{statements::CompiledStmt, EvaluationContext, InstanceCollection},
     memory::Memory,
     schedule::{DeadlineEvent, Schedule},
     verdict::{RawVerdict, VerdictFactory},
 };
-#[cfg(feature = "queries")]
-use crate::queries::{QueryManager, QueryResult};
 
 pub(crate) type Time = Duration;
 

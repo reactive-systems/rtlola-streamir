@@ -223,9 +223,7 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
     }
 
     /// Sets the input time format to [RealTime]
-    pub fn online(
-        self,
-    ) -> ConfigBuilder<Ir, RealTime, EventFactory, VerdictRepresentation, Ot> {
+    pub fn online(self) -> ConfigBuilder<Ir, RealTime, EventFactory, VerdictRepresentation, Ot> {
         self.source_time()
     }
 

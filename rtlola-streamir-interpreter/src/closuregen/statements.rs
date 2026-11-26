@@ -10,7 +10,6 @@ use rtlola_streamir::{
     },
 };
 
-
 use super::{Closuregen, EvaluationContext, Event};
 
 type CompiledStmtFn<Event> = Box<dyn Fn(&Event, &mut EvaluationContext) + Send + Sync>;

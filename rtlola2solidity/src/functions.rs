@@ -248,8 +248,6 @@ impl SolidityFormatter {
             | Type::Tuple(_)
             | Type::UFixed(_)
             | Type::Vec2
-            | Type::QueryStatus
-            | Type::QueryId
             | Type::Vec3 => {
                 panic!("unsupported in solidity")
             }

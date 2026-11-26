@@ -1,6 +1,8 @@
 //! Contains the internal representation of stream expressions inside the StreamIR
 
-use rtlola_frontend::mir::{InputReference, IntTy, QueryStatus, Type, UIntTy};
+#[cfg(feature = "queries")]
+use rtlola_frontend::mir::{InputReference, QueryStatus};
+use rtlola_frontend::mir::{IntTy, Type, UIntTy};
 
 use super::{StreamReference, WindowReference};
 
@@ -91,6 +93,7 @@ pub enum ExprKind {
     /// The access to a parameter of a lambda expression
     LambdaParameterAccess(WindowReference, usize),
     /// A query function
+    #[cfg(feature = "queries")]
     Query {
         /// The target input of the query
         target: InputReference,
@@ -158,6 +161,7 @@ pub enum Constant {
     /// A constant tuple
     Tuple(Vec<Constant>),
     /// A query status
+    #[cfg(feature = "queries")]
     QueryStatus(QueryStatus),
 }
 
@@ -332,6 +336,7 @@ impl Expr {
                 .contains_parameter_access()
                 .or_else(|| cons.contains_parameter_access())
                 .or_else(|| alt.contains_parameter_access()),
+            #[cfg(feature = "queries")]
             ExprKind::Query {
                 target: _,
                 query: _,

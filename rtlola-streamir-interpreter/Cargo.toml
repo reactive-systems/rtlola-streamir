@@ -40,7 +40,7 @@ r2d2_redis = { version = "0.14.0", optional = true }
 
 [features]
 # Support for the `query` function, without any database backend
-queries = []
+queries = ["rtlola-streamir/queries", "rtlola-io-plugins/queries"]
 sqlite = ["queries", "dep:rusqlite", "dep:threadpool"]
 tile38 = ["queries", "dep:r2d2_redis", "dep:regex", "dep:serde", "dep:serde_json", "dep:threadpool"]
 bright_sky = ["queries", "dep:reqwest", "dep:serde", "dep:threadpool"]

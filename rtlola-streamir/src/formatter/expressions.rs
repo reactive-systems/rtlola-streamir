@@ -1,7 +1,9 @@
 //! Contains traits for formatting stream expressions in the target language
 
 use itertools::Itertools;
-use rtlola_frontend::mir::{InputReference, IntTy, QueryStatus, Type, UIntTy};
+#[cfg(feature = "queries")]
+use rtlola_frontend::mir::{InputReference, QueryStatus};
+use rtlola_frontend::mir::{IntTy, Type, UIntTy};
 
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Function, Operator},
@@ -85,6 +87,7 @@ pub trait ExprFormatter {
     fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> Self::Return;
 
     /// Returns the code, that is used for a query call.
+    #[cfg(feature = "queries")]
     fn query(
         &self,
         target: InputReference,
@@ -141,6 +144,7 @@ pub trait ExprFormatter {
             ExprKind::LambdaParameterAccess(window_reference, idx) => {
                 self.lambda_parameter_access(window_reference, idx)
             }
+            #[cfg(feature = "queries")]
             ExprKind::Query {
                 target,
                 query,
@@ -244,6 +248,7 @@ where
     }
 
     /// Returns the code, that is used for a query function
+    #[cfg(feature = "queries")]
     fn query(
         &self,
         _target: InputReference,
@@ -353,6 +358,7 @@ where
         <Self as DefaultExprFormatter>::function_call(self, function, args, ty)
     }
 
+    #[cfg(feature = "queries")]
     fn query(
         &self,
         target: InputReference,
@@ -891,6 +897,7 @@ pub trait ConstantFormatter {
     fn constant_tuple(&self, f: Vec<Constant>) -> Self::Return;
 
     /// Returns the Self::Return that the given language uses to format a query status
+    #[cfg(feature = "queries")]
     fn constant_query_status(&self, status: QueryStatus) -> Self::Return;
 
     /// Formats a constant in the target language.
@@ -903,6 +910,7 @@ pub trait ConstantFormatter {
             Constant::Float32(f) => self.constant_float32(f),
             Constant::Float64(f) => self.constant_float64(f),
             Constant::Tuple(constants) => self.constant_tuple(constants),
+            #[cfg(feature = "queries")]
             Constant::QueryStatus(query_status) => self.constant_query_status(query_status),
         }
     }
@@ -954,6 +962,7 @@ where
     }
 
     /// Returns the string that the given language uses to format a query status
+    #[cfg(feature = "queries")]
     fn constant_query_status(&self, status: QueryStatus) -> String {
         format!("QueryStatus::{status}")
     }
@@ -993,6 +1002,7 @@ where
         <Self as DefaultConstantFormatter>::constant_tuple(self, f)
     }
 
+    #[cfg(feature = "queries")]
     fn constant_query_status(&self, status: QueryStatus) -> Self::Return {
         <Self as DefaultConstantFormatter>::constant_query_status(self, status)
     }

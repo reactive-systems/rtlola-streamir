@@ -6,7 +6,6 @@ use rtlola_streamir::{
     ir::{expressions::Expr, Guard, LocalFreq, OutputReference, StreamReference},
 };
 
-
 use super::{Closuregen, EvaluationContext, Event};
 
 type CompiledGuardFn<Event> = Box<dyn Fn(&Event, &mut EvaluationContext) -> bool + Send + Sync>;

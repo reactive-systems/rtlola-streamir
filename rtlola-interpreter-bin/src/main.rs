@@ -73,8 +73,7 @@ fn with_queries<St, S, V, Vt: OutputTimeRepresentation>(
     config: ConfigBuilder<StreamIr, St, S, V, Vt>,
     args: QueryArgs,
 ) -> ConfigBuilder<StreamIr, St, S, V, Vt> {
-    let config =
-        config.with_query_delay(Duration::from_secs_f64(args.query_delay.unwrap_or(0.0)));
+    let config = config.with_query_delay(Duration::from_secs_f64(args.query_delay.unwrap_or(0.0)));
     let Some(database) = args.database else {
         return config;
     };
