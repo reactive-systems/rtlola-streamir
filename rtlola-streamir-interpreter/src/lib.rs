@@ -21,7 +21,7 @@ pub mod config;
 mod memory;
 pub mod monitor;
 pub mod queries;
-mod queued;
+pub mod queued;
 mod schedule;
 #[cfg(test)]
 mod tests;

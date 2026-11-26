@@ -122,7 +122,8 @@ fn run_online<
     let (monitor, receiver) = config.build().into_queued(event_source.init_data()?);
 
     let output_handler = thread::spawn(move || {
-        while let Ok((ts, event)) = receiver.recv() {
+        while let Ok(verdict) = receiver.recv() {
+            let (ts, event) = verdict.into_parts();
             verdict_sink.sink_verdict(ts, event).unwrap();
         }
     });

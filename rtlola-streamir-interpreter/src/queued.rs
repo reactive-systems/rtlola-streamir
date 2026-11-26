@@ -1,9 +1,5 @@
-use crossbeam::{
-    channel::{
-        unbounded, ReadyTimeoutError, Receiver, RecvError, RecvTimeoutError, Select, Sender,
-        TryRecvError,
-    },
-    select,
+use crossbeam::channel::{
+    unbounded, ReadyTimeoutError, Receiver, Select, Sender, TryRecvError,
 };
 use std::{
     thread::{self, JoinHandle},
@@ -23,6 +19,42 @@ use crate::{config::Config, monitor::Monitor, queries::QueryInterface, verdict::
 pub struct QueuedMonitor<T: TimeRepresentation, E: EventFactory> {
     input_queue: Sender<WorkItem<T, E>>,
     handle: JoinHandle<Result<(), QueuedMonitorError>>,
+}
+
+/// A verdict sent by the [QueuedMonitor], tagged with what caused it.
+///
+/// Use [AsRef] to get the verdict and [QueuedVerdict::ts] to get its time without matching on
+/// the variants.
+#[derive(Debug, Clone)]
+pub enum QueuedVerdict<T, V> {
+    /// The verdict of an event, at the time of the event.
+    Event(T, V),
+    /// The verdict of the periodic streams, at the deadline at which they were evaluated.
+    Timed(T, V),
+}
+
+impl<T, V> QueuedVerdict<T, V> {
+    /// The time of the verdict.
+    pub fn ts(&self) -> &T {
+        match self {
+            Self::Event(ts, _) | Self::Timed(ts, _) => ts,
+        }
+    }
+
+    /// Splits the verdict into its time and the verdict itself, dropping the tag.
+    pub fn into_parts(self) -> (T, V) {
+        match self {
+            Self::Event(ts, verdict) | Self::Timed(ts, verdict) => (ts, verdict),
+        }
+    }
+}
+
+impl<T, V> AsRef<V> for QueuedVerdict<T, V> {
+    fn as_ref(&self) -> &V {
+        match self {
+            Self::Event(_, verdict) | Self::Timed(_, verdict) => verdict,
+        }
+    }
 }
 
 enum WorkItem<T: TimeRepresentation, E: EventFactory> {
@@ -52,7 +84,7 @@ struct Worker<
     Qi: QueryInterface,
 > {
     input_queue: Receiver<WorkItem<St, S>>,
-    output_queue: Sender<(Vt::InnerTime, V)>,
+    output_queue: Sender<QueuedVerdict<Vt::InnerTime, V>>,
     monitor: Monitor<S, St, V, Vt, Qi>,
 }
 
@@ -116,11 +148,15 @@ where
                     (verdict, None)
                 }
             };
-            for timed_event in timed {
-                self.output_queue.send(timed_event).unwrap();
+            for (ts, verdict) in timed {
+                self.output_queue
+                    .send(QueuedVerdict::Timed(ts, verdict))
+                    .unwrap();
             }
-            if let Some(event) = event {
-                self.output_queue.send(event).unwrap()
+            if let Some((ts, verdict)) = event {
+                self.output_queue
+                    .send(QueuedVerdict::Event(ts, verdict))
+                    .unwrap()
             }
 
             let dynamic_deadline = self.monitor.schedule.dynamic_schedule.peek_time();
@@ -152,7 +188,10 @@ where
     pub fn into_queued(
         self,
         init_data: S::CreationData,
-    ) -> (QueuedMonitor<St, S>, Receiver<(Vt::InnerTime, V)>) {
+    ) -> (
+        QueuedMonitor<St, S>,
+        Receiver<QueuedVerdict<Vt::InnerTime, V>>,
+    ) {
         let (input_sender, input_receiver) = unbounded();
         let (verdict_sender, verdict_receiver) = unbounded();
 
