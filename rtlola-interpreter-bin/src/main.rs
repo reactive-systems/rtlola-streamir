@@ -68,31 +68,34 @@ enum DatabaseBackend {
     BrightSky,
 }
 
-#[cfg(feature = "queries")]
-fn with_queries<St, S, V, Vt: OutputTimeRepresentation>(
-    config: ConfigBuilder<StreamIr, St, S, V, Vt>,
-    args: QueryArgs,
-) -> ConfigBuilder<StreamIr, St, S, V, Vt> {
-    let config = config.with_query_delay(Duration::from_secs_f64(args.query_delay.unwrap_or(0.0)));
-    let Some(database) = args.database else {
-        return config;
-    };
-    match args.database_backend {
-        #[cfg(feature = "sqlite")]
-        DatabaseBackend::Sqlite => config.with_database::<SqliteDatabase>(database),
-        #[cfg(feature = "tile38")]
-        DatabaseBackend::Tile38 => config.with_database::<Tile38Database>(database),
-        #[cfg(feature = "bright_sky")]
-        DatabaseBackend::BrightSky => config.with_database::<BrightSky>(database),
+impl QueryArgs {
+    #[cfg(feature = "queries")]
+    fn apply<St, S, V, Vt: OutputTimeRepresentation>(
+        self,
+        config: ConfigBuilder<StreamIr, St, S, V, Vt>,
+    ) -> ConfigBuilder<StreamIr, St, S, V, Vt> {
+        let config =
+            config.with_query_delay(Duration::from_secs_f64(self.query_delay.unwrap_or(0.0)));
+        let Some(database) = self.database else {
+            return config;
+        };
+        match self.database_backend {
+            #[cfg(feature = "sqlite")]
+            DatabaseBackend::Sqlite => config.with_database::<SqliteDatabase>(database),
+            #[cfg(feature = "tile38")]
+            DatabaseBackend::Tile38 => config.with_database::<Tile38Database>(database),
+            #[cfg(feature = "bright_sky")]
+            DatabaseBackend::BrightSky => config.with_database::<BrightSky>(database),
+        }
     }
-}
 
-#[cfg(not(feature = "queries"))]
-fn with_queries<St, S, V, Vt: OutputTimeRepresentation>(
-    config: ConfigBuilder<StreamIr, St, S, V, Vt>,
-    _args: QueryArgs,
-) -> ConfigBuilder<StreamIr, St, S, V, Vt> {
-    config
+    #[cfg(not(feature = "queries"))]
+    fn apply<St, S, V, Vt: OutputTimeRepresentation>(
+        self,
+        config: ConfigBuilder<StreamIr, St, S, V, Vt>,
+    ) -> ConfigBuilder<StreamIr, St, S, V, Vt> {
+        config
+    }
 }
 
 #[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
@@ -148,7 +151,7 @@ fn run_online<S: VerdictsSink<TotalIncremental, RelativeFloat> + Send + 'static>
         .output_time::<RelativeFloat>()
         .with_event_factory::<<CsvRecord as AssociatedEventFactory>::Factory>()
         .with_verdict::<TotalIncremental>();
-    let config = with_queries(config, queries);
+    let config = queries.apply(config);
     let config = if optimize {
         config.optimize_all()?
     } else {
@@ -194,7 +197,7 @@ fn run<S: VerdictsSink<TotalIncremental, RelativeFloat>>(
     } else {
         config
     };
-    let config = with_queries(config, queries);
+    let config = queries.apply(config);
 
     let mut monitor = config
         .build()

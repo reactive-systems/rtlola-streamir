@@ -23,8 +23,6 @@ default:
 # Use cargo to check the source code formatting
 format:streamir-lib:
   stage: check-format
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -35,8 +33,6 @@ format:streamir-lib:
 
 format:rust-compiler:
   stage: check-format
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -47,8 +43,6 @@ format:rust-compiler:
 
 format:solidity-compiler:
   stage: check-format
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -59,8 +53,6 @@ format:solidity-compiler:
 
 format:interpreter:
   stage: check-format
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -72,8 +64,6 @@ format:interpreter:
 # Use cargo to run clippy (Rust linter)
 clippy:streamir-lib:
   stage: clippy
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -92,8 +82,6 @@ clippy:streamir-lib:
 # Use cargo to run clippy (Rust linter)
 clippy:rust-compiler:
   stage: clippy
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -112,8 +100,6 @@ clippy:rust-compiler:
 # Use cargo to run clippy (Rust linter)
 clippy:solidity-compiler:
   stage: clippy
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -132,8 +118,6 @@ clippy:solidity-compiler:
 # Use cargo to run clippy (Rust linter)
 clippy:interpreter:
   stage: clippy
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -152,8 +136,6 @@ clippy:interpreter:
 # Use cargo to test the project on stable toolchain
 test:streamir-lib:
   stage: test
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -171,8 +153,6 @@ test:streamir-lib:
 # Use cargo to test the project on stable toolchain
 test:rust-compiler:
   stage: test
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -190,8 +170,6 @@ test:rust-compiler:
 # Use cargo to test the project on stable toolchain
 test:solidity-compiler:
   stage: test
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest
@@ -209,8 +187,6 @@ test:solidity-compiler:
 # Use cargo to test the project on stable toolchain
 test:interpreter:
   stage: test
-  tags:
-    - docker
   rules:
     - when: always
   image: rust:latest

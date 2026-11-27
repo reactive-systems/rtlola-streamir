@@ -48,15 +48,11 @@ pub trait TypeFormatter {
 
     /// Defines how the QueryId type is represented in the target language
     #[cfg(feature = "queries")]
-    fn type_query_id(&self) -> Self::Return {
-        unimplemented!("QueryId is not supported by this backend")
-    }
+    fn type_query_id(&self) -> Self::Return;
 
     /// Defines how the QueryStatus is represented in the target language
     #[cfg(feature = "queries")]
-    fn type_query_status(&self) -> Self::Return {
-        unimplemented!("QueryStatus is not supported by this backend")
-    }
+    fn type_query_status(&self) -> Self::Return;
 
     /// Defines how a type is represented in the target language.
     fn ty(&self, ty: Type) -> Self::Return {

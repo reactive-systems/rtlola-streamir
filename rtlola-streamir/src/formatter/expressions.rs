@@ -251,13 +251,11 @@ where
     #[cfg(feature = "queries")]
     fn query(
         &self,
-        _target: InputReference,
-        _query: String,
-        _placeholder: Option<Box<Expr>>,
-        _unchecked: bool,
-    ) -> String {
-        unimplemented!()
-    }
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> String;
 }
 
 impl<X> ExprFormatter for X
