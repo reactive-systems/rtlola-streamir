@@ -1,13 +1,14 @@
 use std::{fmt::Debug, time::Duration};
 
-use crate::closuregen::windows::predictions::{Polyreg, PredictionMemory};
 use crate::monitor::Time;
 use aggregations::*;
 use all::AllAggregation;
 use dyn_clone::DynClone;
 use instances::{ConditionalInstanceWindow, InstanceWindow};
+#[cfg(feature = "predict")]
+pub(crate) use predictions::PredictionMemory;
 use rtlola_io_plugins::value::Value;
-use rtlola_streamir::ir::expressions::PredictionFunction;
+#[cfg(feature = "predict")]
 use rtlola_streamir::ir::windows::PredictionOperation;
 use rtlola_streamir::ir::Type;
 use rtlola_streamir::{
@@ -24,31 +25,9 @@ use super::{statements::CompiledStmt, Closuregen, EvaluationContext, Event};
 mod aggregations;
 mod all;
 mod instances;
+#[cfg(feature = "predict")]
 mod predictions;
 mod sliding;
-
-pub(crate) trait PredictionTrait: DynClone + Debug + Send + Sync {
-    fn get_value(&self, ts: Time) -> Value;
-    fn accept_value(&mut self, ts: Time, val: Value);
-}
-dyn_clone::clone_trait_object!(PredictionTrait);
-
-impl<E: Event> Closuregen<E> {
-    pub(crate) fn prediction(&self, pred: &PredictionOperation) -> Box<dyn PredictionTrait> {
-        match &pred.pred {
-            PredictionFunction::PolyReg => Box::new(PredictionMemory::<Polyreg<3>>::new(
-                pred.over,
-                pred.future,
-                self.sr2memory[&pred.target].ty.clone(),
-            )),
-            PredictionFunction::Linear => Box::new(PredictionMemory::<Polyreg<2>>::new(
-                pred.over,
-                pred.future,
-                self.sr2memory[&pred.target].ty.clone(),
-            )),
-        }
-    }
-}
 
 pub(crate) trait SlidingWindowTrait: DynClone + Debug + Send + Sync {
     fn get_value(&self, ts: Time) -> Value;
@@ -344,7 +323,8 @@ impl CompiledAcceptValues {
 
 impl<E: Event> Closuregen<E> {
     pub(crate) fn accept_values(&self, sr: StreamReference) -> CompiledAcceptValues {
-        self.wref2window
+        let accept_values = self
+            .wref2window
             .iter()
             .filter(|(_, w)| w.target == sr)
             .filter(|(_, w)| {
@@ -353,21 +333,23 @@ impl<E: Event> Closuregen<E> {
                     WindowReference::Sliding(_) | WindowReference::All(_)
                 )
             })
-            .map(|(_, w)| self.accept_value(w))
-            .chain(
-                self.predictions
-                    .iter()
-                    .filter(|(_, w)| w.target == sr)
-                    .map(|(_, p)| self.predict_accept_value(p)),
-            )
-            .fold(CompiledAcceptValues::new(move |_, _| {}), |init, cur| {
-                CompiledAcceptValues::new(move |v, ctx| {
-                    init.execute(v, ctx);
-                    cur.execute(v, ctx);
-                })
+            .map(|(_, w)| self.accept_value(w));
+        #[cfg(feature = "predict")]
+        let accept_values = accept_values.chain(
+            self.predictions
+                .iter()
+                .filter(|(_, p)| p.target == sr)
+                .map(|(_, p)| self.predict_accept_value(p)),
+        );
+        accept_values.fold(CompiledAcceptValues::new(move |_, _| {}), |init, cur| {
+            CompiledAcceptValues::new(move |v, ctx| {
+                init.execute(v, ctx);
+                cur.execute(v, ctx);
             })
+        })
     }
 
+    #[cfg(feature = "predict")]
     pub(crate) fn predict_accept_value(
         &self,
         predict: &PredictionOperation,

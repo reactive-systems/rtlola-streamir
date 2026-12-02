@@ -7,4 +7,4 @@ members = [
 	"backend-comparer",
 	"rtlola2solidity",
 	"solidity-backend-comparer"
-]
+, "rtlola-interpreter-bin"]

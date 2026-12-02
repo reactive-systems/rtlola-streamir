@@ -24,12 +24,14 @@ fn setup(spec: &str) -> (Monitor, Monitor) {
         .with_vector_events::<Infallible, Vec<Value>>()
         .with_verdict::<TotalIncremental>();
     let num_inputs = config.stream_ir().num_inputs();
-    let unoptimized = config
-        .clone()
-        .build()
-        .monitor_with_data(num_inputs)
-        .unwrap();
-    let optimized = config
+    let unoptimized = config.build().monitor_with_data(num_inputs).unwrap();
+    let optimized = ConfigBuilder::new()
+        .spec_str(spec)
+        .unwrap()
+        .source_time::<RelativeFloat>()
+        .output_time::<RelativeFloat>()
+        .with_vector_events::<Infallible, Vec<Value>>()
+        .with_verdict::<TotalIncremental>()
         .optimize_all()
         .unwrap()
         .build()
@@ -1562,5 +1564,72 @@ mod parameterized {
             ],
             pverdict![(Unsigned(4) => Unsigned(2), Unsigned(3) => Unsigned(3), Unsigned(2) => Unsigned(2)), (), ()]
         );
+    }
+}
+
+#[cfg(feature = "predict")]
+mod predict {
+    use std::time::Duration;
+
+    use ordered_float::NotNan;
+    use rtlola_io_plugins::outputs::{Change, TotalIncremental};
+    use rtlola_io_plugins::value::Value;
+    use rtlola_streamir::ir::OutputReference;
+
+    use crate::monitor::Inputs;
+    use crate::tests::{setup, Monitor};
+    use crate::verdict::verdicts_only_values;
+
+    /// Feeds the value of the single input to both monitors and returns the verdict of the event.
+    fn event(
+        optimized: &mut Monitor,
+        unoptimized: &mut Monitor,
+        ts: f64,
+        value: f64,
+    ) -> TotalIncremental {
+        let inputs = Inputs(vec![Some(Value::Float(NotNan::new(value).unwrap()))]);
+        let ts = Duration::from_secs_f64(ts);
+        let optimized =
+            verdicts_only_values(optimized.accept_event(inputs.clone().into(), ts).unwrap());
+        let unoptimized =
+            verdicts_only_values(unoptimized.accept_event(inputs.into(), ts).unwrap());
+        assert_eq!(
+            optimized, unoptimized,
+            "mismatch between optimized and unoptimized"
+        );
+        optimized.event
+    }
+
+    /// The value of the unparameterized output in the verdict.
+    fn value(verdict: &TotalIncremental, output: usize) -> f64 {
+        let (_, changes) = verdict
+            .outputs
+            .iter()
+            .find(|(o, _)| *o == OutputReference::Unparameterized(output))
+            .expect("output is evaluated");
+        match changes.as_slice() {
+            [Change::Value(None, Value::Float(v))] => v.into_inner(),
+            other => panic!("unexpected changes {other:?}"),
+        }
+    }
+
+    #[test]
+    fn linear_and_polynomial() {
+        let spec = "input a: Float64\n\
+            output lin @a := a.predict(over: 2, using: linear, for: 1s).defaults(to: -1.0)\n\
+            output poly @a := a.predict(over: 3, using: polyreg, for: 1s).defaults(to: -1.0)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        // a(t) = t², so the polynomial is exact, while the line goes through the last two values.
+        // Before enough values arrived, nothing is predicted.
+        for (t, lin, poly) in [
+            (1.0, -1.0, -1.0),
+            (2.0, 7.0, -1.0),
+            (3.0, 14.0, 16.0),
+            (4.0, 23.0, 25.0),
+        ] {
+            let verdict = event(&mut optimized, &mut unoptimized, t, t * t);
+            assert!((value(&verdict, 0) - lin).abs() < 1e-9, "linear at {t}");
+            assert!((value(&verdict, 1) - poly).abs() < 1e-9, "polyreg at {t}");
+        }
     }
 }

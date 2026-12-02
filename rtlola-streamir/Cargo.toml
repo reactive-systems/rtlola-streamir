@@ -22,9 +22,15 @@ anyhow = "1.0.98"
 clap = { version = "4.5.32", features = ["derive"] }
 disjoint = "0.8.0"
 itertools = "0.14.0"
-rtlola-frontend = { git="ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Frontend.git", branch = "predict", features = [
+rtlola-frontend = { git="ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Frontend.git", branch = "development", features = [
   "shift_layer",
 ] }
 thiserror = "2.0.12"
 uom = { version = "0.31.1", features = ["rational64"] }
 winnow = "0.7.3"
+
+[features]
+# Enables the `query` function in the frontend
+queries = ["rtlola-frontend/queries"]
+# Enables the `predict` operator in the frontend
+predict = ["rtlola-frontend/predict"]

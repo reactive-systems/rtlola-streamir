@@ -2,11 +2,14 @@
 
 use std::time::Duration;
 
-use rtlola_frontend::mir::{PredictionFunction, Type};
+#[cfg(feature = "predict")]
+use rtlola_frontend::mir::PredictionFunction;
+use rtlola_frontend::mir::Type;
 
+#[cfg(feature = "predict")]
+use super::PredictReference;
 use super::{
-    expressions::Expr, memory::Parameter, Guard, Origin, PredictReference, StreamReference,
-    WindowReference,
+    expressions::Expr, memory::Parameter, Guard, Origin, StreamReference, WindowReference,
 };
 
 #[derive(Debug, Clone)]
@@ -30,20 +33,22 @@ pub struct Window {
     pub ty: Type,
 }
 
+#[cfg(feature = "predict")]
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
-/// The prediction operation
+/// A predict operation, which fits a model to the last values of a float stream to predict its
+/// value in the future
 pub struct PredictionOperation {
-    /// The reference of the window
+    /// The reference of the predict operation
     pub pref: PredictReference,
-    /// The target stream of the window
+    /// The stream whose values are predicted
     pub target: StreamReference,
-    /// The stream where the window expressions occurs in
+    /// The stream whose expression contains the predict operation
     pub caller: StreamReference,
-    /// the number of past values to consider for the prediction
+    /// The number of past values the prediction function is fitted to
     pub over: u32,
-    /// the prediction function to use
+    /// The prediction function
     pub pred: PredictionFunction,
-    /// the duration into the future to predict
+    /// How far ahead of the current time the value is predicted
     pub future: Duration,
 }
 

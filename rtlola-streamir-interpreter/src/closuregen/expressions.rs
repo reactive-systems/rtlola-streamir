@@ -5,16 +5,18 @@ use rtlola_io_plugins::value::Value;
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
     ir::{
-        OutputReference, StreamReference, Type, WindowReference, expressions::{Constant, Expr, Function, Operator, PredictionFunction}
+        expressions::{Constant, Expr, ExprKind, Function, Operator},
+        OutputReference, StreamReference, Type, WindowReference,
     },
 };
+use string_template::Template;
 
 use super::{Closuregen, EvaluationContext, Event};
 
 pub(crate) struct CompiledExpr(Box<dyn Fn(&EvaluationContext) -> Value + Send + Sync>);
 
 impl CompiledExpr {
-    fn new(f: impl Fn(&EvaluationContext) -> Value + 'static + Send + Sync) -> Self {
+    pub(crate) fn new(f: impl Fn(&EvaluationContext) -> Value + 'static + Send + Sync) -> Self {
         Self(Box::new(f))
     }
 
@@ -31,6 +33,8 @@ fn translate_constant(c: Constant) -> Value {
         Constant::Float64(f) | Constant::Float32(f) => Value::Float(NotNan::new(f).unwrap()),
         Constant::Str(s) => Value::Str(s.into_boxed_str()),
         Constant::Tuple(vec) => Value::Tuple(vec.into_iter().map(translate_constant).collect()),
+        #[cfg(feature = "queries")]
+        Constant::QueryStatus(s) => Value::QueryStatus(s),
     }
 }
 
@@ -322,17 +326,13 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
         }
     }
 
-    fn predict_access(
-        &self,
-        pred: usize,
-        default: Expr,
-        _parameters: Vec<Expr>,
-    ) -> Self::Return {
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: usize, default: Expr) -> Self::Return {
         let default = self.expr(default);
         CompiledExpr::new(move |ctx| {
             ctx.memory
-              .predict_get_value(pred, ctx.ts)
-              .unwrap_or_else(|| default.execute(ctx))
+                .predict_get_value(predict, ctx.ts)
+                .unwrap_or_else(|| default.execute(ctx))
         })
     }
 
@@ -601,6 +601,63 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     }
                 })
             }
+            Function::Format => {
+                assert!(args.len() > 1);
+                let ExprKind::Constant(Constant::Str(fstr)) = &args[0].kind else {
+                    panic!("format string expected to be static");
+                };
+                let template = Template::new(fstr);
+                let args: Vec<_> = args
+                    .into_iter()
+                    .skip(1)
+                    .map(|e| self.expr(e.clone()))
+                    .collect();
+                CompiledExpr::new(move |ctx| {
+                    let vals = args
+                        .iter()
+                        .map(|exp| exp.execute(ctx).to_string())
+                        .collect::<Vec<_>>();
+                    let vals_ref = vals.iter().map(|s| s.as_str()).collect::<Vec<_>>();
+                    template.render_positional(&vals_ref).into()
+                })
+            }
+        }
+    }
+
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: rtlola_streamir::ir::InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> Self::Return {
+        let manager = self
+            .query_manager
+            .as_ref()
+            .expect("database has to be given as command line arguments");
+
+        let Type::Tuple(target_ty) = &self.sr2memory.get(&StreamReference::In(target)).unwrap().ty
+        else {
+            unreachable!()
+        };
+        assert_eq!(target_ty.len(), 2);
+
+        if let Some(with) = placeholder {
+            let placeholder_ty = &with.ty;
+            let placeholder_expr = self.expr(*with.clone());
+            manager
+                .prepare_query(
+                    &query,
+                    target,
+                    target_ty[1].clone(),
+                    placeholder_ty.clone(),
+                    placeholder_expr,
+                    unchecked,
+                )
+                .unwrap()
+        } else {
+            unimplemented!()
         }
     }
 }

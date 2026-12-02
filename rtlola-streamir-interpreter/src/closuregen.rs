@@ -1,14 +1,16 @@
 use std::{cell::RefCell, collections::HashMap, marker::PhantomData, sync::Arc};
 
 use crate::monitor::Time;
+#[cfg(feature = "queries")]
+use crate::queries::QueryManager;
 use bit_set::BitSet;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{
-    memory::Memory as IrMemory,
-    windows::{PredictionOperation, Window},
-    InputReference, LocalFreq, LocalFreqRef, OutputReference, PredictReference, StreamReference,
-    WindowReference,
+    memory::Memory as IrMemory, windows::Window, InputReference, LocalFreq, LocalFreqRef,
+    OutputReference, StreamReference, WindowReference,
 };
+#[cfg(feature = "predict")]
+use rtlola_streamir::ir::{windows::PredictionOperation, PredictReference};
 
 use crate::{
     memory::{Instance, Memory},
@@ -16,7 +18,7 @@ use crate::{
     schedule::{DeadlineEvent, Schedule, StaticSchedule},
 };
 
-mod expressions;
+pub(crate) mod expressions;
 mod guards;
 pub(crate) mod statements;
 pub(crate) mod windows;
@@ -24,10 +26,13 @@ pub(crate) mod windows;
 pub(crate) struct Closuregen<E: Event> {
     pub(crate) sr2memory: HashMap<StreamReference, IrMemory>,
     pub(crate) wref2window: HashMap<WindowReference, Window>,
+    #[cfg(feature = "predict")]
     pub(crate) predictions: HashMap<PredictReference, PredictionOperation>,
     pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
     pub(crate) static_schedule: Option<StaticSchedule>,
     phantom: PhantomData<E>,
+    #[cfg(feature = "queries")]
+    pub(crate) query_manager: Option<QueryManager>,
 }
 
 impl<E: Event> Closuregen<E> {
@@ -36,15 +41,36 @@ impl<E: Event> Closuregen<E> {
         wref2window: HashMap<WindowReference, Window>,
         lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
         static_schedule: Option<StaticSchedule>,
-        predictions: HashMap<PredictReference, PredictionOperation>,
     ) -> Self {
         Self {
             sr2memory,
             wref2window,
-            predictions,
+            #[cfg(feature = "predict")]
+            predictions: HashMap::new(),
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "queries")]
+            query_manager: None,
             phantom: PhantomData,
+        }
+    }
+
+    #[cfg(feature = "queries")]
+    pub fn with_query_manager(self, query_manager: Option<QueryManager>) -> Self {
+        Self {
+            query_manager,
+            ..self
+        }
+    }
+
+    #[cfg(feature = "predict")]
+    pub fn with_predictions(
+        self,
+        predictions: HashMap<PredictReference, PredictionOperation>,
+    ) -> Self {
+        Self {
+            predictions,
+            ..self
         }
     }
 
@@ -54,7 +80,10 @@ impl<E: Event> Closuregen<E> {
             wref2window,
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "predict")]
             predictions,
+            #[cfg(feature = "queries")]
+            query_manager,
             ..
         } = self;
         Closuregen {
@@ -62,7 +91,10 @@ impl<E: Event> Closuregen<E> {
             wref2window,
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "predict")]
             predictions,
+            #[cfg(feature = "queries")]
+            query_manager,
             phantom: Default::default(),
         }
     }

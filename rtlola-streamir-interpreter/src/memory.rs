@@ -8,7 +8,9 @@ use itertools::Itertools;
 use rtlola_streamir::ir::memory::{Memory as IrMemory, StreamMemory};
 use rtlola_streamir::ir::{InputReference, OutputReference, StreamReference, WindowReference};
 
-use crate::closuregen::windows::{InstanceWindowTrait, PredictionTrait, SlidingWindowTrait};
+#[cfg(feature = "predict")]
+use crate::closuregen::windows::PredictionMemory;
+use crate::closuregen::windows::{InstanceWindowTrait, SlidingWindowTrait};
 use crate::closuregen::{Closuregen, EvaluationContext, Event};
 use rtlola_io_plugins::value::Value;
 
@@ -228,27 +230,6 @@ impl UnparameterizedStreamBuffer {
     }
 
     #[inline]
-    fn get_values(&self, range: u32) -> Vec<Value> {
-        match self {
-            UnparameterizedStreamBuffer::SingleValue(value) => {
-                if range == 1 {
-                    vec![value.clone()]
-                } else {
-                    vec![Value::None; range as usize]
-                }
-            }
-            UnparameterizedStreamBuffer::Static(stream_buffer)
-            | UnparameterizedStreamBuffer::Dynamic {
-                buffer: Some(stream_buffer),
-                ..
-            } => (0..range).map(|i| stream_buffer.get_value(i)).collect(),
-            UnparameterizedStreamBuffer::Dynamic { buffer: None, .. } => {
-                vec![Value::None; range as usize]
-            }
-        }
-    }
-
-    #[inline]
     fn spawn_stream(&mut self) -> bool {
         match self {
             UnparameterizedStreamBuffer::Static(_)
@@ -305,7 +286,8 @@ pub(crate) struct Memory {
     instance_windows: Vec<Box<dyn InstanceWindowTrait>>,
     pub(crate) all_aggregations: Vec<Box<dyn SlidingWindowTrait>>,
     pub(crate) instanced_all_aggregations: Vec<HashMap<Arc<Instance>, Box<dyn SlidingWindowTrait>>>,
-    predictions: Vec<Box<dyn PredictionTrait>>,
+    #[cfg(feature = "predict")]
+    predictions: Vec<PredictionMemory>,
 }
 
 impl Memory {
@@ -461,10 +443,12 @@ impl Memory {
         self.instance_windows[idx].get_value(ctx)
     }
 
+    #[cfg(feature = "predict")]
     pub(crate) fn predict_accept_value(&mut self, idx: usize, ts: Time, val: Value) {
         self.predictions[idx].accept_value(ts, val);
     }
 
+    #[cfg(feature = "predict")]
     pub(crate) fn predict_get_value(&self, idx: usize, ts: Time) -> Value {
         self.predictions[idx].get_value(ts)
     }
@@ -485,7 +469,6 @@ impl<E: Event + 'static> Closuregen<E> {
         let mut instance_windows = Vec::new();
         let mut all_aggregations = Vec::new();
         let mut instanced_all_aggregations = Vec::new();
-        let mut predictions = Vec::new();
 
         self.wref2window
             .iter()
@@ -504,12 +487,13 @@ impl<E: Event + 'static> Closuregen<E> {
                     instanced_all_aggregations.push(HashMap::new())
                 }
             });
-        self.predictions
+        #[cfg(feature = "predict")]
+        let predictions = self
+            .predictions
             .iter()
-            .sorted_by_key(|(w, _)| *w)
-            .for_each(|(_, p)| {
-                predictions.push(self.prediction(p));
-            });
+            .sorted_by_key(|(pref, _)| *pref)
+            .map(|(_, p)| PredictionMemory::new(p.over, p.pred, p.future))
+            .collect();
 
         let (inputs, outputs): (Vec<_>, Vec<_>) =
             self.sr2memory.iter().partition_map(|(sr, mem)| match sr {
@@ -542,6 +526,7 @@ impl<E: Event + 'static> Closuregen<E> {
             instance_windows,
             all_aggregations,
             instanced_all_aggregations,
+            #[cfg(feature = "predict")]
             predictions,
         }
     }

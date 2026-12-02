@@ -15,7 +15,10 @@ use rtlola_streamir::{
         types::TypeFormatter,
     },
     ir::{
-        StreamReference, Type, WindowReference, expressions::{Expr, Function, Operator, PredictionFunction}, memory::Parameter, windows::{InstanceSelection, WindowKind}
+        expressions::{Constant, Expr, ExprKind, Function, Operator},
+        memory::Parameter,
+        windows::{InstanceSelection, WindowKind},
+        StreamReference, Type, WindowReference,
     },
 };
 use sync::SyncAccess;
@@ -61,18 +64,6 @@ impl DefaultExprFormatter for RustFormatter {
         let default = self.expr(default);
         let hold = self.call_self_function(hold, &parameters);
         format!("{hold}?.unwrap_or({default})")
-    }
-
-    fn predict_access(
-            &self, 
-            _sr: StreamReference, 
-            _over: u32,
-            _pred: PredictionFunction,
-            _future: std::time::Duration,
-            _default: Expr,
-            _parameters: Vec<Expr>,
-        ) -> String {
-        unimplemented!()
     }
 
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String {
@@ -257,6 +248,17 @@ impl DefaultExprFormatter for RustFormatter {
             Function::Log => {
                 let [lhs, rhs]: [Expr; 2] = args.try_into().unwrap();
                 format!("({}).log({} as f64)", self.expr(lhs), self.expr(rhs))
+            }
+            Function::Format => {
+                let ExprKind::Constant(Constant::Str(fstr)) = &args[0].kind else {
+                    panic!("format string expected to be static");
+                };
+                let fstr = fstr.replace("{{}}", "{}");
+                format!(
+                    "format!(\"{}\", {})",
+                    fstr,
+                    args.into_iter().skip(1).map(|v| self.expr(v)).join(", ")
+                )
             }
         }
     }

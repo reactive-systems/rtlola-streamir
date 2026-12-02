@@ -409,6 +409,7 @@ impl Rewriter {
                 accessed_by,
                 global_tags,
                 stream_tags,
+                #[cfg(feature = "predict")]
                 predictions,
             } = ir;
 
@@ -428,6 +429,7 @@ impl Rewriter {
                 accessed_by,
                 global_tags,
                 stream_tags,
+                #[cfg(feature = "predict")]
                 predictions,
             };
             let ChangeSet {

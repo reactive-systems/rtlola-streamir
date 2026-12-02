@@ -2,6 +2,8 @@
 use std::{collections::HashMap, marker::PhantomData, ops::Deref, time::Duration};
 
 use bit_set::BitSet;
+#[cfg(feature = "queries")]
+use crossbeam::channel::Receiver;
 use rtlola_io_plugins::{
     inputs::{EventFactory, EventFactoryError},
     outputs::{VerdictRepresentation, Verdicts},
@@ -10,6 +12,8 @@ use rtlola_io_plugins::{
 };
 use rtlola_streamir::ir::StreamReference;
 
+#[cfg(feature = "queries")]
+use crate::queries::{QueryManager, QueryResult};
 use crate::{
     closuregen::{statements::CompiledStmt, EvaluationContext, InstanceCollection},
     memory::Memory,
@@ -98,6 +102,16 @@ pub struct Monitor<S, St, V, Vt> {
     pub(crate) sr2name: HashMap<StreamReference, String>,
     /// The representation of the output
     pub(crate) phantom: PhantomData<V>,
+
+    /// Receives the results of the database queries
+    #[cfg(feature = "queries")]
+    pub(crate) query_queue: Option<Receiver<QueryResult>>,
+    /// Manages the connection to the database
+    #[cfg(feature = "queries")]
+    pub(crate) interface: Option<QueryManager>,
+    /// The time duration each cycle that is waited for query responses
+    #[cfg(feature = "queries")]
+    pub(crate) query_delay: Duration,
 }
 
 impl<S, St, V, Vt> std::fmt::Debug for Monitor<S, St, V, Vt> {
@@ -172,7 +186,22 @@ where
 
     /// Update all periodic streams that are due until the end time of the monitor.
     pub fn finish(&mut self, ts: St::InnerTime) -> Vec<(Vt::InnerTime, V)> {
-        self.accept_time::<true>(ts)
+        #[cfg(not(feature = "queries"))]
+        return self.accept_time::<true>(ts);
+        #[cfg(feature = "queries")]
+        {
+            let mut verdicts = self.accept_time::<true>(ts.clone());
+            if let Some(manager) = self.interface.take() {
+                manager.finish();
+            }
+            let ts = self.source_time.convert_from(ts);
+            verdicts.extend(
+                self.eval_queries::<true>(ts)
+                    .into_iter()
+                    .map(|v| (self.verdict_time_factory.convert_into(ts), v)),
+            );
+            verdicts
+        }
     }
 }
 
@@ -183,6 +212,44 @@ where
     V: VerdictRepresentation + for<'a> From<RawVerdict<'a>>,
     Vt: OutputTimeRepresentation + 'static,
 {
+    #[cfg(feature = "queries")]
+    fn eval_queries<const WAIT: bool>(&mut self, ts: Time) -> Vec<V> {
+        let Some(receiver) = self.query_queue.as_ref() else {
+            return Vec::new();
+        };
+
+        let mut verdicts = Vec::new();
+        while let Some(QueryResult::Result(i, value)) = if WAIT {
+            receiver.recv().ok()
+        } else {
+            receiver.recv_timeout(self.query_delay).ok()
+        } {
+            let mut ctx = EvaluationContext::new(
+                ts,
+                &mut self.memory,
+                &mut self.fresh_inputs,
+                &mut self.fresh_outputs,
+                &mut self.spawned_streams,
+                &mut self.closing_streams,
+                &mut self.closing_param_local,
+                &mut self.closing_unparam_local,
+                &mut self.instances,
+                &mut self.schedule,
+            );
+
+            ctx.fresh_inputs.insert(i);
+            let mut inputs = vec![None; self.verdict_factory.num_inputs];
+            inputs[i] = Some(value);
+            self.event_prog.execute(&Inputs(inputs), &mut ctx);
+            verdicts.push(V::create(RawVerdict {
+                ctx: &ctx,
+                factory: &self.verdict_factory,
+            }));
+            ctx.clear();
+        }
+        verdicts
+    }
+
     fn eval_deadlines<const INCLUSIVE: bool>(&mut self, ts: Time) -> Vec<(Vt::InnerTime, V)> {
         let mut verdicts = Vec::new();
 
@@ -209,6 +276,14 @@ where
             ));
             ctx.clear();
         }
+
+        #[cfg(feature = "queries")]
+        verdicts.extend(
+            self.eval_queries::<false>(ts)
+                .into_iter()
+                .map(|v| (self.verdict_time_factory.convert_into(ts), v)),
+        );
+
         verdicts
     }
 }

@@ -1,7 +1,11 @@
 //! Contains traits for formatting stream expressions in the target language
 
 use itertools::Itertools;
-use rtlola_frontend::mir::{IntTy, PredictReference, Type, UIntTy};
+#[cfg(feature = "predict")]
+use rtlola_frontend::mir::PredictReference;
+#[cfg(feature = "queries")]
+use rtlola_frontend::mir::{InputReference, QueryStatus};
+use rtlola_frontend::mir::{IntTy, Type, UIntTy};
 
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Function, Operator},
@@ -51,12 +55,9 @@ pub trait ExprFormatter {
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>)
         -> Self::Return;
 
-    fn predict_access(
-        &self,
-        p: PredictReference,
-        default: Expr,
-        parameters: Vec<Expr>,
-    ) -> Self::Return;
+    /// Returns the code that is used to access the value predicted by a predict operation.
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: PredictReference, default: Expr) -> Self::Return;
 
     /// Returns the code that is used to access a stream with is_fresh.
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> Self::Return;
@@ -90,6 +91,16 @@ pub trait ExprFormatter {
 
     /// Returns the code, that is used to call a function.
     fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> Self::Return;
+
+    /// Returns the code, that is used for a query call.
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> Self::Return;
 
     /// Formats any expression in the target language.
     fn expr(&self, expr: Expr) -> Self::Return {
@@ -131,12 +142,12 @@ pub trait ExprFormatter {
                 WindowReference::Instance(w) => self.instance_aggregation(w, default.map(|b| *b)),
                 WindowReference::All(w) => self.all_aggregation(w, default.map(|b| *b)),
             },
+            #[cfg(feature = "predict")]
             ExprKind::PredictAccess {
                 target: _,
                 predict,
                 default,
-                parameters,
-            } => self.predict_access(predict, *default, parameters),
+            } => self.predict_access(predict, *default),
             ExprKind::Cast(ty, inner) => self.cast(ty, *inner),
             ExprKind::ParameterAccess(sr, p) => self.parameter_access(sr, p),
             ExprKind::FunctionCall(f, args) => self.function_call(f, args, &expr.ty),
@@ -145,6 +156,13 @@ pub trait ExprFormatter {
             ExprKind::LambdaParameterAccess(window_reference, idx) => {
                 self.lambda_parameter_access(window_reference, idx)
             }
+            #[cfg(feature = "queries")]
+            ExprKind::Query {
+                target,
+                query,
+                placeholder,
+                unchecked,
+            } => self.query(target, query, placeholder, unchecked),
         }
     }
 }
@@ -200,8 +218,9 @@ where
     /// Returns the code that is used to access a stream with a get access.
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String;
 
-    /// Returns the code that is used to access a stream with a predict access.
-    fn predict_access(&self, p: usize, default: Expr, parameters: Vec<Expr>) -> String;
+    /// Returns the code that is used to access the value predicted by a predict operation.
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: PredictReference, default: Expr) -> String;
 
     /// Returns the code that is used to access a stream with is_fresh.
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String;
@@ -243,6 +262,16 @@ where
         let args = args.into_iter().map(|e| self.expr(e)).join(", ");
         format!("{}({})", self.function(function, &arg_tys, ty), args)
     }
+
+    /// Returns the code, that is used for a query function
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> String;
 }
 
 impl<X> ExprFormatter for X
@@ -299,8 +328,9 @@ where
         <Self as DefaultExprFormatter>::get_access(self, stream, default, parameters)
     }
 
-    fn predict_access(&self, p: usize, default: Expr, parameters: Vec<Expr>) -> Self::Return {
-        <Self as DefaultExprFormatter>::predict_access(self, p, default, parameters)
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: PredictReference, default: Expr) -> Self::Return {
+        <Self as DefaultExprFormatter>::predict_access(self, predict, default)
     }
 
     fn is_fresh(&self, stream: StreamReference, parameters: Vec<Expr>) -> Self::Return {
@@ -345,6 +375,17 @@ where
 
     fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> Self::Return {
         <Self as DefaultExprFormatter>::function_call(self, function, args, ty)
+    }
+
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> Self::Return {
+        <Self as DefaultExprFormatter>::query(self, target, query, placeholder, unchecked)
     }
 }
 
@@ -698,6 +739,9 @@ pub trait FunctionFormatter {
     /// Returns the name of the log function in the target language.
     fn function_log(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
 
+    /// Returns the name of the string format function in the target language.
+    fn function_format(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return;
+
     /// Formats a function in the target language.
     fn function(&self, f: Function, arg_ty: &[Type], return_ty: &Type) -> Self::Return {
         match f {
@@ -713,6 +757,7 @@ pub trait FunctionFormatter {
             Function::Max => self.function_max(arg_ty, return_ty),
             Function::Log => self.function_log(arg_ty, return_ty),
             Function::Ln => self.function_ln(arg_ty, return_ty),
+            Function::Format => self.function_format(arg_ty, return_ty),
         }
     }
 }
@@ -778,6 +823,11 @@ pub trait DefaultFunctionFormatter {
     fn function_ln(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
         "ln".into()
     }
+
+    /// Returns the name of the string format function in the target language.
+    fn function_format(&self, _arg_ty: &[Type], _return_ty: &Type) -> String {
+        "format".into()
+    }
 }
 
 impl<X> FunctionFormatter for X
@@ -833,6 +883,10 @@ where
     fn function_ln(&self, arg_ty: &[Type], areturn_ty: &Type) -> Self::Return {
         <Self as DefaultFunctionFormatter>::function_ln(self, arg_ty, areturn_ty)
     }
+
+    fn function_format(&self, arg_ty: &[Type], return_ty: &Type) -> Self::Return {
+        <Self as DefaultFunctionFormatter>::function_format(self, arg_ty, return_ty)
+    }
 }
 
 /// A trait defining how constants are represented in the target language. (See also [DefaultConstantFormatter])
@@ -861,6 +915,10 @@ pub trait ConstantFormatter {
     /// Returns the Self::Return that the given language uses to format the tuple
     fn constant_tuple(&self, f: Vec<Constant>) -> Self::Return;
 
+    /// Returns the Self::Return that the given language uses to format a query status
+    #[cfg(feature = "queries")]
+    fn constant_query_status(&self, status: QueryStatus) -> Self::Return;
+
     /// Formats a constant in the target language.
     fn constant(&self, c: Constant) -> Self::Return {
         match c {
@@ -871,6 +929,8 @@ pub trait ConstantFormatter {
             Constant::Float32(f) => self.constant_float32(f),
             Constant::Float64(f) => self.constant_float64(f),
             Constant::Tuple(constants) => self.constant_tuple(constants),
+            #[cfg(feature = "queries")]
+            Constant::QueryStatus(query_status) => self.constant_query_status(query_status),
         }
     }
 }
@@ -919,6 +979,12 @@ where
         let fields = f.into_iter().map(|v| self.constant(v)).join(", ");
         format!("({})", fields)
     }
+
+    /// Returns the string that the given language uses to format a query status
+    #[cfg(feature = "queries")]
+    fn constant_query_status(&self, status: QueryStatus) -> String {
+        format!("QueryStatus::{status}")
+    }
 }
 
 impl<X> ConstantFormatter for X
@@ -953,5 +1019,10 @@ where
 
     fn constant_tuple(&self, f: Vec<Constant>) -> Self::Return {
         <Self as DefaultConstantFormatter>::constant_tuple(self, f)
+    }
+
+    #[cfg(feature = "queries")]
+    fn constant_query_status(&self, status: QueryStatus) -> Self::Return {
+        <Self as DefaultConstantFormatter>::constant_query_status(self, status)
     }
 }

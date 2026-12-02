@@ -2,7 +2,7 @@ use rtlola_frontend::mir::{self, StreamAccessKind, Type};
 
 use crate::ir::{
     expressions::{Constant, Expr, ExprKind, Function, Operator},
-    PredictReference, StreamReference,
+    StreamReference,
 };
 
 use super::LoweringError;
@@ -57,16 +57,22 @@ pub(super) fn convert_stream_expression(
             default.ok_or(LoweringError::DefaultRequired)?,
         ),
 
+        #[cfg(feature = "predict")]
         mir::ExpressionKind::StreamAccess {
             target,
             parameters,
-            access_kind: StreamAccessKind::Predict(w),
-        } => translate_predict_access(
-            target,
-            parameters,
-            w,
-            default.ok_or(LoweringError::DefaultRequired)?,
-        ),
+            access_kind: StreamAccessKind::Predict(predict),
+        } => {
+            debug_assert!(
+                parameters.is_empty(),
+                "the frontend rejects predictions of parameterized streams"
+            );
+            Ok(ExprKind::PredictAccess {
+                target,
+                predict,
+                default: Box::new(default.ok_or(LoweringError::DefaultRequired)?),
+            })
+        }
 
         mir::ExpressionKind::Default { expr, default } => {
             let default_expr = convert_stream_expression(*default, None)?;
@@ -123,6 +129,7 @@ pub(super) fn convert_stream_expression(
                 "max" => Function::Max,
                 "ln" => Function::Ln,
                 "log" => Function::Log,
+                "format" => Function::Format,
                 name => return Err(LoweringError::UnsupportedFunction(name.into())),
             };
             let args = inner_exps
@@ -146,6 +153,25 @@ pub(super) fn convert_stream_expression(
         mir::ExpressionKind::LambdaParameterAccess { wref, pref } => {
             Ok(ExprKind::LambdaParameterAccess(wref.into(), pref))
         }
+
+        #[cfg(feature = "queries")]
+        mir::ExpressionKind::Query {
+            target,
+            query,
+            placeholder,
+            unchecked,
+        } => {
+            let placeholder = placeholder
+                .map(|p| convert_stream_expression(*p, None))
+                .transpose()?
+                .map(|p| Box::new(p));
+            Ok(ExprKind::Query {
+                target,
+                query,
+                placeholder,
+                unchecked,
+            })
+        }
     }?;
 
     Ok(Expr {
@@ -162,6 +188,8 @@ fn translate_constant(c: mir::Constant, ty: &Type) -> Constant {
         (mir::Constant::Int(i), Type::Int(b)) => Constant::Int(i, *b),
         (mir::Constant::Float(i), Type::Float(mir::FloatTy::Float32)) => Constant::Float32(i),
         (mir::Constant::Float(i), Type::Float(mir::FloatTy::Float64)) => Constant::Float64(i),
+        #[cfg(feature = "queries")]
+        (mir::Constant::QueryStatus(s), _) => Constant::QueryStatus(s),
         (c, t) => unreachable!("ensured by type checker: {c}: {t:?}"),
     }
 }
@@ -272,23 +300,6 @@ fn translate_hold_access(
 ) -> Result<ExprKind, LoweringError> {
     Ok(ExprKind::HoldStreamAccess {
         target,
-        default: Box::new(default),
-        parameters: parameters
-            .into_iter()
-            .map(|parameter| convert_stream_expression(parameter, None))
-            .collect::<Result<Vec<_>, LoweringError>>()?,
-    })
-}
-
-fn translate_predict_access(
-    target: StreamReference,
-    parameters: Vec<mir::Expression>,
-    predict: PredictReference,
-    default: Expr,
-) -> Result<ExprKind, LoweringError> {
-    Ok(ExprKind::PredictAccess {
-        target,
-        predict: predict,
         default: Box::new(default),
         parameters: parameters
             .into_iter()

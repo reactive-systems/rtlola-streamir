@@ -9,10 +9,12 @@ use std::{
 use expressions::Expr;
 pub use lowering::livetime_equivalences::LivetimeEquivalences;
 use memory::{Memory, StreamMemory};
+#[cfg(feature = "predict")]
+pub use rtlola_frontend::mir::PredictReference;
 use rtlola_frontend::mir::{self};
-pub use rtlola_frontend::mir::{
-    InputReference, OutputReference, PredictReference, StreamReference,
-};
+pub use rtlola_frontend::mir::{InputReference, OutputReference, StreamReference};
+#[cfg(feature = "predict")]
+use windows::PredictionOperation;
 use windows::Window;
 pub mod expressions;
 mod lowering;
@@ -24,8 +26,6 @@ pub use lowering::LoweringError;
 pub use print::DebugFormatter;
 pub use rtlola_frontend::mir::{FixedTy, FloatTy, IntTy, Type, UIntTy};
 pub use schedule::{Deadline, StaticSchedule, Task};
-
-use crate::ir::windows::PredictionOperation;
 
 #[cfg(test)]
 pub(crate) mod parse;
@@ -55,6 +55,8 @@ pub struct StreamIr {
     pub stream_tags: HashMap<StreamReference, Tags>,
     /// The global annotations at the top of the specification
     pub global_tags: Tags,
+    /// The predict operations, indexed by their reference
+    #[cfg(feature = "predict")]
     pub predictions: HashMap<PredictReference, PredictionOperation>,
 }
 
@@ -540,7 +542,8 @@ pub enum StreamAccessKind {
     Get,
     /// Represents the update check of a stream, if the target received a new value at this timestamp.
     Fresh,
-    ///
+    /// Represents the access to a predicted value of a stream.
+    #[cfg(feature = "predict")]
     Predict(PredictReference),
 }
 

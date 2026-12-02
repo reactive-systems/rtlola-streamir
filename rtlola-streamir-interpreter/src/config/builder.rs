@@ -1,4 +1,6 @@
 //! Module to describe the [ConfigBuilder]
+#[cfg(feature = "queries")]
+use std::time::Duration;
 use std::{marker::PhantomData, path::PathBuf, time::SystemTime};
 
 use rtlola_io_plugins::inputs::{
@@ -15,7 +17,9 @@ use rtlola_streamir::ir::StreamIr;
 use rtlola_streamir::rewrite_rules::RewriteRule;
 
 use crate::config::error::BuilderError;
-use crate::config::Config;
+use crate::config::{Config, QueryConfig};
+#[cfg(feature = "queries")]
+use crate::queries::QueryInterface;
 use crate::verdict::RawVerdict;
 
 #[derive(Debug, Clone, Copy)]
@@ -31,8 +35,9 @@ pub struct MissingEventFactory;
 #[derive(Debug, Clone, Copy)]
 /// Indication that the [VerdictRepresentation] is missing in the [ConfigBuilder]
 pub struct MissingVerdictRepresentation;
+
 /// ConfigBuilder to build a [Config] for a [Monitor]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct ConfigBuilder<
     Ir,
     SourceTime,
@@ -46,6 +51,7 @@ pub struct ConfigBuilder<
     verdict_representation: PhantomData<VerdictRepresentation>,
     output_time_representation: PhantomData<Ot>,
     start_time: Option<SystemTime>,
+    queries: QueryConfig,
 }
 
 impl
@@ -66,6 +72,7 @@ impl
             verdict_representation: PhantomData,
             output_time_representation: PhantomData,
             start_time: None,
+            queries: QueryConfig::default(),
         }
     }
 
@@ -105,6 +112,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         } = self;
         ConfigBuilder {
             ir,
@@ -113,6 +121,7 @@ impl<SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentati
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         }
     }
 
@@ -200,6 +209,7 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         } = self;
         ConfigBuilder {
             ir,
@@ -208,6 +218,7 @@ impl<Ir, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         }
     }
 
@@ -239,6 +250,7 @@ impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresen
             verdict_representation,
             output_time_representation: _,
             start_time,
+            queries,
         } = self;
         ConfigBuilder {
             ir,
@@ -247,6 +259,7 @@ impl<Ir, SourceTime, EventFactory, VerdictRepresentation, Ot: OutputTimeRepresen
             verdict_representation,
             output_time_representation: PhantomData,
             start_time,
+            queries,
         }
     }
 }
@@ -269,6 +282,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         } = self;
 
         ConfigBuilder {
@@ -278,6 +292,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         }
     }
 
@@ -295,6 +310,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         } = self;
 
         ConfigBuilder {
@@ -304,6 +320,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         }
     }
 
@@ -319,6 +336,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         } = self;
 
         ConfigBuilder {
@@ -328,6 +346,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         }
     }
 
@@ -342,6 +361,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         } = self;
 
         ConfigBuilder {
@@ -351,6 +371,7 @@ impl<Ir, SourceTime, VerdictRepresentation, Ot: OutputTimeRepresentation>
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         }
     }
 }
@@ -369,6 +390,7 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation>
             verdict_representation: _,
             output_time_representation,
             start_time,
+            queries,
         } = self;
 
         ConfigBuilder {
@@ -378,7 +400,23 @@ impl<Ir, SourceTime, EventFactory, Ot: OutputTimeRepresentation>
             verdict_representation: PhantomData,
             output_time_representation,
             start_time,
+            queries,
         }
+    }
+}
+
+#[cfg(feature = "queries")]
+impl<S, St, V, Vt: OutputTimeRepresentation> ConfigBuilder<StreamIr, St, S, V, Vt> {
+    /// Connects the monitor to the database given by the connection string, using the [QueryInterface] `I`
+    pub fn with_database<I: QueryInterface>(mut self, connection: String) -> Self {
+        self.queries.database = Some((connection, |c| Ok(Box::new(I::new(c)?))));
+        self
+    }
+
+    /// Sets the query delay
+    pub fn with_query_delay(mut self, delay: Duration) -> Self {
+        self.queries.delay = delay;
+        self
     }
 }
 
@@ -397,6 +435,7 @@ impl<
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         } = value;
         Self {
             ir,
@@ -405,6 +444,7 @@ impl<
             verdict_representation,
             output_time_representation,
             start_time,
+            queries,
         }
     }
 }
