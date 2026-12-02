@@ -439,6 +439,29 @@ impl DefaultExprFormatter for StreamIrPrinter<'_> {
             self.expr(expr)
         )
     }
+
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> String {
+        let name = if unchecked {
+            "query_unchecked"
+        } else {
+            "query"
+        };
+        let target = self.name(StreamReference::In(target));
+        match placeholder {
+            Some(p) => format!(
+                "{name}({query:?}, with: {}, into: {target:?})",
+                self.expr(*p)
+            ),
+            None => format!("{name}({query:?}, into: {target:?})"),
+        }
+    }
 }
 
 impl DefaultFunctionFormatter for StreamIrPrinter<'_> {}
@@ -501,6 +524,16 @@ impl TypeFormatter for StreamIrPrinter<'_> {
 
     fn type_vec3(&self) -> Self::Return {
         "Vec3".into()
+    }
+
+    #[cfg(feature = "queries")]
+    fn type_query_id(&self) -> Self::Return {
+        "QueryId".into()
+    }
+
+    #[cfg(feature = "queries")]
+    fn type_query_status(&self) -> Self::Return {
+        "QueryStatus".into()
     }
 }
 

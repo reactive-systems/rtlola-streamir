@@ -1,6 +1,8 @@
 //! Contains traits for formatting stream expressions in the target language
 
 use itertools::Itertools;
+#[cfg(feature = "queries")]
+use rtlola_frontend::mir::{InputReference, QueryStatus};
 use rtlola_frontend::mir::{IntTy, Type, UIntTy};
 
 use crate::ir::{
@@ -84,6 +86,16 @@ pub trait ExprFormatter {
     /// Returns the code, that is used to call a function.
     fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> Self::Return;
 
+    /// Returns the code, that is used for a query call.
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> Self::Return;
+
     /// Formats any expression in the target language.
     fn expr(&self, expr: Expr) -> Self::Return {
         match expr.kind {
@@ -132,6 +144,13 @@ pub trait ExprFormatter {
             ExprKind::LambdaParameterAccess(window_reference, idx) => {
                 self.lambda_parameter_access(window_reference, idx)
             }
+            #[cfg(feature = "queries")]
+            ExprKind::Query {
+                target,
+                query,
+                placeholder,
+                unchecked,
+            } => self.query(target, query, placeholder, unchecked),
         }
     }
 }
@@ -227,6 +246,16 @@ where
         let args = args.into_iter().map(|e| self.expr(e)).join(", ");
         format!("{}({})", self.function(function, &arg_tys, ty), args)
     }
+
+    /// Returns the code, that is used for a query function
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> String;
 }
 
 impl<X> ExprFormatter for X
@@ -325,6 +354,17 @@ where
 
     fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> Self::Return {
         <Self as DefaultExprFormatter>::function_call(self, function, args, ty)
+    }
+
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> Self::Return {
+        <Self as DefaultExprFormatter>::query(self, target, query, placeholder, unchecked)
     }
 }
 
@@ -854,6 +894,10 @@ pub trait ConstantFormatter {
     /// Returns the Self::Return that the given language uses to format the tuple
     fn constant_tuple(&self, f: Vec<Constant>) -> Self::Return;
 
+    /// Returns the Self::Return that the given language uses to format a query status
+    #[cfg(feature = "queries")]
+    fn constant_query_status(&self, status: QueryStatus) -> Self::Return;
+
     /// Formats a constant in the target language.
     fn constant(&self, c: Constant) -> Self::Return {
         match c {
@@ -864,6 +908,8 @@ pub trait ConstantFormatter {
             Constant::Float32(f) => self.constant_float32(f),
             Constant::Float64(f) => self.constant_float64(f),
             Constant::Tuple(constants) => self.constant_tuple(constants),
+            #[cfg(feature = "queries")]
+            Constant::QueryStatus(query_status) => self.constant_query_status(query_status),
         }
     }
 }
@@ -912,6 +958,12 @@ where
         let fields = f.into_iter().map(|v| self.constant(v)).join(", ");
         format!("({})", fields)
     }
+
+    /// Returns the string that the given language uses to format a query status
+    #[cfg(feature = "queries")]
+    fn constant_query_status(&self, status: QueryStatus) -> String {
+        format!("QueryStatus::{status}")
+    }
 }
 
 impl<X> ConstantFormatter for X
@@ -946,5 +998,10 @@ where
 
     fn constant_tuple(&self, f: Vec<Constant>) -> Self::Return {
         <Self as DefaultConstantFormatter>::constant_tuple(self, f)
+    }
+
+    #[cfg(feature = "queries")]
+    fn constant_query_status(&self, status: QueryStatus) -> Self::Return {
+        <Self as DefaultConstantFormatter>::constant_query_status(self, status)
     }
 }

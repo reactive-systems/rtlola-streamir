@@ -1,6 +1,8 @@
 use std::{cell::RefCell, collections::HashMap, marker::PhantomData, sync::Arc};
 
 use crate::monitor::Time;
+#[cfg(feature = "queries")]
+use crate::queries::QueryManager;
 use bit_set::BitSet;
 use rtlola_io_plugins::value::Value;
 use rtlola_streamir::ir::{
@@ -14,7 +16,7 @@ use crate::{
     schedule::{DeadlineEvent, Schedule, StaticSchedule},
 };
 
-mod expressions;
+pub(crate) mod expressions;
 mod guards;
 pub(crate) mod statements;
 pub(crate) mod windows;
@@ -25,6 +27,8 @@ pub(crate) struct Closuregen<E: Event> {
     pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
     pub(crate) static_schedule: Option<StaticSchedule>,
     phantom: PhantomData<E>,
+    #[cfg(feature = "queries")]
+    pub(crate) query_manager: Option<QueryManager>,
 }
 
 impl<E: Event> Closuregen<E> {
@@ -39,7 +43,17 @@ impl<E: Event> Closuregen<E> {
             wref2window,
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "queries")]
+            query_manager: None,
             phantom: PhantomData,
+        }
+    }
+
+    #[cfg(feature = "queries")]
+    pub fn with_query_manager(self, query_manager: Option<QueryManager>) -> Self {
+        Self {
+            query_manager,
+            ..self
         }
     }
 
@@ -49,6 +63,8 @@ impl<E: Event> Closuregen<E> {
             wref2window,
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "queries")]
+            query_manager,
             ..
         } = self;
         Closuregen {
@@ -56,6 +72,8 @@ impl<E: Event> Closuregen<E> {
             wref2window,
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "queries")]
+            query_manager,
             phantom: Default::default(),
         }
     }

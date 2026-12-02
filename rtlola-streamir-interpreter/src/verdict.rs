@@ -16,7 +16,7 @@ use crate::closuregen::{EvaluationContext, InstanceCollection};
 
 #[derive(Debug, Clone)]
 pub(crate) struct VerdictFactory {
-    num_inputs: usize,
+    pub(crate) num_inputs: usize,
     num_unparameterized_outputs: usize,
     num_parameterized_outputs: usize,
     static_outputs: HashSet<usize>,

@@ -136,6 +136,25 @@ pub(super) fn convert_stream_expression(
         mir::ExpressionKind::LambdaParameterAccess { wref, pref } => {
             Ok(ExprKind::LambdaParameterAccess(wref.into(), pref))
         }
+
+        #[cfg(feature = "queries")]
+        mir::ExpressionKind::Query {
+            target,
+            query,
+            placeholder,
+            unchecked,
+        } => {
+            let placeholder = placeholder
+                .map(|p| convert_stream_expression(*p, None))
+                .transpose()?
+                .map(|p| Box::new(p));
+            Ok(ExprKind::Query {
+                target,
+                query,
+                placeholder,
+                unchecked,
+            })
+        }
     }?;
 
     Ok(Expr {
@@ -152,6 +171,8 @@ fn translate_constant(c: mir::Constant, ty: &Type) -> Constant {
         (mir::Constant::Int(i), Type::Int(b)) => Constant::Int(i, *b),
         (mir::Constant::Float(i), Type::Float(mir::FloatTy::Float32)) => Constant::Float32(i),
         (mir::Constant::Float(i), Type::Float(mir::FloatTy::Float64)) => Constant::Float64(i),
+        #[cfg(feature = "queries")]
+        (mir::Constant::QueryStatus(s), _) => Constant::QueryStatus(s),
         (c, t) => unreachable!("ensured by type checker: {c}: {t:?}"),
     }
 }

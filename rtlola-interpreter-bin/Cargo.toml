@@ -1,0 +1,26 @@
+[package]
+name = "rtlola-interpreter-bin"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "rtlola-streamir-interpreter"
+path = "src/main.rs"
+
+[features]
+queries = ["rtlola-streamir-interpreter/queries"]
+sqlite = ["queries", "rtlola-streamir-interpreter/sqlite"]
+tile38 = ["queries", "rtlola-streamir-interpreter/tile38"]
+bright_sky = ["queries", "rtlola-streamir-interpreter/bright_sky"]
+
+[dependencies]
+rtlola-streamir = { path = "../rtlola-streamir" }
+rtlola-streamir-interpreter = { path = "../rtlola-streamir-interpreter" }
+rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "development", features = [
+  "csv_plugin",
+  "log_printer",
+  "send"
+] }
+clap = { version = "4.5.32", features = ["derive"] }
+termcolor = "1.4.1"
+anyhow = "1.0.97"

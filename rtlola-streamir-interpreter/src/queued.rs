@@ -1,5 +1,5 @@
+use crossbeam::channel::{unbounded, ReadyTimeoutError, Receiver, Select, Sender, TryRecvError};
 use std::{
-    sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -11,7 +11,7 @@ use rtlola_io_plugins::{
 };
 use thiserror::Error;
 
-use crate::{monitor::Monitor, verdict::RawVerdict};
+use crate::{config::Config, monitor::Monitor, verdict::RawVerdict};
 
 #[derive(Debug)]
 pub struct QueuedMonitor<T: TimeRepresentation, E: EventFactory> {
@@ -112,20 +112,38 @@ where
         let start_time = self.wait_for_start()?;
         let mut wait_time = Duration::new(0, 0);
 
+        let mut sel = Select::new();
+        sel.recv(&self.input_queue);
+        #[cfg(feature = "queries")]
+        let query_queue = self.monitor.query_queue.clone();
+        #[cfg(feature = "queries")]
+        if let Some(queue) = query_queue.as_ref() {
+            sel.recv(queue);
+        }
+
         loop {
-            let (timed, event) = match self.input_queue.recv_timeout(wait_time) {
-                Ok(WorkItem::Event(ts, event)) => {
-                    let Verdicts { timed, ts, event } = self.monitor.accept_event(event, ts)?;
-                    (timed, Some((ts, event)))
-                }
-                Ok(WorkItem::Start) => return Err(QueuedMonitorError::StartedTwice),
-                Err(RecvTimeoutError::Timeout) => {
+            let (timed, event) = match sel.ready_timeout(wait_time) {
+                Ok(0) => match self.input_queue.try_recv() {
+                    Ok(WorkItem::Event(ts, event)) => {
+                        let Verdicts { timed, ts, event } = self.monitor.accept_event(event, ts)?;
+                        (timed, Some((ts, event)))
+                    }
+                    Ok(WorkItem::Start) => {
+                        return Err(QueuedMonitorError::StartedTwice);
+                    }
+                    Err(TryRecvError::Empty) => {
+                        panic!("We should be the only ones consuming from this channel")
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        return Ok(());
+                    }
+                },
+                Ok(1..) | Err(ReadyTimeoutError) => {
                     let verdict = self.monitor.accept_time::<true>(
                         self.monitor.source_time.convert_into(start_time.elapsed()),
                     );
                     (verdict, None)
                 }
-                Err(RecvTimeoutError::Disconnected) => return Ok(()),
             };
             for (ts, verdict) in timed {
                 self.output_queue
@@ -155,30 +173,33 @@ where
     }
 }
 
-impl<S, St, V, Vt> Monitor<S, St, V, Vt>
+impl<S, St, V, Vt> Config<S, St, V, Vt>
 where
-    S: EventFactory + Send + Sync + 'static,
+    S: EventFactory + Send + 'static,
     St: TimeRepresentation,
-    V: VerdictRepresentation + for<'a> From<RawVerdict<'a>> + Send + Sync + 'static,
+    V: VerdictRepresentation + for<'a> From<RawVerdict<'a>> + Send + 'static,
     Vt: OutputTimeRepresentation,
 {
     /// Turn the monitor into a queued monitor which automatically evaluates periodic output streams and sends verdicts to a queue
     pub fn into_queued(
         self,
+        init_data: S::CreationData,
     ) -> (
         QueuedMonitor<St, S>,
         Receiver<QueuedVerdict<Vt::InnerTime, V>>,
     ) {
-        let (input_sender, input_receiver) = channel();
-        let (verdict_sender, verdict_receiver) = channel();
+        let (input_sender, input_receiver) = unbounded();
+        let (verdict_sender, verdict_receiver) = unbounded();
 
-        let worker = Worker {
-            input_queue: input_receiver,
-            output_queue: verdict_sender,
-            monitor: self,
-        };
-
-        let handle = thread::spawn(|| worker.run());
+        let handle = thread::spawn(move || {
+            let monitor = self.monitor_with_data(init_data).unwrap();
+            let worker = Worker {
+                input_queue: input_receiver,
+                output_queue: verdict_sender,
+                monitor,
+            };
+            worker.run()
+        });
 
         let queued_monitor = QueuedMonitor {
             input_queue: input_sender,

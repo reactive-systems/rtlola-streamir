@@ -20,6 +20,8 @@ mod closuregen;
 pub mod config;
 mod memory;
 pub mod monitor;
+#[cfg(feature = "queries")]
+pub mod queries;
 pub mod queued;
 mod schedule;
 #[cfg(test)]

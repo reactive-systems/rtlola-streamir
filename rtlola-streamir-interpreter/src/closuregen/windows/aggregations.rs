@@ -344,6 +344,8 @@ impl<T: FromValue> Aggregation for Avg<T> {
             | Value::Tuple(_)
             | Value::Decimal(_)
             | Value::Bytes(_) => todo!(),
+            #[cfg(feature = "queries")]
+            Value::QueryStatus(_) => todo!(),
         }
     }
 }
@@ -598,6 +600,10 @@ impl FromValue for Unsigned {
             | Value::Bytes(_) => {
                 unreachable!("{}", v)
             }
+            #[cfg(feature = "queries")]
+            Value::QueryStatus(_) => {
+                unreachable!("{}", v)
+            }
         }
     }
 }
@@ -617,6 +623,10 @@ impl FromValue for Signed {
             | Value::None
             | Value::Decimal(_)
             | Value::Bytes(_) => {
+                unreachable!("{}", v)
+            }
+            #[cfg(feature = "queries")]
+            Value::QueryStatus(_) => {
                 unreachable!("{}", v)
             }
         }

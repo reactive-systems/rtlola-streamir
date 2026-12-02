@@ -1,5 +1,7 @@
 //! Contains the internal representation of stream expressions inside the StreamIR
 
+#[cfg(feature = "queries")]
+use rtlola_frontend::mir::{InputReference, QueryStatus};
 use rtlola_frontend::mir::{IntTy, Type, UIntTy};
 
 use super::{StreamReference, WindowReference};
@@ -90,6 +92,18 @@ pub enum ExprKind {
     TupleAccess(Box<Expr>, usize),
     /// The access to a parameter of a lambda expression
     LambdaParameterAccess(WindowReference, usize),
+    /// A query function
+    #[cfg(feature = "queries")]
+    Query {
+        /// The target input of the query
+        target: InputReference,
+        /// The query string
+        query: String,
+        /// The placeholder expression
+        placeholder: Option<Box<Expr>>,
+        /// Whether the query was marked as unchecked
+        unchecked: bool,
+    },
 }
 
 impl std::hash::Hash for ExprKind {
@@ -146,6 +160,9 @@ pub enum Constant {
     Float64(f64),
     /// A constant tuple
     Tuple(Vec<Constant>),
+    /// A query status
+    #[cfg(feature = "queries")]
+    QueryStatus(QueryStatus),
 }
 
 /// Represents a binary or unary operation in a stream expression
@@ -319,6 +336,15 @@ impl Expr {
                 .contains_parameter_access()
                 .or_else(|| cons.contains_parameter_access())
                 .or_else(|| alt.contains_parameter_access()),
+            #[cfg(feature = "queries")]
+            ExprKind::Query {
+                target: _,
+                query: _,
+                placeholder,
+                unchecked: _,
+            } => placeholder
+                .as_ref()
+                .and_then(|p| p.contains_parameter_access()),
             ExprKind::IsFresh {
                 target: _,
                 parameters,
