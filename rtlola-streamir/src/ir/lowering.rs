@@ -17,6 +17,9 @@ use rtlola_frontend::mir::{
     ParameterizedOutputStream, Stream, UnparameterizedOutputStream,
 };
 
+#[cfg(feature = "predict")]
+use crate::ir::windows::PredictionOperation;
+
 use super::schedule::StaticSchedule;
 use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
 use super::StreamAccessKind;
@@ -44,6 +47,8 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             sliding_windows,
             instance_aggregations,
             all_aggregations,
+            #[cfg(feature = "predict")]
+            predictions,
             triggers,
             global_tags,
         } = value;
@@ -186,6 +191,12 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             )
             .collect::<Result<_, _>>()?;
 
+        #[cfg(feature = "predict")]
+        let predictions = predictions
+            .into_iter()
+            .map(|predict| (predict.reference, StreamIr::lower_prediction(predict)))
+            .collect();
+
         let triggers = triggers
             .into_iter()
             .map(|t| (t.output_reference, t.trigger_reference))
@@ -203,6 +214,8 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             accessed_by,
             global_tags,
             stream_tags,
+            #[cfg(feature = "predict")]
+            predictions,
         })
     }
 }
@@ -594,6 +607,26 @@ impl StreamIr {
             origin: origin.into(),
         })
     }
+
+    #[cfg(feature = "predict")]
+    fn lower_prediction(predict: mir::PredictionOperation) -> PredictionOperation {
+        let mir::PredictionOperation {
+            target,
+            caller,
+            reference,
+            over,
+            pred,
+            future,
+        } = predict;
+        PredictionOperation {
+            pref: reference,
+            target,
+            caller,
+            over,
+            pred,
+            future,
+        }
+    }
 }
 
 impl Stmt {
@@ -803,6 +836,8 @@ impl From<mir::StreamAccessKind> for StreamAccessKind {
             mir::StreamAccessKind::AllAggregation(window_reference) => {
                 Self::AllAggregation(window_reference.into())
             }
+            #[cfg(feature = "predict")]
+            mir::StreamAccessKind::Predict(predict) => Self::Predict(predict),
         }
     }
 }

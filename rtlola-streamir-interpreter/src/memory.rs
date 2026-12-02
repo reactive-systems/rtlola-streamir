@@ -8,6 +8,8 @@ use itertools::Itertools;
 use rtlola_streamir::ir::memory::{Memory as IrMemory, StreamMemory};
 use rtlola_streamir::ir::{InputReference, OutputReference, StreamReference, WindowReference};
 
+#[cfg(feature = "predict")]
+use crate::closuregen::windows::PredictionMemory;
 use crate::closuregen::windows::{InstanceWindowTrait, SlidingWindowTrait};
 use crate::closuregen::{Closuregen, EvaluationContext, Event};
 use rtlola_io_plugins::value::Value;
@@ -284,6 +286,8 @@ pub(crate) struct Memory {
     instance_windows: Vec<Box<dyn InstanceWindowTrait>>,
     pub(crate) all_aggregations: Vec<Box<dyn SlidingWindowTrait>>,
     pub(crate) instanced_all_aggregations: Vec<HashMap<Arc<Instance>, Box<dyn SlidingWindowTrait>>>,
+    #[cfg(feature = "predict")]
+    predictions: Vec<PredictionMemory>,
 }
 
 impl Memory {
@@ -439,6 +443,16 @@ impl Memory {
         self.instance_windows[idx].get_value(ctx)
     }
 
+    #[cfg(feature = "predict")]
+    pub(crate) fn predict_accept_value(&mut self, idx: usize, ts: Time, val: Value) {
+        self.predictions[idx].accept_value(ts, val);
+    }
+
+    #[cfg(feature = "predict")]
+    pub(crate) fn predict_get_value(&self, idx: usize, ts: Time) -> Value {
+        self.predictions[idx].get_value(ts)
+    }
+
     pub(crate) fn instances(&self, idx: usize) -> impl Iterator<Item = &Arc<Instance>> + '_ {
         self.parameterized_outputs[idx].instances()
     }
@@ -473,6 +487,14 @@ impl<E: Event + 'static> Closuregen<E> {
                     instanced_all_aggregations.push(HashMap::new())
                 }
             });
+        #[cfg(feature = "predict")]
+        let predictions = self
+            .predictions
+            .iter()
+            .sorted_by_key(|(pref, _)| *pref)
+            .map(|(_, p)| PredictionMemory::new(p.over, p.pred, p.future))
+            .collect();
+
         let (inputs, outputs): (Vec<_>, Vec<_>) =
             self.sr2memory.iter().partition_map(|(sr, mem)| match sr {
                 StreamReference::In(i) => itertools::Either::Left((i, mem)),
@@ -504,6 +526,8 @@ impl<E: Event + 'static> Closuregen<E> {
             instance_windows,
             all_aggregations,
             instanced_all_aggregations,
+            #[cfg(feature = "predict")]
+            predictions,
         }
     }
 }

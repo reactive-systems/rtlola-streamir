@@ -158,6 +158,8 @@ where
             stmt,
             sr2memory,
             wref2window,
+            #[cfg(feature = "predict")]
+            predictions,
             lref2lfreq,
             #[cfg(feature = "queries")]
             stream_tags,
@@ -207,6 +209,8 @@ where
         );
         #[cfg(feature = "queries")]
         let event_clouregen = event_clouregen.with_query_manager(manager);
+        #[cfg(feature = "predict")]
+        let event_clouregen = event_clouregen.with_predictions(predictions);
         let event_prog = event_clouregen.stmt(stmt);
 
         let StreamIr {

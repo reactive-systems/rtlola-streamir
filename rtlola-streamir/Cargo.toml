@@ -32,3 +32,5 @@ winnow = "0.7.3"
 [features]
 # Enables the `query` function in the frontend
 queries = ["rtlola-frontend/queries"]
+# Enables the `predict` operator in the frontend
+predict = ["rtlola-frontend/predict"]

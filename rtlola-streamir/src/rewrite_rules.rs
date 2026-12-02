@@ -409,6 +409,8 @@ impl Rewriter {
                 accessed_by,
                 global_tags,
                 stream_tags,
+                #[cfg(feature = "predict")]
+                predictions,
             } = ir;
 
             let (sr2memory, cs_memory) =
@@ -427,6 +429,8 @@ impl Rewriter {
                 accessed_by,
                 global_tags,
                 stream_tags,
+                #[cfg(feature = "predict")]
+                predictions,
             };
             let ChangeSet {
                 local_change,

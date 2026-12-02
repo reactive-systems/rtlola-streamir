@@ -5,7 +5,11 @@ use aggregations::*;
 use all::AllAggregation;
 use dyn_clone::DynClone;
 use instances::{ConditionalInstanceWindow, InstanceWindow};
+#[cfg(feature = "predict")]
+pub(crate) use predictions::PredictionMemory;
 use rtlola_io_plugins::value::Value;
+#[cfg(feature = "predict")]
+use rtlola_streamir::ir::windows::PredictionOperation;
 use rtlola_streamir::ir::Type;
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
@@ -21,6 +25,8 @@ use super::{statements::CompiledStmt, Closuregen, EvaluationContext, Event};
 mod aggregations;
 mod all;
 mod instances;
+#[cfg(feature = "predict")]
+mod predictions;
 mod sliding;
 
 pub(crate) trait SlidingWindowTrait: DynClone + Debug + Send + Sync {
@@ -317,7 +323,8 @@ impl CompiledAcceptValues {
 
 impl<E: Event> Closuregen<E> {
     pub(crate) fn accept_values(&self, sr: StreamReference) -> CompiledAcceptValues {
-        self.wref2window
+        let accept_values = self
+            .wref2window
             .iter()
             .filter(|(_, w)| w.target == sr)
             .filter(|(_, w)| {
@@ -326,13 +333,31 @@ impl<E: Event> Closuregen<E> {
                     WindowReference::Sliding(_) | WindowReference::All(_)
                 )
             })
-            .map(|(_, w)| self.accept_value(w))
-            .fold(CompiledAcceptValues::new(move |_, _| {}), |init, cur| {
-                CompiledAcceptValues::new(move |v, ctx| {
-                    init.execute(v, ctx);
-                    cur.execute(v, ctx);
-                })
+            .map(|(_, w)| self.accept_value(w));
+        #[cfg(feature = "predict")]
+        let accept_values = accept_values.chain(
+            self.predictions
+                .iter()
+                .filter(|(_, p)| p.target == sr)
+                .map(|(_, p)| self.predict_accept_value(p)),
+        );
+        accept_values.fold(CompiledAcceptValues::new(move |_, _| {}), |init, cur| {
+            CompiledAcceptValues::new(move |v, ctx| {
+                init.execute(v, ctx);
+                cur.execute(v, ctx);
             })
+        })
+    }
+
+    #[cfg(feature = "predict")]
+    pub(crate) fn predict_accept_value(
+        &self,
+        predict: &PredictionOperation,
+    ) -> CompiledAcceptValues {
+        let pref = predict.pref;
+        CompiledAcceptValues::new(move |v, ctx| {
+            ctx.memory.predict_accept_value(pref, ctx.ts, v.clone());
+        })
     }
 
     pub(crate) fn accept_value(&self, window: &Window) -> CompiledAcceptValues {

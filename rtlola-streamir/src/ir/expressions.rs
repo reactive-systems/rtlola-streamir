@@ -3,6 +3,8 @@
 #[cfg(feature = "queries")]
 use rtlola_frontend::mir::{InputReference, QueryStatus};
 use rtlola_frontend::mir::{IntTy, Type, UIntTy};
+#[cfg(feature = "predict")]
+pub use rtlola_frontend::mir::{PredictReference, PredictionFunction};
 
 use super::{StreamReference, WindowReference};
 
@@ -79,6 +81,16 @@ pub enum ExprKind {
         parameters: Vec<Expr>,
         /// the default value (for e.g. average, min max window operations)
         default: Option<Box<Expr>>,
+    },
+    /// A predict access to an unparameterized stream
+    #[cfg(feature = "predict")]
+    PredictAccess {
+        /// the target of the access
+        target: StreamReference,
+        /// the reference of the prediction operation
+        predict: PredictReference,
+        /// the default value if no value can be predicted yet
+        default: Box<Expr>,
     },
     /// The cast to another type
     Cast(Type, Box<Expr>),
@@ -384,6 +396,8 @@ impl Expr {
                 .iter()
                 .find_map(Self::contains_parameter_access)
                 .or_else(|| default.contains_parameter_access()),
+            #[cfg(feature = "predict")]
+            ExprKind::PredictAccess { default, .. } => default.contains_parameter_access(),
             ExprKind::FunctionCall(_, exprs) | ExprKind::Tuple(exprs) => {
                 exprs.iter().find_map(Self::contains_parameter_access)
             }

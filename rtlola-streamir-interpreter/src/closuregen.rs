@@ -9,6 +9,8 @@ use rtlola_streamir::ir::{
     memory::Memory as IrMemory, windows::Window, InputReference, LocalFreq, LocalFreqRef,
     OutputReference, StreamReference, WindowReference,
 };
+#[cfg(feature = "predict")]
+use rtlola_streamir::ir::{windows::PredictionOperation, PredictReference};
 
 use crate::{
     memory::{Instance, Memory},
@@ -24,6 +26,8 @@ pub(crate) mod windows;
 pub(crate) struct Closuregen<E: Event> {
     pub(crate) sr2memory: HashMap<StreamReference, IrMemory>,
     pub(crate) wref2window: HashMap<WindowReference, Window>,
+    #[cfg(feature = "predict")]
+    pub(crate) predictions: HashMap<PredictReference, PredictionOperation>,
     pub(crate) lr2local_freq: HashMap<LocalFreqRef, LocalFreq>,
     pub(crate) static_schedule: Option<StaticSchedule>,
     phantom: PhantomData<E>,
@@ -41,6 +45,8 @@ impl<E: Event> Closuregen<E> {
         Self {
             sr2memory,
             wref2window,
+            #[cfg(feature = "predict")]
+            predictions: HashMap::new(),
             lr2local_freq,
             static_schedule,
             #[cfg(feature = "queries")]
@@ -57,12 +63,25 @@ impl<E: Event> Closuregen<E> {
         }
     }
 
+    #[cfg(feature = "predict")]
+    pub fn with_predictions(
+        self,
+        predictions: HashMap<PredictReference, PredictionOperation>,
+    ) -> Self {
+        Self {
+            predictions,
+            ..self
+        }
+    }
+
     pub fn with_event<O: Event>(self) -> Closuregen<O> {
         let Self {
             sr2memory,
             wref2window,
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "predict")]
+            predictions,
             #[cfg(feature = "queries")]
             query_manager,
             ..
@@ -72,6 +91,8 @@ impl<E: Event> Closuregen<E> {
             wref2window,
             lr2local_freq,
             static_schedule,
+            #[cfg(feature = "predict")]
+            predictions,
             #[cfg(feature = "queries")]
             query_manager,
             phantom: Default::default(),

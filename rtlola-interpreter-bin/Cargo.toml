@@ -12,6 +12,7 @@ queries = ["rtlola-streamir-interpreter/queries"]
 sqlite = ["queries", "rtlola-streamir-interpreter/sqlite"]
 tile38 = ["queries", "rtlola-streamir-interpreter/tile38"]
 bright_sky = ["queries", "rtlola-streamir-interpreter/bright_sky"]
+predict = ["rtlola-streamir-interpreter/predict"]
 
 [dependencies]
 rtlola-streamir = { path = "../rtlola-streamir" }

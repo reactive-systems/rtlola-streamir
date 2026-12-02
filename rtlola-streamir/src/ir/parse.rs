@@ -258,5 +258,7 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
             .chain((0..10).map(|i| (StreamReference::In(i), HashMap::new())))
             .collect(),
         global_tags: HashMap::new(),
+        #[cfg(feature = "predict")]
+        predictions: HashMap::new(),
     }
 }

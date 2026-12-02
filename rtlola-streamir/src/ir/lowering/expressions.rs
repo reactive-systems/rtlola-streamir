@@ -57,6 +57,23 @@ pub(super) fn convert_stream_expression(
             default.ok_or(LoweringError::DefaultRequired)?,
         ),
 
+        #[cfg(feature = "predict")]
+        mir::ExpressionKind::StreamAccess {
+            target,
+            parameters,
+            access_kind: StreamAccessKind::Predict(predict),
+        } => {
+            debug_assert!(
+                parameters.is_empty(),
+                "the frontend rejects predictions of parameterized streams"
+            );
+            Ok(ExprKind::PredictAccess {
+                target,
+                predict,
+                default: Box::new(default.ok_or(LoweringError::DefaultRequired)?),
+            })
+        }
+
         mir::ExpressionKind::Default { expr, default } => {
             let default_expr = convert_stream_expression(*default, None)?;
             return convert_stream_expression(*expr, Some(default_expr));

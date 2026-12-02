@@ -1,6 +1,8 @@
 //! Contains traits for formatting stream expressions in the target language
 
 use itertools::Itertools;
+#[cfg(feature = "predict")]
+use rtlola_frontend::mir::PredictReference;
 #[cfg(feature = "queries")]
 use rtlola_frontend::mir::{InputReference, QueryStatus};
 use rtlola_frontend::mir::{IntTy, Type, UIntTy};
@@ -52,6 +54,10 @@ pub trait ExprFormatter {
     /// Returns the code that is used to access a stream with a get access.
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>)
         -> Self::Return;
+
+    /// Returns the code that is used to access the value predicted by a predict operation.
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: PredictReference, default: Expr) -> Self::Return;
 
     /// Returns the code that is used to access a stream with is_fresh.
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> Self::Return;
@@ -136,6 +142,12 @@ pub trait ExprFormatter {
                 WindowReference::Instance(w) => self.instance_aggregation(w, default.map(|b| *b)),
                 WindowReference::All(w) => self.all_aggregation(w, default.map(|b| *b)),
             },
+            #[cfg(feature = "predict")]
+            ExprKind::PredictAccess {
+                target: _,
+                predict,
+                default,
+            } => self.predict_access(predict, *default),
             ExprKind::Cast(ty, inner) => self.cast(ty, *inner),
             ExprKind::ParameterAccess(sr, p) => self.parameter_access(sr, p),
             ExprKind::FunctionCall(f, args) => self.function_call(f, args, &expr.ty),
@@ -205,6 +217,10 @@ where
 
     /// Returns the code that is used to access a stream with a get access.
     fn get_access(&self, sr: StreamReference, default: Expr, parameters: Vec<Expr>) -> String;
+
+    /// Returns the code that is used to access the value predicted by a predict operation.
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: PredictReference, default: Expr) -> String;
 
     /// Returns the code that is used to access a stream with is_fresh.
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String;
@@ -310,6 +326,11 @@ where
         parameters: Vec<Expr>,
     ) -> Self::Return {
         <Self as DefaultExprFormatter>::get_access(self, stream, default, parameters)
+    }
+
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: PredictReference, default: Expr) -> Self::Return {
+        <Self as DefaultExprFormatter>::predict_access(self, predict, default)
     }
 
     fn is_fresh(&self, stream: StreamReference, parameters: Vec<Expr>) -> Self::Return {

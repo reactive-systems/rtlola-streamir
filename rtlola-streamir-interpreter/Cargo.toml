@@ -28,6 +28,7 @@ rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/
   "log_printer",
   "send"
 ] }
+compute = { version = "0.2.3", optional = true }
 string_template = "0.2.1"
 crossbeam = { version = "0.8.4", features = ["crossbeam-channel"] }
 rusqlite = { version = "0.39.0", features=["bundled-full", "column_decltype"], optional = true }
@@ -44,6 +45,8 @@ queries = ["rtlola-streamir/queries", "rtlola-io-plugins/queries"]
 sqlite = ["queries", "dep:rusqlite", "dep:threadpool"]
 tile38 = ["queries", "dep:r2d2_redis", "dep:regex", "dep:serde", "dep:serde_json", "dep:threadpool"]
 bright_sky = ["queries", "dep:reqwest", "dep:serde", "dep:threadpool"]
+# Support for the `predict` operator
+predict = ["rtlola-streamir/predict", "dep:compute"]
 
 [dev-dependencies]
 rtlola-interpreter-macros = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "development" }

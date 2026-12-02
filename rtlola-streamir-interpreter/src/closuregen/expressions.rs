@@ -326,6 +326,16 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
         }
     }
 
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: usize, default: Expr) -> Self::Return {
+        let default = self.expr(default);
+        CompiledExpr::new(move |ctx| {
+            ctx.memory
+                .predict_get_value(predict, ctx.ts)
+                .unwrap_or_else(|| default.execute(ctx))
+        })
+    }
+
     fn sliding_window_access(&self, idx: usize, default: Option<Expr>) -> Self::Return {
         let default = default.map(|d| self.expr(d));
         let instanced = matches!(
