@@ -451,6 +451,66 @@ mod unparameterized {
     }
 
     #[test]
+    fn sliding_windows_argmin_argmax() {
+        let spec = "input a: Int64\n\
+        output first_min @1Hz := a.aggregate(over: 3s, using: argmin).defaults(to: -1.0)\n\
+        output first_max @1Hz := a.aggregate(over: 3s, using: argmax).defaults(to: -1.0)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let secs = |s: f64| Some(Float(NotNan::new(s).unwrap()));
+        accept_event!(
+            optimized,
+            unoptimized,
+            Duration::from_secs_f64(0.5),
+            vec![Some(Signed(5))],
+            vec![Option::None, Option::None]
+        );
+        // The time of the minimum and maximum in the window at the periodic evaluation.  The value
+        // 2 occurs twice in the window at 4s, the earlier occurrence is returned.
+        for (event_ts, value, min_ts, max_ts) in [
+            (1.5, 2, 0.5, 0.5),
+            (2.5, 7, 1.5, 0.5),
+            (3.5, 2, 1.5, 2.5),
+            (4.5, 9, 1.5, 2.5),
+            (5.5, 1, 3.5, 4.5),
+        ] {
+            accept_event!(
+                optimized,
+                unoptimized,
+                Duration::from_secs_f64(event_ts),
+                vec![Some(Signed(value))],
+                vec![Option::None, Option::None],
+                Duration::from_secs_f64(event_ts - 0.5),
+                vec![secs(min_ts), secs(max_ts)]
+            );
+        }
+    }
+
+    #[test]
+    fn all_aggregation_argmin_argmax() {
+        let spec = "input a: Int64\n\
+        output first_min @a := a.aggregate(over_discrete: all, using: argmin).defaults(to: -1.0)\n\
+        output first_max @a := a.aggregate(over_discrete: all, using: argmax).defaults(to: -1.0)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let secs = |s: f64| Some(Float(NotNan::new(s).unwrap()));
+        // The value 2 occurs again at 3.5s, the earlier occurrence stays the minimum.
+        for (ts, value, min_ts, max_ts) in [
+            (0.5, 5, 0.5, 0.5),
+            (1.5, 2, 1.5, 0.5),
+            (2.5, 7, 1.5, 2.5),
+            (3.5, 2, 1.5, 2.5),
+            (4.5, 1, 4.5, 2.5),
+        ] {
+            accept_event!(
+                optimized,
+                unoptimized,
+                Duration::from_secs_f64(ts),
+                vec![Some(Signed(value))],
+                vec![secs(min_ts), secs(max_ts)]
+            );
+        }
+    }
+
+    #[test]
     fn sliding_windows_2() {
         let spec = "input a: Float64\n\
         output count @1Hz := a.aggregate(over: 5s, using: count)";
@@ -1564,6 +1624,40 @@ mod parameterized {
             ],
             pverdict![(Unsigned(4) => Unsigned(2), Unsigned(3) => Unsigned(3), Unsigned(2) => Unsigned(2)), (), ()]
         );
+    }
+
+    #[test]
+    fn instance_argmin_argmax_ties() {
+        let spec = r#"
+        input i: UInt8
+        input v: Int64
+
+        output o(p)
+            spawn with i
+            eval when p == i with v
+
+        output amin @i := o.aggregate(over_instances: all, using: argmin).defaults(to: 0)
+        output amax @i := o.aggregate(over_instances: all, using: argmax).defaults(to: 0)
+        "#;
+
+        let (mut optimized, mut unoptimized) = setup(spec);
+        // Of instances with equal values, the one with the smallest parameter is returned.
+        for (i, v, amin, amax) in [
+            (5, 3, 5, 5),
+            (2, 3, 2, 2),
+            (7, 3, 2, 2),
+            (9, 1, 9, 2),
+            (1, 9, 9, 1),
+        ] {
+            accept_event!(
+                optimized,
+                unoptimized,
+                Duration::from_secs(1),
+                vec![Some(Unsigned(i)), Some(Signed(v))],
+                vec![Some(Unsigned(amin)), Some(Unsigned(amax))],
+                pverdict![(Unsigned(i) => Signed(v))]
+            );
+        }
     }
 }
 

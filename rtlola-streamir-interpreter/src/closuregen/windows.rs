@@ -60,6 +60,12 @@ macro_rules! construct_sliding_window1 {
             WindowOperation::Max => {
                 construct_sliding_window2!(Max, $ty, $wait, $bucket_count, $ts, $bucket_duration)
             }
+            WindowOperation::ArgMin => {
+                construct_sliding_window2!(ArgMin, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+            }
+            WindowOperation::ArgMax => {
+                construct_sliding_window2!(ArgMax, $ty, $wait, $bucket_count, $ts, $bucket_duration)
+            }
             WindowOperation::Integral => {
                 construct_sliding_window2!(
                     Integral,
@@ -167,6 +173,12 @@ macro_rules! construct_all_window1 {
             }
             WindowOperation::Max => {
                 construct_all_window2!(Max, $ty, $ts)
+            }
+            WindowOperation::ArgMin => {
+                construct_all_window2!(ArgMin, $ty, $ts)
+            }
+            WindowOperation::ArgMax => {
+                construct_all_window2!(ArgMax, $ty, $ts)
             }
             WindowOperation::Integral => {
                 construct_all_window2!(Integral, $ty, $ts)
