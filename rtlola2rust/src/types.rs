@@ -1,18 +1,27 @@
 use itertools::Itertools;
-use rtlola_streamir::formatter::types::TypeFormatter;
+use rtlola_streamir::{
+    formatter::types::TypeFormatter,
+    ir::{FixedTy, IntTy, UIntTy},
+};
 
 use crate::RustFormatter;
 
 impl TypeFormatter for RustFormatter {
     type Return = String;
 
-    fn type_int(&self, bits: u16) -> Self::Return {
-        assert!(bits <= 64, "only ints up to 64 bits are supported in rust");
+    fn type_int(&self, bits: IntTy) -> Self::Return {
+        assert!(
+            bits <= IntTy::Int64,
+            "only ints up to 64 bits are supported in rust"
+        );
         format!("i{bits}")
     }
 
-    fn type_uint(&self, bits: u16) -> Self::Return {
-        assert!(bits <= 64, "only uints up to 64 bits are supported in rust");
+    fn type_uint(&self, bits: UIntTy) -> Self::Return {
+        assert!(
+            bits <= UIntTy::UInt64,
+            "only uints up to 64 bits are supported in rust"
+        );
         format!("u{bits}")
     }
 
@@ -44,11 +53,19 @@ impl TypeFormatter for RustFormatter {
         "Vec<u8>".into()
     }
 
-    fn type_fixed(&self, _bits: u16) -> Self::Return {
+    fn type_fixed(&self, _bits: FixedTy) -> Self::Return {
         unimplemented!()
     }
 
-    fn type_ufixed(&self, _bits: u16) -> Self::Return {
+    fn type_ufixed(&self, _bits: FixedTy) -> Self::Return {
+        unimplemented!()
+    }
+
+    fn type_vec2(&self) -> Self::Return {
+        unimplemented!()
+    }
+
+    fn type_vec3(&self) -> Self::Return {
         unimplemented!()
     }
 }

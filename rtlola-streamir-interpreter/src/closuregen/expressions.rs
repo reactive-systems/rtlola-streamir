@@ -1,22 +1,22 @@
 use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub};
 
 use ordered_float::NotNan;
+use rtlola_io_plugins::value::Value;
 use rtlola_streamir::{
     formatter::expressions::ExprFormatter,
     ir::{
-        expressions::{Constant, Expr, Function, Operator},
+        expressions::{Constant, Expr, ExprKind, Function, Operator},
         OutputReference, StreamReference, Type, WindowReference,
     },
 };
-
-use crate::value::Value;
+use string_template::Template;
 
 use super::{Closuregen, EvaluationContext, Event};
 
-pub(crate) struct CompiledExpr(Box<dyn Fn(&EvaluationContext) -> Value>);
+pub(crate) struct CompiledExpr(Box<dyn Fn(&EvaluationContext) -> Value + Send + Sync>);
 
 impl CompiledExpr {
-    fn new(f: impl Fn(&EvaluationContext) -> Value + 'static) -> Self {
+    pub(crate) fn new(f: impl Fn(&EvaluationContext) -> Value + 'static + Send + Sync) -> Self {
         Self(Box::new(f))
     }
 
@@ -31,8 +31,10 @@ fn translate_constant(c: Constant) -> Value {
         Constant::UInt(u, _) => Value::Unsigned(u),
         Constant::Int(i, _) => Value::Signed(i),
         Constant::Float64(f) | Constant::Float32(f) => Value::Float(NotNan::new(f).unwrap()),
-        Constant::Str(s) => Value::Str(s),
+        Constant::Str(s) => Value::Str(s.into_boxed_str()),
         Constant::Tuple(vec) => Value::Tuple(vec.into_iter().map(translate_constant).collect()),
+        #[cfg(feature = "queries")]
+        Constant::QueryStatus(s) => Value::QueryStatus(s),
     }
 }
 
@@ -324,6 +326,16 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
         }
     }
 
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: usize, default: Expr) -> Self::Return {
+        let default = self.expr(default);
+        CompiledExpr::new(move |ctx| {
+            ctx.memory
+                .predict_get_value(predict, ctx.ts)
+                .unwrap_or_else(|| default.execute(ctx))
+        })
+    }
+
     fn sliding_window_access(&self, idx: usize, default: Option<Expr>) -> Self::Return {
         let default = default.map(|d| self.expr(d));
         let instanced = matches!(
@@ -366,6 +378,40 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
                     .unwrap_or_else(|| d.execute(ctx))
             }),
             None => CompiledExpr::new(move |ctx| ctx.memory.instance_window_get_value(idx, ctx)),
+        }
+    }
+
+    fn all_aggregation(&self, wref: usize, default: Option<Expr>) -> Self::Return {
+        let default = default.map(|d| self.expr(d));
+        let instanced = matches!(
+            self.wref2window[&WindowReference::All(wref)].caller,
+            StreamReference::Out(OutputReference::Parameterized(_))
+        );
+        match (default, instanced) {
+            (Some(d), false) => CompiledExpr::new(move |ctx| {
+                ctx.memory
+                    .all_aggregation_get_value(wref, ctx.ts)
+                    .unwrap_or_else(|| d.execute(ctx))
+            }),
+            (Some(d), true) => CompiledExpr::new(move |ctx| {
+                ctx.memory
+                    .instance_all_aggregation_get_value(
+                        wref,
+                        ctx.parameter.as_ref().unwrap(),
+                        ctx.ts,
+                    )
+                    .unwrap_or_else(|| d.execute(ctx))
+            }),
+            (None, false) => {
+                CompiledExpr::new(move |ctx| ctx.memory.all_aggregation_get_value(wref, ctx.ts))
+            }
+            (None, true) => CompiledExpr::new(move |ctx| {
+                ctx.memory.instance_all_aggregation_get_value(
+                    wref,
+                    ctx.parameter.as_ref().unwrap(),
+                    ctx.ts,
+                )
+            }),
         }
     }
 
@@ -446,13 +492,13 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
         match (from_ty, to_ty) {
             (UInt(_), UInt(_)) => f_expr,
             (UInt(_), Int(_)) => create_convert!(Unsigned, Signed, i64),
-            (UInt(_), Float32 | Float64) => create_convert!(Unsigned, Float, f64),
+            (UInt(_), Float(_)) => create_convert!(Unsigned, Float, f64),
             (Int(_), UInt(_)) => create_convert!(Signed, Unsigned, u64),
             (Int(_), Int(_)) => f_expr,
-            (Int(_), Float32 | Float64) => create_convert!(Signed, Float, f64),
-            (Float32 | Float64, UInt(_)) => create_convert!(Float, Unsigned, u64),
-            (Float32 | Float64, Int(_)) => create_convert!(Float, Signed, i64),
-            (Float32 | Float64, Float32 | Float64) => f_expr,
+            (Int(_), Float(_)) => create_convert!(Signed, Float, f64),
+            (Float(_), UInt(_)) => create_convert!(Float, Unsigned, u64),
+            (Float(_), Int(_)) => create_convert!(Float, Signed, i64),
+            (Float(_), Float(_)) => f_expr,
             (from, to) => unreachable!("from: {:?}, to: {:?}", from, to),
         }
     }
@@ -474,11 +520,11 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
             let Value::Tuple(inner) = tuple else {
                 unreachable!()
             };
-            inner.into_iter().nth(idx).unwrap()
+            IntoIterator::into_iter(inner).nth(idx).unwrap()
         })
     }
 
-    fn function_call(&self, function: Function, args: Vec<Expr>) -> Self::Return {
+    fn function_call(&self, function: Function, args: Vec<Expr>, _ty: &Type) -> Self::Return {
         macro_rules! create_floatfn {
             ($fn:ident) => {{
                 let arg = self.expr(args[0].clone());
@@ -536,6 +582,82 @@ impl<E: Event + 'static> ExprFormatter for Closuregen<E> {
             Function::Arctan => create_floatfn!(atan),
             Function::Min => create_binary_arith!(min),
             Function::Max => create_binary_arith!(max),
+            Function::Ln => create_floatfn!(ln),
+            Function::Log => {
+                let arg = self.expr(args[0].clone());
+                let base = self.expr(args[1].clone());
+                CompiledExpr::new(move |ctx| {
+                    let arg = arg.execute(ctx);
+                    let base = base.execute(ctx);
+                    let base = match base {
+                        Value::Unsigned(i) => i as f64,
+                        Value::Signed(i) => i as f64,
+                        Value::Float(f) => f.into_inner(),
+                        _ => unreachable!(),
+                    };
+                    match arg {
+                        Value::Float(f) => Value::try_from(f.log(base)).unwrap(),
+                        v => unreachable!("wrong Value type of {:?}, for function abs", v),
+                    }
+                })
+            }
+            Function::Format => {
+                assert!(args.len() > 1);
+                let ExprKind::Constant(Constant::Str(fstr)) = &args[0].kind else {
+                    panic!("format string expected to be static");
+                };
+                let template = Template::new(fstr);
+                let args: Vec<_> = args
+                    .into_iter()
+                    .skip(1)
+                    .map(|e| self.expr(e.clone()))
+                    .collect();
+                CompiledExpr::new(move |ctx| {
+                    let vals = args
+                        .iter()
+                        .map(|exp| exp.execute(ctx).to_string())
+                        .collect::<Vec<_>>();
+                    let vals_ref = vals.iter().map(|s| s.as_str()).collect::<Vec<_>>();
+                    template.render_positional(&vals_ref).into()
+                })
+            }
+        }
+    }
+
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: rtlola_streamir::ir::InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> Self::Return {
+        let manager = self
+            .query_manager
+            .as_ref()
+            .expect("database has to be given as command line arguments");
+
+        let Type::Tuple(target_ty) = &self.sr2memory.get(&StreamReference::In(target)).unwrap().ty
+        else {
+            unreachable!()
+        };
+        assert_eq!(target_ty.len(), 2);
+
+        if let Some(with) = placeholder {
+            let placeholder_ty = &with.ty;
+            let placeholder_expr = self.expr(*with.clone());
+            manager
+                .prepare_query(
+                    &query,
+                    target,
+                    target_ty[1].clone(),
+                    placeholder_ty.clone(),
+                    placeholder_expr,
+                    unchecked,
+                )
+                .unwrap()
+        } else {
+            unimplemented!()
         }
     }
 }

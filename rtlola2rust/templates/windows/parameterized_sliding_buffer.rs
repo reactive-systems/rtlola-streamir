@@ -4,8 +4,11 @@ struct ParameterizedSlidingWindowBuffer<
     const NUM_BUCKETS: usize,
     const WAIT: bool,
 > {
-    windows: HashMap<Parameter, SlidingWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>>,
-    bucket_size: Duration,
+    windows: std::collections::HashMap<
+        Parameter,
+        SlidingWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>,
+    >,
+    bucket_size: core::time::Duration,
 }
 
 impl<
@@ -22,14 +25,14 @@ impl<
         self.windows.get_mut(parameter)
     }
 
-    fn new(bucket_size: Duration) -> Self {
+    fn new(bucket_size: core::time::Duration) -> Self {
         Self {
-            windows: HashMap::new(),
+            windows: std::collections::HashMap::new(),
             bucket_size,
         }
     }
 
-    fn spawn_window(&mut self, parameter: Parameter, start_time: Duration) {
+    fn spawn_window(&mut self, parameter: Parameter, start_time: core::time::Duration) {
         self.windows.insert(
             parameter,
             SlidingWindowBuffer::new(start_time, self.bucket_size),

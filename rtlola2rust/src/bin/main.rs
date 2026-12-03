@@ -144,7 +144,7 @@ fn run(config: &ParserConfig, args: CliArgs) -> anyhow::Result<()> {
                 let num_instances: usize = num
                     .parse()
                     .with_context(|| format!("parsing number of instances for stream {stream}"))?;
-                Ok((sr.out_idx(), num_instances))
+                Ok((sr.out_ix(), num_instances))
             })
             .collect::<anyhow::Result<anyhow::Result<HashMap<_, _>>>>()??;
 

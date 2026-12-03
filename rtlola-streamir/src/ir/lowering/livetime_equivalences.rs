@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 
 use disjoint::DisjointSet;
-use rtlola_frontend::mir::{self, Close, OutputStream, Spawn, Stream};
+use itertools::Either;
+use rtlola_frontend::mir::{
+    self, Close, ParameterizedOutputStream, Spawn, Stream, UnparameterizedOutputStream,
+};
 
 use crate::ir::{OutputReference, StreamReference};
 
@@ -15,13 +18,12 @@ pub struct LivetimeEquivalences {
 
 impl LivetimeEquivalences {
     pub(super) fn new(
-        outputs: &[OutputStream],
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
+        outputs: &[Either<UnparameterizedOutputStream, ParameterizedOutputStream>],
     ) -> Self {
         let idx = outputs
             .iter()
             .enumerate()
-            .map(|(i, o)| (sr2sr[&o.reference].out_idx(), i))
+            .map(|(i, o)| (o.reference, i))
             .collect();
 
         let input_idx = outputs.len();
@@ -32,7 +34,6 @@ impl LivetimeEquivalences {
                 continue;
             }
             let Spawn {
-                expression: i_spawn_expr,
                 pacing: i_spawn_pacing,
                 condition: i_spawn_condition,
             } = &output.spawn;
@@ -43,7 +44,6 @@ impl LivetimeEquivalences {
             } = &output.close;
             for (j, other_output) in outputs.iter().enumerate().take(i) {
                 let Spawn {
-                    expression: j_spawn_expr,
                     pacing: j_spawn_pacing,
                     condition: j_spawn_condition,
                 } = &other_output.spawn;
@@ -52,7 +52,17 @@ impl LivetimeEquivalences {
                     pacing: j_close_pacing,
                     has_self_reference: _,
                 } = &other_output.close;
-                if compare_expr_option(j_spawn_expr.as_ref(), i_spawn_expr.as_ref())
+
+                let j_spawn_expr = match output {
+                    Either::Left(_) => None,
+                    Either::Right(o) => Some(&o.spawn_expr),
+                };
+                let i_spawn_expr = match other_output {
+                    Either::Left(_) => None,
+                    Either::Right(o) => Some(&o.spawn_expr),
+                };
+
+                if compare_expr_option(j_spawn_expr, i_spawn_expr)
                     && compare_expr_option(j_spawn_condition.as_ref(), i_spawn_condition.as_ref())
                     && j_spawn_pacing == i_spawn_pacing
                     && compare_expr_option(j_close_condition.as_ref(), i_close_condition.as_ref())

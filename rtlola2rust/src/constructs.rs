@@ -75,8 +75,12 @@ pub enum WindowsKey {
     MemoryConstructor,
     AggregationTrait,
     Aggregation(WindowOperation),
+    /// The variant of argmin and argmax that returns the time of the value instead of the instance
+    TimeAggregation(WindowOperation),
     SlidingBuffer,
     ParameterizedSlidingBuffer,
+    AllBuffer,
+    ParameterizedAllBuffer,
     ConditionalInstanceAggregation,
 }
 
@@ -193,10 +197,8 @@ impl<F: FunctionDefinition> Requirement<RustFormatter> for FD<F> {
         let name = self.0.name(formatter);
         let method_of = self.0.method_of(formatter);
         let arguments = self.0.arguments(formatter);
-        let s = self
-            .0
-            .self_argument(formatter)
-            .then(|| {
+        let s = if self.0.self_argument(formatter) {
+            {
                 let mut s = if self.0.mut_self() {
                     "&mut self"
                 } else {
@@ -207,8 +209,10 @@ impl<F: FunctionDefinition> Requirement<RustFormatter> for FD<F> {
                     s.push(',');
                 }
                 s
-            })
-            .unwrap_or_else(String::new);
+            }
+        } else {
+            String::new()
+        };
         let args = arguments
             .into_iter()
             .map(|(name, ty)| format!("{name}: {}", formatter.rust_ty(ty)))

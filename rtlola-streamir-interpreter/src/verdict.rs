@@ -1,61 +1,35 @@
 //! Contains the representation returned by the monitor after evaluating one evaluation cycle.
 //! Contains the newly computed stream values and triggers.
 
-use std::fmt::{Display, Formatter};
-use std::time::Duration;
+use std::collections::{HashMap, HashSet};
 
-use itertools::Itertools;
-use rtlola_streamir::ir::{InputReference, OutputReference, StreamIr};
+#[cfg(test)]
+use rtlola_io_plugins::outputs::Verdicts;
+use rtlola_io_plugins::outputs::{Change, Incremental, Total, TotalIncremental, TriggerMessages};
+use rtlola_io_plugins::rtlola_frontend::mir::TriggerReference;
+#[cfg(test)]
+use rtlola_io_plugins::time::RelativeFloat;
+use rtlola_io_plugins::value::Value;
+use rtlola_streamir::ir::{OutputReference, StreamIr};
 
 use crate::closuregen::{EvaluationContext, InstanceCollection};
-use crate::value::Value;
-use crate::Time;
-
-/// A parameter of a parameterized stream's instance or None, if the stream is not parameterized
-pub type Parameters = Option<Vec<Value>>;
-
-#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
-/// A change that can occur to a stream's instance during the evaluation cycle
-pub enum Change {
-    /// Indicates that a new instance of a stream was created with the given values as parameters.
-    Spawn(Parameters),
-    /// Indicates that an instance got a new value. The instance is identified through the given [Parameters].
-    Value(Parameters, Value),
-    /// Indicates that an instance was closed. The given values are the parameters of the closed instance.
-    Close(Parameters),
-}
-
-impl Display for Change {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Change::Spawn(para) => match para {
-                Some(para) => write!(f, "Spawn<{}>", para.iter().join(", ")),
-                None => write!(f, "Spawn"),
-            },
-            Change::Close(para) => match para {
-                Some(para) => write!(f, "Close<{}>", para.iter().join(", ")),
-                None => write!(f, "Close"),
-            },
-            Change::Value(para, value) => match para {
-                Some(para) => write!(f, "Instance<{}> = {}", para.iter().join(", "), value),
-                None => write!(f, "Value = {}", value),
-            },
-        }
-    }
-}
 
 #[derive(Debug, Clone)]
 pub(crate) struct VerdictFactory {
-    num_outputs: usize,
-    static_outputs: Vec<usize>,
-    dynamic_outputs: Vec<usize>,
-    parameterized_outputs: Vec<usize>,
+    pub(crate) num_inputs: usize,
+    num_unparameterized_outputs: usize,
+    num_parameterized_outputs: usize,
+    static_outputs: HashSet<usize>,
+    dynamic_outputs: HashSet<usize>,
+    triggers: HashMap<OutputReference, TriggerReference>,
 }
 
 impl VerdictFactory {
     pub(crate) fn new(ir: &StreamIr) -> Self {
         Self {
-            num_outputs: ir.num_outputs(),
+            num_inputs: ir.num_inputs(),
+            num_unparameterized_outputs: ir.static_outputs().count() + ir.dynamic_outputs().count(),
+            num_parameterized_outputs: ir.parameterized_outputs().count(),
             static_outputs: ir
                 .static_outputs()
                 .map(|sr| sr.unparameterized_idx())
@@ -64,179 +38,255 @@ impl VerdictFactory {
                 .dynamic_outputs()
                 .map(|sr| sr.unparameterized_idx())
                 .collect(),
-            parameterized_outputs: ir
-                .parameterized_outputs()
-                .map(|sr| sr.parameterized_idx())
-                .collect(),
+            triggers: ir.triggers.clone(),
         }
     }
 }
 
-#[derive(Debug, Clone)]
-/// The verdict representation returned by the monitor after one evaluation cycle
-pub struct TotalIncremental {
-    /// The set of changed inputs.
-    pub inputs: Vec<(InputReference, Value)>,
-    /// The set of changed outputs.
-    pub outputs: Vec<(OutputReference, Vec<Change>)>,
+#[allow(missing_debug_implementations)]
+/// Struct to describe a verdict of the monitor
+pub struct RawVerdict<'a> {
+    /// A reference to the [EvaluationContext] containing the current state of the memory
+    pub(crate) ctx: &'a EvaluationContext<'a>,
+    pub(crate) factory: &'a VerdictFactory,
 }
 
-impl PartialEq for TotalIncremental {
-    fn eq(&self, other: &Self) -> bool {
-        self.sorted_inputs() == other.sorted_inputs()
-            && self.sorted_outputs() == other.sorted_outputs()
-    }
-}
-
-impl Eq for TotalIncremental {}
-
-impl TotalIncremental {
-    pub(crate) fn create(data: &EvaluationContext<'_>, factory: &VerdictFactory) -> Self {
-        let inputs = data
+impl<'a> RawVerdict<'a> {
+    fn fresh_inputs(&self) -> Vec<(usize, Value)> {
+        self.ctx
             .fresh_inputs
             .iter()
-            .map(|i| (i, data.memory.get_input_value(i, 0)))
-            .collect();
+            .map(|i| (i, self.ctx.memory.get_input_value(i, 0)))
+            .collect()
+    }
 
-        let mut outputs = Vec::with_capacity(factory.num_outputs);
-
-        for &output_ref in &factory.static_outputs {
-            if data.fresh_outputs.contains(output_ref) {
-                outputs.push((
-                    OutputReference::Unparameterized(output_ref),
-                    vec![Change::Value(
-                        None,
-                        data.memory.get_output_value(output_ref, 0),
-                    )],
-                ));
-            }
-        }
-
-        for &output_ref in &factory.dynamic_outputs {
-            let mut res = Vec::with_capacity(data.fresh_outputs.len());
-            if data.fresh_outputs.contains(output_ref) {
-                res.push(Change::Value(
-                    None,
-                    data.memory.get_output_value(output_ref, 0),
-                ));
-            }
-            if data.spawned_streams.contains(output_ref) {
-                res.push(Change::Spawn(None));
-            }
-            if data.closing_streams.contains(output_ref) {
-                res.push(Change::Close(None));
-            }
-            if !res.is_empty() {
-                outputs.push((OutputReference::Unparameterized(output_ref), res))
-            }
-        }
-        for &output_ref in &factory.parameterized_outputs {
+    fn fresh_outputs(&self) -> Vec<(OutputReference, Vec<Change>)> {
+        let static_outputs = self
+            .factory
+            .static_outputs
+            .iter()
+            .flat_map(|idx| {
+                self.ctx.fresh_outputs.contains(*idx).then(|| {
+                    (
+                        OutputReference::Unparameterized(*idx),
+                        self.ctx.memory.get_output_value(*idx, 0),
+                    )
+                })
+            })
+            .map(|(sr, value)| (sr, vec![Change::Value(None, value)]));
+        let dynamic_outputs = self.factory.dynamic_outputs.iter().flat_map(|idx| {
+            let res = vec![
+                self.ctx
+                    .spawned_streams
+                    .contains(*idx)
+                    .then(|| Change::Spawn(Vec::new())),
+                self.ctx
+                    .fresh_outputs
+                    .contains(*idx)
+                    .then(|| Change::Value(None, self.ctx.memory.get_output_value(*idx, 0))),
+                self.ctx
+                    .closing_streams
+                    .contains(*idx)
+                    .then(|| Change::Close(Vec::new())),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
+            (!res.is_empty()).then_some((OutputReference::Unparameterized(*idx), res))
+        });
+        let parametized_stream = (0..self.factory.num_parameterized_outputs).flat_map(|idx| {
             let InstanceCollection {
                 spawned,
                 eval,
                 closed,
-            } = &data.instances[output_ref];
-
-            let mut res = Vec::with_capacity(eval.len() + 2);
-
-            if let Some(spawned) = spawned {
-                let spawned = (**spawned).clone();
-                res.push(Change::Spawn(Some(spawned)))
-            }
-            for eval in eval {
-                let v = data.memory.get_output_instance_value(output_ref, eval, 0);
-                let instance = (**eval).clone();
-                res.push(Change::Value(Some(instance), v));
-            }
-            for close in closed {
-                let close = (**close).clone();
-                res.push(Change::Close(Some(close)));
-            }
-            if !res.is_empty() {
-                outputs.push((OutputReference::Parameterized(output_ref), res))
-            }
-        }
-        TotalIncremental { inputs, outputs }
-    }
-
-    /// Returns the input vector with sorted inputreferences
-    pub fn sorted_inputs(&self) -> Vec<(InputReference, &Value)> {
-        self.inputs
-            .iter()
-            .sorted_by(|lhs, rhs| lhs.0.cmp(&rhs.0))
-            .map(|(i, v)| (*i, v))
-            .collect::<Vec<_>>()
-    }
-
-    /// Returns the output vector with sorted outputreferences
-    pub fn sorted_outputs(&self) -> Vec<(OutputReference, Vec<&Change>)> {
-        self.outputs
-            .iter()
-            .sorted_by(|lhs, rhs| lhs.0.cmp(&rhs.0))
-            .map(|(i, v)| (*i, v.iter().sorted().collect::<Vec<_>>()))
-            .collect::<Vec<_>>()
-    }
-
-    #[cfg(test)]
-    fn only_value(self) -> Option<Self> {
-        let TotalIncremental { inputs, outputs } = self;
-        let res = TotalIncremental {
-            inputs,
-            outputs: outputs
+            } = &self.ctx.instances[idx];
+            let changes = spawned
+                .as_ref()
+                .map(|i| Change::Spawn(i.to_vec()))
                 .into_iter()
-                .flat_map(|(oref, v)| {
-                    let v = v
-                        .into_iter()
-                        .filter(|v| matches!(v, Change::Value(_, _)))
+                .chain(eval.iter().map(|i| {
+                    Change::Value(
+                        Some(i.to_vec()),
+                        self.ctx.memory.get_output_instance_value(idx, i, 0),
+                    )
+                }))
+                .chain(closed.iter().map(|i| Change::Close(i.to_vec())))
+                .collect::<Vec<_>>();
+            (!changes.is_empty()).then_some((OutputReference::Parameterized(idx), changes))
+        });
+
+        static_outputs
+            .chain(dynamic_outputs)
+            .chain(parametized_stream)
+            .collect()
+    }
+
+    fn violated_trigger(&self) -> Vec<TriggerReference> {
+        self.factory
+            .triggers
+            .iter()
+            .filter(|(oref, _tref)| match oref {
+                OutputReference::Unparameterized(u) => self.ctx.fresh_outputs.contains(*u),
+                OutputReference::Parameterized(u) => !self.ctx.instances[*u].eval.is_empty(),
+            })
+            .map(|(_oref, tref)| *tref)
+            .collect()
+    }
+
+    fn violated_trigger_messages(
+        &self,
+    ) -> Vec<(
+        OutputReference,
+        rtlola_io_plugins::outputs::Parameters,
+        String,
+    )> {
+        self.factory
+            .triggers
+            .iter()
+            .filter_map(|(oref, _tref)| match oref {
+                OutputReference::Unparameterized(o) => self
+                    .ctx
+                    .fresh_outputs
+                    .contains(*o)
+                    .then(|| self.ctx.memory.get_output_value(*o, 0))
+                    .map(|v| {
+                        vec![(
+                            *oref,
+                            self.factory.dynamic_outputs.contains(o).then(Vec::new),
+                            v,
+                        )]
+                    }),
+                OutputReference::Parameterized(o) => {
+                    let values = self.ctx.instances[*o]
+                        .eval
+                        .iter()
+                        .map(|p| {
+                            (
+                                *oref,
+                                Some((**p).clone()),
+                                self.ctx.memory.get_output_instance_value(*o, p, 0),
+                            )
+                        })
                         .collect::<Vec<_>>();
-                    if v.is_empty() {
-                        None
-                    } else {
-                        Some((oref, v))
-                    }
-                })
-                .collect(),
-        };
-        if res.inputs.is_empty() && res.outputs.is_empty() {
-            None
-        } else {
-            Some(res)
+                    (!values.is_empty()).then_some(values)
+                }
+            })
+            .flatten()
+            .map(|(o, p, v)| (o, p, v.try_into().unwrap()))
+            .collect()
+    }
+
+    fn inputs(&self) -> Vec<Option<Value>> {
+        (0..self.factory.num_inputs)
+            .map(|i| self.ctx.memory.get_input_value(i, 0).into())
+            .collect()
+    }
+
+    fn unparameterized_outputs(&self) -> Vec<Option<Value>> {
+        (0..self.factory.num_unparameterized_outputs)
+            .map(|o| self.ctx.memory.get_output_value(o, 0).into())
+            .collect()
+    }
+
+    fn parameterized_outputs(&self) -> Vec<Vec<rtlola_io_plugins::outputs::Instance>> {
+        (0..self.factory.num_parameterized_outputs)
+            .map(|o| {
+                self.ctx
+                    .memory
+                    .instances(o)
+                    .map(|i| {
+                        (
+                            Some((**i).clone()),
+                            self.ctx.memory.get_output_instance_value(o, i, 0).into(),
+                        )
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+}
+
+impl rtlola_io_plugins::outputs::RawVerdict for RawVerdict<'_> {}
+
+impl<'a> From<RawVerdict<'a>> for TotalIncremental {
+    fn from(value: RawVerdict) -> Self {
+        TotalIncremental {
+            inputs: value.fresh_inputs(),
+            outputs: value.fresh_outputs(),
+            trigger: value.violated_trigger(),
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The representation returned by the monitor after accepting a new event.
-///
-/// Contains all the time-based cycles evaluated inbetween, followed by the single event-based cycle.
-pub struct Verdict {
-    /// All the time-based cycles up until the given event (together with the corresponding timestamp)
-    pub timed: Vec<(Time, TotalIncremental)>,
-    /// The timestamp of the final, event-based cycle
-    pub ts: Time,
-    /// The verdict of the final, event-based cycle
-    pub event: TotalIncremental,
+impl<'a> From<RawVerdict<'a>> for Incremental {
+    fn from(value: RawVerdict) -> Self {
+        Incremental(value.fresh_outputs())
+    }
 }
 
-impl Verdict {
-    /// Returns the final event-based verdict
-    pub fn event(&self) -> (Duration, &TotalIncremental) {
-        (self.ts, &self.event)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn only_value(self) -> Self {
-        let Verdict { timed, ts, event } = self;
-        Verdict {
-            timed: timed
-                .into_iter()
-                .flat_map(|(ts, v)| v.only_value().map(|v| (ts, v)))
-                .collect(),
-            ts,
-            event: event.only_value().unwrap_or_else(|| TotalIncremental {
-                inputs: Vec::new(),
-                outputs: Vec::new(),
-            }),
+impl<'a> From<RawVerdict<'a>> for Total {
+    fn from(value: RawVerdict<'a>) -> Self {
+        Total {
+            inputs: value.inputs(),
+            unparameterized_outputs: value.unparameterized_outputs(),
+            parameterized_outputs: value.parameterized_outputs(),
         }
+    }
+}
+
+impl<'a> From<RawVerdict<'a>> for TriggerMessages {
+    fn from(value: RawVerdict<'a>) -> Self {
+        value.violated_trigger_messages()
+    }
+}
+
+#[cfg(test)]
+fn only_value(verdict: TotalIncremental) -> Option<TotalIncremental> {
+    let TotalIncremental {
+        inputs,
+        outputs,
+        trigger,
+    } = verdict;
+    let res = TotalIncremental {
+        inputs,
+        outputs: outputs
+            .into_iter()
+            .flat_map(|(oref, v)| {
+                let v = v
+                    .into_iter()
+                    .filter(|v| matches!(v, Change::Value(_, _)))
+                    .collect::<Vec<_>>();
+                if v.is_empty() {
+                    None
+                } else {
+                    Some((oref, v))
+                }
+            })
+            .collect(),
+        trigger,
+    };
+    if res.inputs.is_empty() && res.outputs.is_empty() {
+        None
+    } else {
+        Some(res)
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn verdicts_only_values(
+    verdicts: Verdicts<TotalIncremental, RelativeFloat>,
+) -> Verdicts<TotalIncremental, RelativeFloat> {
+    let Verdicts { timed, ts, event } = verdicts;
+    Verdicts {
+        timed: timed
+            .into_iter()
+            .flat_map(|(ts, v)| only_value(v).map(|v| (ts, v)))
+            .collect(),
+        ts,
+        event: only_value(event).unwrap_or_else(|| TotalIncremental {
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            trigger: Vec::new(),
+        }),
     }
 }

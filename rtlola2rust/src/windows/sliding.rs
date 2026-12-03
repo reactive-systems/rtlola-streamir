@@ -8,10 +8,11 @@ use rtlola_streamir::{
 use tera::Context;
 
 use crate::{
-    constructs::{RequirementKey, WindowsKey},
+    constructs::{RequirementKey, RustType, WindowsKey},
     windows::aggregations::{
-        AverageAggregation, ConjunctionAggregation, CountAggregation, DisjunctionAggregation,
-        IntegralAggregation, MaxAggregation, MinAggregation, VarianceAggregation,
+        ArgAggregation, AverageAggregation, ConjunctionAggregation, CountAggregation,
+        DisjunctionAggregation, IntegralAggregation, MaxAggregation, MinAggregation,
+        VarianceAggregation,
     },
     RustFormatter,
 };
@@ -23,24 +24,32 @@ pub(crate) struct SlidingWindowBuffer;
 impl RustFormatter {
     pub(crate) fn window_aggregation(&self, w: WindowReference) -> String {
         let window = &self.wref2window[&w];
+        let param_ty = self.parameter_ty(window.target).unwrap_or(RustType::Unit);
         match &window.op {
-            WindowOperation::Sum => SumAggregation::ty(self, window.ty.clone()),
-            WindowOperation::Average => AverageAggregation::ty(self, window.ty.clone()),
+            WindowOperation::Sum => SumAggregation::ty(self, window.ty.clone(), param_ty),
+            WindowOperation::Average => AverageAggregation::ty(self, window.ty.clone(), param_ty),
             WindowOperation::Count => CountAggregation::ty(
                 self,
                 self.lola_stream_type(window.target).clone(),
                 window.ty.clone(),
+                param_ty,
             ),
-            WindowOperation::Min => MinAggregation::ty(self, window.ty.clone()),
-            WindowOperation::Max => MaxAggregation::ty(self, window.ty.clone()),
-            WindowOperation::Conjunction => ConjunctionAggregation::ty(self),
-            WindowOperation::Disjunction => DisjunctionAggregation::ty(self),
+            WindowOperation::Min => MinAggregation::ty(self, window.ty.clone(), param_ty),
+            WindowOperation::Max => MaxAggregation::ty(self, window.ty.clone(), param_ty),
+            WindowOperation::Conjunction => ConjunctionAggregation::ty(self, param_ty),
+            WindowOperation::Disjunction => DisjunctionAggregation::ty(self, param_ty),
             WindowOperation::Integral => IntegralAggregation::ty(
                 self,
                 self.lola_stream_type(window.target).clone(),
                 window.ty.clone(),
+                param_ty,
             ),
-            WindowOperation::Variance => VarianceAggregation::ty(self, window.ty.clone()),
+            WindowOperation::Variance => VarianceAggregation::ty(self, window.ty.clone(), param_ty),
+            WindowOperation::ArgMin | WindowOperation::ArgMax => ArgAggregation {
+                max: window.op == WindowOperation::ArgMax,
+                time: !matches!(w, WindowReference::Instance(_)),
+            }
+            .ty(self, self.lola_stream_type(window.target).clone(), param_ty),
             WindowOperation::Product
             | WindowOperation::Last
             | WindowOperation::Covariance

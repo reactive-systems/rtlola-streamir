@@ -114,7 +114,7 @@ impl DefaultStmtFormatter for RustFormatter {
         if let Some(with) = with {
             let spawn_windows = windows
                 .into_iter()
-                .filter(|w| matches!(w, WindowReference::Sliding(_)))
+                .filter(|w| w.needs_spawn())
                 .map(|w| {
                     let target = self.wref2window[&w].target;
                     let parameter = self
@@ -124,9 +124,8 @@ impl DefaultStmtFormatter for RustFormatter {
                         .map(|(i, _)| self.cycle_parameter_name(i))
                         .collect::<Vec<_>>();
                     let time = match self.wref2window[&w].origin_pacing {
-                        Guard::LocalFreq(_) => "self.time",
-                        Guard::GlobalFreq(_) => "Duration::new(0,0)",
-                        _ => unreachable!(),
+                        Guard::GlobalFreq(_) => "core::time::Duration::new(0,0)",
+                        _ => "self.time",
                     };
                     format!(
                         "self.{}.{}.spawn_window({}, {time});
@@ -167,12 +166,12 @@ impl DefaultStmtFormatter for RustFormatter {
         } else {
             let spawn_windows = windows
                 .into_iter()
-                .filter(|w| matches!(w, WindowReference::Sliding(_)))
+                .filter(|w| w.needs_spawn())
                 .map(|w| {
                     let target = self.wref2window[&w].target;
                     let time = match self.wref2window[&w].origin_pacing {
                         Guard::LocalFreq(_) => "self.time",
-                        Guard::GlobalFreq(_) => "Duration::new(0,0)",
+                        Guard::GlobalFreq(_) => "core::time::Duration::new(0,0)",
                         _ => unreachable!(),
                     };
                     format!(
@@ -405,6 +404,7 @@ impl RustFormatter {
     fn update_windows(&self, target: StreamReference) -> String {
         self.sliding_windows()
             .map(WindowReference::Sliding)
+            .chain(self.all_aggregations().map(WindowReference::All))
             .filter(|w| self.wref2window[w].target == target)
             .map(|wref| self.update_window(wref, false))
             .join("\n")

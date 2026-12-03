@@ -11,18 +11,24 @@ use uom::si::{
 };
 
 use expressions::convert_stream_expression;
-use itertools::Itertools;
-use rtlola_frontend::mir::{self, Expression, ExpressionKind, PacingType, Stream};
+use itertools::{Either, Itertools};
+use rtlola_frontend::mir::{
+    self, Expression, ExpressionKind, OutputReference, OutputStream, PacingType,
+    ParameterizedOutputStream, Stream, UnparameterizedOutputStream,
+};
+
+#[cfg(feature = "predict")]
+use crate::ir::windows::PredictionOperation;
 
 use super::schedule::StaticSchedule;
 use super::windows::{InstanceSelection, Window, WindowKind, WindowOperation};
+use super::StreamAccessKind;
 use super::{
     expressions::Expr,
     memory::{Memory, Parameter, StreamBuffer, StreamMemory},
-    Guard, IfStmt, Stmt, StreamIr, StreamReference, Type, WindowReference,
+    Guard, IfStmt, Stmt, StreamIr, StreamReference, WindowReference,
 };
 use super::{LocalFreq, LocalFreqRef, Offset, Origin};
-use super::{OutputReference, StreamAccessKind};
 
 impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
     type Error = LoweringError;
@@ -33,36 +39,26 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             .map_err(LoweringError::ComputeSchedule)?;
         let rtlola_frontend::RtLolaMir {
             inputs,
-            outputs,
+            parameterized_outputs,
+            unparameterized_outputs,
             time_driven: _,
             event_driven: _,
             discrete_windows,
             sliding_windows,
             instance_aggregations,
+            all_aggregations,
+            #[cfg(feature = "predict")]
+            predictions,
             triggers,
-            global_tags: _,
+            global_tags,
         } = value;
 
-        let mut cur_unparameterized = 0;
-        let mut cur_parameterized = 0;
-        let sr2sr: HashMap<_, _> = inputs
-            .iter()
-            .map(|i| (i.reference, StreamReference::In(i.reference.in_ix())))
-            .chain(outputs.iter().map(|o| {
-                (
-                    o.reference,
-                    StreamReference::Out(if o.is_parameterized() {
-                        let i = cur_parameterized;
-                        cur_parameterized += 1;
-                        OutputReference::Parameterized(i)
-                    } else {
-                        let i = cur_unparameterized;
-                        cur_unparameterized += 1;
-                        OutputReference::Unparameterized(i)
-                    }),
-                )
-            }))
+        let outputs: Vec<_> = unparameterized_outputs
+            .into_iter()
+            .map(Either::Left)
+            .chain(parameterized_outputs.into_iter().map(Either::Right))
             .collect();
+
         let (accesses, accessed_by) = inputs
             .iter()
             .map(|i| (i.as_stream_ref(), (vec![], &i.accessed_by)))
@@ -74,12 +70,12 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             .map(|(sr, (accesses, accessed_by))| {
                 (
                     (
-                        sr2sr[&sr],
+                        sr,
                         accesses
                             .iter()
                             .map(|(sr, a)| {
                                 (
-                                    sr2sr[sr],
+                                    *sr,
                                     a.iter()
                                         .map(|(o, a)| {
                                             (Origin::from(*o), StreamAccessKind::from(*a))
@@ -90,12 +86,12 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
                             .collect::<Vec<(StreamReference, Vec<(Origin, StreamAccessKind)>)>>(),
                     ),
                     (
-                        sr2sr[&sr],
+                        sr,
                         accessed_by
                             .iter()
                             .map(|(sr, a)| {
                                 (
-                                    sr2sr[sr],
+                                    *sr,
                                     a.iter().map(|(o, a)| ((*o).into(), (*a).into())).collect(),
                                 )
                             })
@@ -106,14 +102,20 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             .collect();
         let mut lref2lfreq: HashMap<LocalFreqRef, LocalFreq> = HashMap::new();
 
-        let livetime_equivalences = LivetimeEquivalences::new(&outputs, &sr2sr);
-        let static_schedule = StaticSchedule::new(schedule, &sr2sr);
+        let livetime_equivalences = LivetimeEquivalences::new(&outputs);
+        let static_schedule = StaticSchedule::new(schedule);
+
+        let stream_tags = inputs
+            .iter()
+            .map(|i| (i.as_stream_ref(), i.tags.clone()))
+            .chain(outputs.iter().map(|o| (o.as_stream_ref(), o.tags.clone())))
+            .collect();
 
         let (sr2memory_inputs, input_stmts): (HashMap<_, _>, Vec<_>) = inputs
             .into_iter()
             .map(|i| {
-                let sr = sr2sr[&i.reference];
-                let (mem, stmts) = StreamIr::lower_input(i, &sr2sr);
+                let sr = i.as_stream_ref();
+                let (mem, stmts) = StreamIr::lower_input(i);
                 ((sr, mem), stmts)
             })
             .unzip();
@@ -121,8 +123,8 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
         let (sr2memory_outputs, stmts): (HashMap<StreamReference, Memory>, Vec<_>) = outputs
             .into_iter()
             .map(|o| {
-                let sr = sr2sr[&o.reference];
-                let (mem, stmts) = StreamIr::lower_output(o, &sr2sr, &mut lref2lfreq)?;
+                let sr = o.as_stream_ref();
+                let (mem, stmts) = StreamIr::lower_output(o.into_either(), &mut lref2lfreq)?;
                 Ok(((sr, mem), stmts))
             })
             .collect::<Result<Vec<_>, _>>()?
@@ -149,7 +151,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             .map(|swin| {
                 Ok((
                     swin.reference.into(),
-                    StreamIr::lower_sliding_window(swin, &sr2sr, &mut lref2lfreq)?,
+                    StreamIr::lower_sliding_window(swin, &mut lref2lfreq)?,
                 ))
             })
             .collect::<Vec<_>>()
@@ -160,7 +162,7 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
                     .map(|dwin| {
                         Ok((
                             dwin.reference.into(),
-                            StreamIr::lower_discrete_window(dwin, &sr2sr, &mut lref2lfreq)?,
+                            StreamIr::lower_discrete_window(dwin, &mut lref2lfreq)?,
                         ))
                     })
                     .collect::<Vec<_>>(),
@@ -171,16 +173,33 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
                     .map(|iwin| {
                         Ok((
                             iwin.reference.into(),
-                            StreamIr::lower_instance_aggregation(iwin, &sr2sr, &mut lref2lfreq)?,
+                            StreamIr::lower_instance_aggregation(iwin, &mut lref2lfreq)?,
+                        ))
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .chain(
+                all_aggregations
+                    .into_iter()
+                    .map(|awin| {
+                        Ok((
+                            awin.reference.into(),
+                            StreamIr::lower_all_aggregation(awin, &mut lref2lfreq)?,
                         ))
                     })
                     .collect::<Vec<_>>(),
             )
             .collect::<Result<_, _>>()?;
 
+        #[cfg(feature = "predict")]
+        let predictions = predictions
+            .into_iter()
+            .map(|predict| (predict.reference, StreamIr::lower_prediction(predict)))
+            .collect();
+
         let triggers = triggers
             .into_iter()
-            .map(|t| (sr2sr[&t.output_reference].out_idx(), t.trigger_reference))
+            .map(|t| (t.output_reference, t.trigger_reference))
             .collect();
 
         Ok(StreamIr {
@@ -193,6 +212,10 @@ impl TryFrom<rtlola_frontend::RtLolaMir> for StreamIr {
             triggers,
             accesses,
             accessed_by,
+            global_tags,
+            stream_tags,
+            #[cfg(feature = "predict")]
+            predictions,
         })
     }
 }
@@ -221,58 +244,44 @@ impl From<mir::Layer> for MyLayer {
 impl From<mir::Parameter> for Parameter {
     fn from(value: mir::Parameter) -> Self {
         let mir::Parameter { name, ty, idx: _ } = value;
-        Parameter {
-            name,
-            ty: ty.into(),
-        }
+        Parameter { name, ty }
     }
 }
 
 impl StreamIr {
-    fn lower_input(
-        input: mir::InputStream,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
-    ) -> (Memory, Stmt) {
-        let sr = sr2sr[&input.reference];
+    fn lower_input(input: mir::InputStream) -> (Memory, Stmt) {
         let memory = Memory {
             buffer: StreamMemory::Static(input.memory_bound.into()),
-            ty: input.ty.into(),
-            name: input.name,
+            ty: input.ty.clone(),
+            name: input.name.clone(),
         };
-        let stmt = Stmt::seq([Stmt::Shift(sr), Stmt::Input(sr.in_idx())]).filter(Guard::Stream(sr));
+        let stmt = Stmt::seq([
+            Stmt::Shift(input.as_stream_ref()),
+            Stmt::Input(input.reference),
+        ])
+        .filter(Guard::Stream(input.as_stream_ref()));
         (memory, stmt)
     }
 
     fn lower_output(
-        output: mir::OutputStream,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
+        output: Either<UnparameterizedOutputStream, ParameterizedOutputStream>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<(Memory, [(MyLayer, Stmt); 4]), LoweringError> {
         let has_spawn = output.is_spawned();
         let has_close = output.is_closed();
         let is_dynamic = has_spawn || has_close;
 
-        let mir::OutputStream {
-            name,
-            kind: _,
-            ty,
-            spawn,
-            eval,
-            close,
-            accesses: _,
-            accessed_by: _,
-            aggregated_by: _,
-            aggregates,
-            memory_bound,
-            layer,
-            reference,
-            params,
-            tags: _,
-        } = output;
-        let sr = sr2sr[&reference];
-        let parameter = params.into_iter().map(|p| p.into()).collect::<Vec<_>>();
+        let parameter = match &output {
+            Either::Left(_) => Vec::new(),
+            Either::Right(parameterized) => parameterized
+                .params
+                .iter()
+                .map(|p| p.clone().into())
+                .collect(),
+        };
 
-        let spawned_and_closed_windows = aggregates
+        let spawned_and_closed_windows = output
+            .aggregates
             .iter()
             .filter_map(|(_target, origin, wref)| match origin {
                 mir::Origin::Spawn => None,
@@ -281,45 +290,48 @@ impl StreamIr {
                 }
             })
             .collect::<Vec<_>>();
-        let (shift, eval, mut eval_freq) = StreamIr::lower_eval(sr, eval, sr2sr, lref2lfreq)?;
-        let shift = shift.iterate(sr, &parameter, is_dynamic);
-        let eval = eval.iterate(sr, &parameter, is_dynamic);
+        let (shift, eval, mut eval_freq) =
+            StreamIr::lower_eval(output.as_stream_ref(), output.eval.clone(), lref2lfreq)?;
+        let shift = shift.iterate(output.reference, &parameter, is_dynamic);
+        let eval = eval.iterate(output.reference, &parameter, is_dynamic);
         let (close, close_freq) = StreamIr::lower_close(
-            sr,
-            close,
-            sr2sr,
+            output.reference,
+            output.close.clone(),
             lref2lfreq,
             eval_freq.clone(),
             spawned_and_closed_windows.clone(),
         )?;
         let close = if has_close {
-            close.iterate(sr, &parameter, is_dynamic)
+            close.iterate(output.reference, &parameter, is_dynamic)
         } else {
             Stmt::Skip
         };
         eval_freq.extend(close_freq);
         let spawn = if has_spawn {
             StreamIr::lower_spawn(
-                sr,
-                spawn,
-                sr2sr,
+                output.reference,
+                output.spawn.clone(),
                 lref2lfreq,
                 eval_freq,
                 spawned_and_closed_windows,
+                match &output {
+                    Either::Left(_) => None,
+                    Either::Right(rhs) => Some(rhs.spawn_expr.clone()),
+                },
             )?
         } else {
             Stmt::Skip
         };
 
         let buffer = match (parameter.is_empty(), is_dynamic) {
-            (true, false) => StreamMemory::Static(memory_bound.into()),
+            (true, false) => StreamMemory::Static(output.memory_bound.into()),
             (true, true) => StreamMemory::Dynamic {
-                buffer: memory_bound.into(),
+                buffer: output.memory_bound.into(),
                 has_spawn,
                 has_close,
             },
             (false, true) => StreamMemory::Instances {
-                buffer: memory_bound.into(),
+                buffer: output.memory_bound.into(),
                 parameter,
             },
             (false, false) => unreachable!("parameterized always has spawn"),
@@ -327,49 +339,44 @@ impl StreamIr {
 
         let mem = Memory {
             buffer,
-            ty: ty.into(),
-            name,
+            ty: output.ty.clone(),
+            name: output.name.clone(),
         };
         Ok((
             mem,
             [
-                (layer.spawn_layer().into(), spawn),
-                (layer.shift_layer().into(), shift),
-                (layer.evaluation_layer().into(), eval),
+                (output.layer.spawn_layer().into(), spawn),
+                (output.layer.shift_layer().into(), shift),
+                (output.layer.evaluation_layer().into(), eval),
                 (MyLayer::Close, close),
             ],
         ))
     }
 
     fn lower_spawn(
-        sr: StreamReference,
+        sr: OutputReference,
         spawn: mir::Spawn,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
         local_freqs: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
+        spawn_expr: Option<Expression>,
     ) -> Result<Stmt, LoweringError> {
-        let mir::Spawn {
-            expression,
-            pacing,
-            condition,
-        } = spawn;
-        let (guard, lref) = Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
+        let mir::Spawn { pacing, condition } = spawn;
+        let (guard, lref) = Self::lower_guard(pacing, condition, sr.sr(), lref2lfreq)?;
         if lref.is_some() {
             Err(LoweringError::LocalFreq)
         } else {
             Ok(Stmt::Spawn {
-                sr: sr.out_idx(),
-                with: expression
+                sr,
+                with: spawn_expr
                     .map(|Expression { ty, kind }| match kind {
                         ExpressionKind::Tuple(inner) => inner
                             .into_iter()
-                            .map(|expr| convert_stream_expression(expr, None, sr2sr))
+                            .map(|expr| convert_stream_expression(expr, None))
                             .collect(),
                         other => Ok(vec![convert_stream_expression(
                             Expression { ty, kind: other },
                             None,
-                            sr2sr,
                         )?]),
                     })
                     .transpose()?,
@@ -383,7 +390,6 @@ impl StreamIr {
     fn lower_eval(
         sr: StreamReference,
         eval: mir::Eval,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<(Stmt, Stmt, Vec<LocalFreqRef>), LoweringError> {
         let mir::Eval {
@@ -393,8 +399,8 @@ impl StreamIr {
         let shift = |_expr: Expression, _idx: usize| Ok(Stmt::Shift(sr));
         let eval = |expr: Expression, idx: usize| {
             Ok::<Stmt, LoweringError>(Stmt::Eval {
-                sr: sr.out_idx(),
-                with: convert_stream_expression(expr, None, sr2sr)?,
+                sr: sr.out_ix(),
+                with: convert_stream_expression(expr, None)?,
                 idx,
             })
         };
@@ -413,8 +419,7 @@ impl StreamIr {
                             pacing,
                         },
                     )| {
-                        let (guard, lref) =
-                            Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
+                        let (guard, lref) = Self::lower_guard(pacing, condition, sr, lref2lfreq)?;
                         local_freqs.extend(lref);
                         Ok(f(expression, idx)?.filter(guard))
                     },
@@ -431,8 +436,7 @@ impl StreamIr {
                         pacing,
                     },
                 )| {
-                    let (guard, lref) =
-                        Self::lower_guard(pacing, condition, sr, sr2sr, lref2lfreq)?;
+                    let (guard, lref) = Self::lower_guard(pacing, condition, sr, lref2lfreq)?;
                     local_freqs.extend(lref);
                     Ok(f(expression, idx)?.filter_else(guard, alt?))
                 },
@@ -446,9 +450,8 @@ impl StreamIr {
     }
 
     fn lower_close(
-        sr: StreamReference,
+        sr: OutputReference,
         close: mir::Close,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
         mut eval_local_freqs: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
@@ -457,12 +460,12 @@ impl StreamIr {
             condition, pacing, ..
         } = close;
         let (condition, lfreq) = condition
-            .map(|g| Self::lower_guard(pacing, Some(g), sr, sr2sr, lref2lfreq))
+            .map(|g| Self::lower_guard(pacing, Some(g), sr.sr(), lref2lfreq))
             .unwrap_or_else(|| Ok((Guard::Constant(false), None)))?;
         eval_local_freqs.extend(lfreq);
         Ok((
             Stmt::Close {
-                sr: sr.out_idx(),
+                sr,
                 local_frequencies: eval_local_freqs,
                 windows,
             }
@@ -475,13 +478,12 @@ impl StreamIr {
         pacing: PacingType,
         condition: Option<Expression>,
         source: StreamReference,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref1lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<(Guard, Option<LocalFreqRef>), LoweringError> {
-        let (pacing, lref) = Guard::from_pt(pacing, source, sr2sr, lref1lfreq);
+        let (pacing, lref) = Guard::from_pt(pacing, source, lref1lfreq);
         if let Some(condition) = condition {
             Ok((
-                pacing.and(convert_stream_expression(condition, None, sr2sr)?.into()),
+                pacing.and(convert_stream_expression(condition, None)?.into()),
                 lref,
             ))
         } else {
@@ -491,7 +493,6 @@ impl StreamIr {
 
     fn lower_sliding_window(
         sliding_window: mir::SlidingWindow,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Window, LoweringError> {
         let mir::SlidingWindow {
@@ -510,23 +511,22 @@ impl StreamIr {
         Ok(Window {
             wref: reference.into(),
             op: op.into(),
-            target: sr2sr[&target],
-            caller: sr2sr[&caller],
-            ty: ty.into(),
+            target,
+            caller,
+            ty,
             kind: WindowKind::Sliding {
                 duration,
                 bucket_count: num_buckets.unwrap() as usize,
                 wait,
                 bucket_duration: bucket_size,
             },
-            origin_pacing: Guard::from_pt(pacing, sr2sr[&caller], sr2sr, lref2lfreq).0,
+            origin_pacing: Guard::from_pt(pacing, caller, lref2lfreq).0,
             origin: origin.into(),
         })
     }
 
     fn lower_discrete_window(
         discrete_window: mir::DiscreteWindow,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Window, LoweringError> {
         let mir::DiscreteWindow {
@@ -543,21 +543,20 @@ impl StreamIr {
         Ok(Window {
             wref: reference.into(),
             op: op.into(),
-            target: sr2sr[&target],
-            caller: sr2sr[&caller],
-            ty: ty.into(),
+            target,
+            caller,
+            ty,
             kind: WindowKind::Discrete {
                 num_values: duration,
                 wait,
             },
-            origin_pacing: Guard::from_pt(pacing, sr2sr[&caller], sr2sr, lref2lfreq).0,
+            origin_pacing: Guard::from_pt(pacing, caller, lref2lfreq).0,
             origin: origin.into(),
         })
     }
 
     fn lower_instance_aggregation(
         instance_aggregation: mir::InstanceAggregation,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> Result<Window, LoweringError> {
         let mir::InstanceAggregation {
@@ -573,15 +572,60 @@ impl StreamIr {
         Ok(Window {
             wref: reference.into(),
             op: aggr.into(),
-            target: sr2sr[&target],
-            caller: sr2sr[&caller],
-            ty: ty.into(),
+            target,
+            caller,
+            ty,
             kind: WindowKind::Instances {
-                selection: InstanceSelection::from_mir_selection(selection, sr2sr)?,
+                selection: InstanceSelection::from_mir_selection(selection)?,
             },
-            origin_pacing: Guard::from_pt(pacing, sr2sr[&caller], sr2sr, lref2lfreq).0,
+            origin_pacing: Guard::from_pt(pacing, caller, lref2lfreq).0,
             origin: origin.into(),
         })
+    }
+
+    fn lower_all_aggregation(
+        all_aggregation: mir::AllAggregation,
+        lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
+    ) -> Result<Window, LoweringError> {
+        let mir::AllAggregation {
+            target,
+            caller,
+            aggr,
+            reference,
+            ty,
+            origin,
+            pacing,
+        } = all_aggregation;
+        Ok(Window {
+            wref: reference.into(),
+            op: aggr.into(),
+            target,
+            caller,
+            ty,
+            kind: WindowKind::All,
+            origin_pacing: Guard::from_pt(pacing, caller, lref2lfreq).0,
+            origin: origin.into(),
+        })
+    }
+
+    #[cfg(feature = "predict")]
+    fn lower_prediction(predict: mir::PredictionOperation) -> PredictionOperation {
+        let mir::PredictionOperation {
+            target,
+            caller,
+            reference,
+            over,
+            pred,
+            future,
+        } = predict;
+        PredictionOperation {
+            pref: reference,
+            target,
+            caller,
+            over,
+            pred,
+            future,
+        }
     }
 }
 
@@ -620,12 +664,12 @@ impl Stmt {
         }
     }
 
-    fn iterate(self, sr: StreamReference, parameter: &[Parameter], is_dynamic: bool) -> Self {
+    fn iterate(self, sr: OutputReference, parameter: &[Parameter], is_dynamic: bool) -> Self {
         match (is_dynamic, parameter.is_empty()) {
             (false, true) => self,
-            (true, true) => self.filter(Guard::Alive(sr)),
+            (true, true) => self.filter(Guard::Alive(sr.sr())),
             (true, false) => Stmt::Iterate {
-                sr: vec![sr.out_idx()],
+                sr: vec![sr],
                 stmt: Box::new(self),
             },
             (false, false) => unreachable!(),
@@ -652,7 +696,6 @@ impl Guard {
     fn from_pt(
         pt: PacingType,
         sr: StreamReference,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
         lref2lfreq: &mut HashMap<LocalFreqRef, LocalFreq>,
     ) -> (Self, Option<LocalFreqRef>) {
         match pt {
@@ -663,7 +706,7 @@ impl Guard {
                 let new_ref = lref2lfreq.len();
                 let freq = LocalFreq {
                     dur: frequency_to_duration(freq),
-                    sr: sr.out_idx(),
+                    sr: sr.out_ix(),
                     reference: new_ref,
                 };
                 if let Some(r) = lref2lfreq
@@ -676,9 +719,7 @@ impl Guard {
                     (Guard::LocalFreq(new_ref), Some(new_ref))
                 }
             }
-            PacingType::Event(activation_condition) => {
-                (Guard::from_ac(activation_condition, sr2sr), None)
-            }
+            PacingType::Event(activation_condition) => (Guard::from_ac(activation_condition), None),
             PacingType::Constant => (Guard::Constant(true), None),
         }
     }
@@ -697,14 +738,11 @@ fn frequency_to_duration(frequency: UOM_Frequency) -> Duration {
 }
 
 impl Guard {
-    fn from_ac(
-        value: mir::ActivationCondition,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
-    ) -> Self {
+    fn from_ac(value: mir::ActivationCondition) -> Self {
         match value {
             mir::ActivationCondition::Conjunction(activation_conditions) => activation_conditions
                 .into_iter()
-                .map(|g| Guard::from_ac(g, sr2sr))
+                .map(Guard::from_ac)
                 .reduce(|lhs, rhs| Guard::And {
                     lhs: Box::new(lhs),
                     rhs: Box::new(rhs),
@@ -712,15 +750,13 @@ impl Guard {
                 .unwrap(),
             mir::ActivationCondition::Disjunction(activation_conditions) => activation_conditions
                 .into_iter()
-                .map(|g| Guard::from_ac(g, sr2sr))
+                .map(Guard::from_ac)
                 .reduce(|lhs, rhs| Guard::Or {
                     lhs: Box::new(lhs),
                     rhs: Box::new(rhs),
                 })
                 .unwrap(),
-            mir::ActivationCondition::Stream(stream_reference) => {
-                Guard::Stream(sr2sr[&stream_reference])
-            }
+            mir::ActivationCondition::Stream(stream_reference) => Guard::Stream(stream_reference),
             mir::ActivationCondition::True => Guard::Constant(true),
         }
     }
@@ -732,41 +768,7 @@ impl From<mir::WindowReference> for WindowReference {
             mir::WindowReference::Sliding(i) => WindowReference::Sliding(i),
             mir::WindowReference::Discrete(i) => WindowReference::Discrete(i),
             mir::WindowReference::Instance(i) => WindowReference::Instance(i),
-        }
-    }
-}
-
-impl From<mir::Type> for Type {
-    fn from(value: mir::Type) -> Self {
-        match value {
-            mir::Type::Bool => Type::Bool,
-            mir::Type::Int(mir::IntTy::Int8) => Type::Int(8),
-            mir::Type::Int(mir::IntTy::Int16) => Type::Int(16),
-            mir::Type::Int(mir::IntTy::Int32) => Type::Int(32),
-            mir::Type::Int(mir::IntTy::Int64) => Type::Int(64),
-            mir::Type::Int(mir::IntTy::Int128) => Type::Int(128),
-            mir::Type::Int(mir::IntTy::Int256) => Type::Int(256),
-            mir::Type::UInt(mir::UIntTy::UInt8) => Type::UInt(8),
-            mir::Type::UInt(mir::UIntTy::UInt16) => Type::UInt(16),
-            mir::Type::UInt(mir::UIntTy::UInt32) => Type::UInt(32),
-            mir::Type::UInt(mir::UIntTy::UInt64) => Type::UInt(64),
-            mir::Type::UInt(mir::UIntTy::UInt128) => Type::UInt(128),
-            mir::Type::UInt(mir::UIntTy::UInt256) => Type::UInt(256),
-            mir::Type::Float(mir::FloatTy::Float32) => Type::Float32,
-            mir::Type::Float(mir::FloatTy::Float64) => Type::Float64,
-            mir::Type::String => Type::String,
-            mir::Type::Option(inner_ty) => Type::Option(Box::new(Type::from(*inner_ty))),
-            mir::Type::Tuple(inner_tys) => {
-                Type::Tuple(inner_tys.into_iter().map(Type::from).collect())
-            }
-            mir::Type::Fixed(mir::FixedTy::Fixed16_8) => Type::Fixed(16),
-            mir::Type::Fixed(mir::FixedTy::Fixed32_16) => Type::Fixed(32),
-            mir::Type::Fixed(mir::FixedTy::Fixed64_32) => Type::Fixed(64),
-            mir::Type::UFixed(mir::FixedTy::Fixed16_8) => Type::UFixed(16),
-            mir::Type::UFixed(mir::FixedTy::Fixed32_16) => Type::UFixed(32),
-            mir::Type::UFixed(mir::FixedTy::Fixed64_32) => Type::UFixed(64),
-            mir::Type::Bytes => Type::Bytes,
-            mir::Type::Function { .. } => unimplemented!(),
+            mir::WindowReference::All(i) => WindowReference::All(i),
         }
     }
 }
@@ -788,6 +790,8 @@ impl From<mir::WindowOperation> for WindowOperation {
             mir::WindowOperation::Covariance => WindowOperation::Covariance,
             mir::WindowOperation::StandardDeviation => WindowOperation::StandardDeviation,
             mir::WindowOperation::NthPercentile(n) => WindowOperation::NthPercentile(n),
+            mir::WindowOperation::ArgMin => WindowOperation::ArgMin,
+            mir::WindowOperation::ArgMax => WindowOperation::ArgMax,
         }
     }
 }
@@ -807,6 +811,8 @@ impl From<mir::InstanceOperation> for WindowOperation {
             mir::InstanceOperation::Covariance => WindowOperation::Covariance,
             mir::InstanceOperation::StandardDeviation => WindowOperation::StandardDeviation,
             mir::InstanceOperation::NthPercentile(n) => WindowOperation::NthPercentile(n),
+            mir::InstanceOperation::ArgMin => WindowOperation::ArgMin,
+            mir::InstanceOperation::ArgMax => WindowOperation::ArgMax,
         }
     }
 }
@@ -828,6 +834,11 @@ impl From<mir::StreamAccessKind> for StreamAccessKind {
             mir::StreamAccessKind::Offset(offset) => Self::Offset(offset.into()),
             mir::StreamAccessKind::Get => Self::Get,
             mir::StreamAccessKind::Fresh => Self::Fresh,
+            mir::StreamAccessKind::AllAggregation(window_reference) => {
+                Self::AllAggregation(window_reference.into())
+            }
+            #[cfg(feature = "predict")]
+            mir::StreamAccessKind::Predict(predict) => Self::Predict(predict),
         }
     }
 }
@@ -842,23 +853,20 @@ impl From<mir::Offset> for Offset {
 }
 
 impl InstanceSelection {
-    fn from_mir_selection(
-        value: mir::InstanceSelection,
-        sr2sr: &HashMap<mir::StreamReference, StreamReference>,
-    ) -> Result<Self, LoweringError> {
+    fn from_mir_selection(value: mir::InstanceSelection) -> Result<Self, LoweringError> {
         match value {
             mir::InstanceSelection::Fresh => Ok(InstanceSelection::Fresh),
             mir::InstanceSelection::All => Ok(InstanceSelection::All),
             mir::InstanceSelection::FilteredFresh { parameters, cond } => {
                 Ok(InstanceSelection::FilteredFresh {
                     parameters: parameters.into_iter().map(|p| p.into()).collect(),
-                    cond: convert_stream_expression(*cond, None, sr2sr)?,
+                    cond: convert_stream_expression(*cond, None)?,
                 })
             }
             mir::InstanceSelection::FilteredAll { parameters, cond } => {
                 Ok(InstanceSelection::FilteredAll {
                     parameters: parameters.into_iter().map(|p| p.into()).collect(),
-                    cond: convert_stream_expression(*cond, None, sr2sr)?,
+                    cond: convert_stream_expression(*cond, None)?,
                 })
             }
         }

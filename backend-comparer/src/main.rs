@@ -53,6 +53,8 @@ pub(crate) enum RunnerArg {
     OptimizedRustCompiler,
     NewInterpreter,
     OptimizedNewInterpreter,
+    CCompiler,
+    OptimizedCCompiler,
 }
 
 impl std::fmt::Display for RunnerArg {

@@ -13,7 +13,18 @@ use rtlola_streamir::{
     ir::{StreamReference, Type},
     ParserConfig,
 };
-use rtlola_streamir_interpreter::{csv::CsvEventSource, verdict::Change, Monitor};
+use rtlola_streamir_interpreter::{
+    config::builder::ConfigBuilder,
+    rtlola_io_plugins::{
+        inputs::{
+            csv_plugin::{CsvEventSource, CsvInputSourceKind, CsvRecord},
+            AssociatedEventFactory, EventSource,
+        },
+        outputs::{Change, TotalIncremental},
+        rtlola_frontend,
+        time::RelativeFloat,
+    },
+};
 use std::io::Write;
 
 #[derive(Parser)]
@@ -57,7 +68,7 @@ fn main() -> anyhow::Result<()> {
                     .find(|(_sr, m)| m.name == stream_name)
                     .expect("output stream not found")
                     .0
-                    .out_idx()
+                    .out_ix()
             })
             .collect()
     };
@@ -97,14 +108,15 @@ describe(\"MyTest\", function () {{"
 
     writeln!(test_case, "it(\"should run\", async function () {{",)?;
 
-    let mut reader = CsvEventSource::new(File::open(&trace).context("opening trace")?, &ir);
-
-    let mut monitor = Monitor::build(ir.clone(), true);
-
+    let ir = rtlola_frontend::parse(&config)?;
+    let num_inputs = ir.inputs.len();
+    let mut event_source =
+        CsvEventSource::<RelativeFloat>::setup(None, CsvInputSourceKind::File(trace.clone()), &ir)
+            .unwrap();
     let mut values = outputs
         .iter()
         .map(|v| {
-            match ir.sr2memory[&v.sr()].ty {
+            match ir.stream(v.sr()).ty() {
                 Type::Int(_) | Type::UInt(_) => "0",
                 Type::Bool => "false",
                 _ => unimplemented!(),
@@ -113,23 +125,34 @@ describe(\"MyTest\", function () {{"
         })
         .collect::<Vec<_>>();
 
+    let mut monitor = ConfigBuilder::new()
+        .with_ir(ir)?
+        .offline::<RelativeFloat>()
+        .output_time::<RelativeFloat>()
+        .with_event_factory::<<CsvRecord as AssociatedEventFactory>::Factory>()
+        .optimize_all()?
+        .with_verdict::<TotalIncremental>()
+        .build()
+        .monitor_with_data(event_source.init_data()?)
+        .unwrap();
+
     writeln!(
         test_case,
         "const contract = await ethers.deployContract(\"Contract\");"
     )?;
 
-    while let Some((event, ts)) = reader.next_event()? {
-        let activation = event.0.iter().map(|i| i.is_some()).collect::<Vec<_>>();
-        if event.0.iter().all(|i| i.is_none()) {
+    while let Some((event, ts)) = event_source.next_event()? {
+        let verdict = monitor.accept_event(event, ts).unwrap();
+        assert!(verdict.timed.is_empty());
+        let verdict = verdict.event;
+        let activation = (0..num_inputs)
+            .map(|i| verdict.inputs.iter().any(|(ip, _)| i == *ip))
+            .collect::<Vec<_>>();
+        if verdict.inputs.is_empty() {
             continue;
         }
         let function = &function_names[&activation];
-
-        let input_values = event.0.iter().flatten().map(|s| s.to_string()).join(", ");
-
-        let verdict = monitor.accept_event(event, ts);
-        assert!(verdict.timed.is_empty());
-        let verdict = verdict.event;
+        let input_values = verdict.inputs.iter().map(|(_, s)| s.to_string()).join(", ");
 
         for (output, changes) in verdict.outputs {
             let Some(i) = outputs
@@ -178,7 +201,7 @@ describe(\"MyTest\", function () {{"
             .arg("test_environment/interface.toml");
 
         for output in &outputs {
-            cmd.args(["--output-streams", &ir.sr2memory[&output.sr()].name]);
+            cmd.args(["--output-streams", monitor.name(output.sr()).unwrap()]);
         }
 
         assert!(cmd

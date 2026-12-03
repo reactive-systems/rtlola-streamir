@@ -1,17 +1,19 @@
 use std::{collections::HashMap, io::Read, path::Path};
 
-use crate::{error::Error, RunnerArg};
+use crate::{error::Error, runner::c_compiler::OptimizedCCompiler, RunnerArg};
 
+mod c_compiler;
 mod compiler_runner;
 mod interpreter;
-mod new_interpreter;
 mod rust_compiler;
+mod streamir_interpreter;
 
+use c_compiler::CCompiler;
 pub(crate) use interpreter::Interpreter;
 use itertools::Itertools;
-use new_interpreter::NewInterpreter;
 pub(crate) use rust_compiler::RustCompiler;
 use serde::Deserialize;
+use streamir_interpreter::StreamIrInterpreter;
 
 use self::{compiler_runner::CompilerRunner, rust_compiler::OptimizedRustCompiler};
 
@@ -52,7 +54,7 @@ impl RunOutput {
 
     fn round_floats(potential_float: &mut String) {
         if let Ok(num) = potential_float.parse::<f64>() {
-            *potential_float = format!("{:.4}", num)
+            *potential_float = format!("{:.2}", num)
         }
     }
 }
@@ -88,11 +90,24 @@ impl RunnerArg {
                 runner
             }
             RunnerArg::NewInterpreter => {
-                let runner: Box<dyn Runner> = Box::new(NewInterpreter::new(binary, spec, false)?);
+                let runner: Box<dyn Runner> =
+                    Box::new(StreamIrInterpreter::new(binary, spec, false)?);
                 runner
             }
             RunnerArg::OptimizedNewInterpreter => {
-                let runner: Box<dyn Runner> = Box::new(NewInterpreter::new(binary, spec, true)?);
+                let runner: Box<dyn Runner> =
+                    Box::new(StreamIrInterpreter::new(binary, spec, true)?);
+                runner
+            }
+            RunnerArg::CCompiler => {
+                let runner: Box<dyn Runner> =
+                    Box::new(CompilerRunner::<CCompiler>::new(binary, spec, streams)?);
+                runner
+            }
+            RunnerArg::OptimizedCCompiler => {
+                let runner: Box<dyn Runner> = Box::new(CompilerRunner::<OptimizedCCompiler>::new(
+                    binary, spec, streams,
+                )?);
                 runner
             }
         })

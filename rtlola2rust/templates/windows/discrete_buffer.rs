@@ -13,7 +13,7 @@ struct DiscreteWindowBuffer<
 impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAIT: bool>
     DiscreteWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>
 {
-    fn new(start_time: Duration) -> Self {
+    fn new(start_time: core::time::Duration) -> Self {
         let values = core::array::from_fn(|_| AggregationFunction::initial_value(start_time));
 
         DiscreteWindowBuffer {
@@ -29,11 +29,11 @@ impl<AggregationFunction: WindowAggregation, const NUM_BUCKETS: usize, const WAI
     Window<AggregationFunction, NUM_BUCKETS, WAIT>
     for DiscreteWindowBuffer<AggregationFunction, NUM_BUCKETS, WAIT>
 {
-    fn shift(&mut self, _time: Duration) {
+    fn shift(&mut self, _time: core::time::Duration) {
         // a discrete window does not change buckets depending on the current time
     }
 
-    fn update(&mut self, time: Duration, new_value: AggregationFunction::ValueType) {
+    fn update(&mut self, time: core::time::Duration, new_value: AggregationFunction::ValueType) {
         // but rather an every new value
         self.current = (self.current + 1) % NUM_BUCKETS;
         self.num_values += 1;

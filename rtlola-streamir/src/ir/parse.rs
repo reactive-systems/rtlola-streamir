@@ -1,6 +1,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use disjoint::DisjointSet;
+use rtlola_frontend::mir::Type;
 use winnow::{
     ascii::{dec_int, dec_uint, multispace0, multispace1},
     combinator::{alt, cut_err, delimited, opt, preceded, separated, seq},
@@ -12,7 +13,7 @@ use winnow::{
 use super::{
     expressions::{Constant, Expr, ExprKind, Operator},
     memory::{Memory, Parameter, StreamBuffer, StreamMemory},
-    Guard, LivetimeEquivalences, LocalFreq, OutputReference, Stmt, StreamIr, StreamReference, Type,
+    Guard, LivetimeEquivalences, LocalFreq, OutputReference, Stmt, StreamIr, StreamReference,
 };
 
 fn iws<Input, Output, Error, ParseNext>(parser: ParseNext) -> impl Parser<Input, Output, Error>
@@ -48,17 +49,17 @@ fn parse_stmt_prime(input: &mut &str) -> winnow::ModalResult<Stmt> {
             },
         ),
         preceded("input", cut_err(seq!(_: multispace1, dec_int))).context(StrContext::Label("input")).map(|(i,): (i32,)| Stmt::Input(i as usize)),
-        preceded("eval", cut_err(seq!(_: multispace1, dec_int, _: multispace1, parse_expr))).context(StrContext::Label("eval")).map(|(i, expr): (i32,_)| Stmt::Eval {
-            sr: OutputReference::Unparameterized(i as usize),
+        preceded("eval", cut_err(seq!(_: multispace1, dec_int, _: multispace1, parse_expr))).context(StrContext::Label("eval")).map(|(_i, expr): (i32,_)| Stmt::Eval {
+            sr: OutputReference ::Unparameterized(0),
             with: expr,
             idx: 0
         }),
-        preceded("iterate", cut_err(seq!(_: multispace1, dec_int, _: multispace1, parse_stmt_prime))).context(StrContext::Label("iterate")).map(|(i,stmt): (i32,_)| Stmt::Iterate {
-            sr: vec![OutputReference::Unparameterized(i as usize)],
+        preceded("iterate", cut_err(seq!(_: multispace1, dec_int, _: multispace1, parse_stmt_prime))).context(StrContext::Label("iterate")).map(|(_i,stmt): (i32,_)| Stmt::Iterate {
+            sr: vec![OutputReference::Unparameterized(0)],
             stmt: Box::new(stmt)
         }),
-        preceded("assign", cut_err(seq!(_: multispace1, dec_int, _: multispace1, delimited("(", separated(.., parse_expr, ","), ")"), _: multispace1, parse_stmt_prime))).context(StrContext::Label("assign")).map(|(i,expr, stmt): (i32,_, _)| Stmt::Assign {
-            sr: vec![OutputReference::Unparameterized(i as usize)],
+        preceded("assign", cut_err(seq!(_: multispace1, dec_int, _: multispace1, delimited("(", separated(.., parse_expr, ","), ")"), _: multispace1, parse_stmt_prime))).context(StrContext::Label("assign")).map(|(_i,expr, stmt): (i32,_, _)| Stmt::Assign {
+            sr: vec![OutputReference::Unparameterized(0)],
             parameter_expr: expr,
             stmt: Box::new(stmt)
         }),
@@ -200,7 +201,7 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
             .map(|i| (StreamReference::In(i), format!("i{i}")))
             .chain((0..10).map(|o| {
                 (
-                    StreamReference::Out(OutputReference::Unparameterized(o)),
+                    StreamReference::Out(OutputReference::Unparameterized(0)),
                     format!("o{o}"),
                 )
             }))
@@ -230,7 +231,7 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
                     i as usize,
                     LocalFreq {
                         dur: Duration::from_secs(i),
-                        sr: OutputReference::Unparameterized(i as usize),
+                        sr: OutputReference::Unparameterized(0),
                         reference: i as usize,
                     },
                 )
@@ -238,7 +239,7 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
             .collect(),
         livetime_equivalences: LivetimeEquivalences {
             idx: (0..10)
-                .map(|o| (OutputReference::Unparameterized(o), o))
+                .map(|o| (OutputReference::Unparameterized(0), o))
                 .collect(),
             sets: DisjointSet::with_len(10),
             input_idx: 10,
@@ -247,5 +248,17 @@ pub(crate) fn parse_ir(s: &str) -> StreamIr {
         triggers: HashMap::new(),
         accessed_by: HashMap::new(),
         accesses: HashMap::new(),
+        stream_tags: (0..10)
+            .map(|o| {
+                (
+                    StreamReference::Out(OutputReference::Unparameterized(o)),
+                    HashMap::new(),
+                )
+            })
+            .chain((0..10).map(|i| (StreamReference::In(i), HashMap::new())))
+            .collect(),
+        global_tags: HashMap::new(),
+        #[cfg(feature = "predict")]
+        predictions: HashMap::new(),
     }
 }

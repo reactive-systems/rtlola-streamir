@@ -175,5 +175,32 @@
 		"traces": [
 		  "traces/two-ints.csv"
 		]
+	},
+	{
+		"spec": "specs/argmin.lola",
+		"traces": [
+			"traces/two-ints.csv"
+		],
+		"streams": ["d", "e"]
+	},
+	{
+		"spec": "specs/all_aggregation.lola",
+		"traces": [
+			"traces/two-ints.csv"
+		]
+	},
+	{
+		"spec": "specs/parameterized_all_aggregation.lola",
+		"traces": [
+			"traces/two-ints.csv"
+		],
+		"streams": ["e"]
+	},
+	{
+		"spec": "specs/parameterized_count_aggregation.lola",
+		"traces": [
+			"traces/two-ints.csv"
+		],
+		"streams": ["d"]
 	}
 ]

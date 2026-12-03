@@ -1,15 +1,16 @@
 #[derive(Debug, Clone)]
-struct ConjunctionAggregation;
-impl WindowAggregation for ConjunctionAggregation {
+struct ConjunctionAggregation<ParameterTy>(PhantomData<ParameterTy>);
+impl<ParameterTy: Copy> WindowAggregation for ConjunctionAggregation<ParameterTy> {
     type BucketType = bool;
     type ResultType = bool;
     type ValueType = bool;
+    type ParameterType = ParameterTy;
 
     fn aggregate(current: Self::BucketType, value: Self::BucketType) -> Self::BucketType {
         current && value
     }
 
-    fn map(value: Self::ValueType, time: Duration) -> Self::BucketType {
+    fn map(value: Self::ValueType, time: core::time::Duration) -> Self::BucketType {
         value
     }
 
@@ -17,7 +18,7 @@ impl WindowAggregation for ConjunctionAggregation {
         value
     }
 
-    fn initial_value(_time: Duration) -> Self::BucketType {
+    fn initial_value(_time: core::time::Duration) -> Self::BucketType {
         true
     }
 }

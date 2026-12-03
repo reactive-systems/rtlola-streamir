@@ -23,7 +23,8 @@ impl SolidityFormatter {
                 }
                 StreamBuffer::UnBounded => panic!("unsupported"),
             },
-            StreamMemory::Instances { buffer, .. } => {
+            StreamMemory::Instances { buffer, .. }
+            | StreamMemory::BoundedInstances { buffer, .. } => {
                 let param_access = self.param_access(sr);
                 match buffer {
                     StreamBuffer::SingleValue => {
@@ -63,7 +64,7 @@ impl SolidityFormatter {
                 StreamBuffer::Bounded(_) => format!("{name}_buffer[{name}_current] = {value};\n{name}_valid[{name}_current] = true;"),
                 StreamBuffer::UnBounded => unimplemented!("Unbounded streambuffer not implemented"),
             },
-            StreamMemory::Instances { buffer, parameter: _ } => {
+            StreamMemory::Instances { buffer, parameter: _ } | StreamMemory::BoundedInstances {buffer, parameter: _, ..}=> {
                 let parameter = self.param_access(sr);
                 match buffer {
                     StreamBuffer::SingleValue => {
@@ -102,7 +103,7 @@ impl SolidityFormatter {
                 }
                 StreamBuffer::UnBounded => panic!("unsupported"),
             },
-            StreamMemory::Instances { buffer, .. } => {
+            StreamMemory::Instances { buffer, .. } | StreamMemory::BoundedInstances { buffer, ..}=> {
                 match buffer {
                 StreamBuffer::SingleValue => format!("{name}_buffer{param_access}.{name}_buffer"),
                 StreamBuffer::Bounded(bound) => format!("{name}_buffer{param_access}.{name}_buffer[({name}_buffer{param_access}.{name}_current + {offset}) % {bound}]", bound=bound.max(&1)),
@@ -139,7 +140,10 @@ impl Requirement<SolidityFormatter> for Memory {
                 "{}\nbool {name}_spawned;",
                 formatter.format_static_memory(self.0, buffer)
             ),
-            StreamMemory::Instances { buffer, parameter } => {
+            StreamMemory::Instances { buffer, parameter }
+            | StreamMemory::BoundedInstances {
+                buffer, parameter, ..
+            } => {
                 let parameter_ty = parameter
                     .iter()
                     .map(|Parameter { name: _, ty }| formatter.ty(ty.clone()))
@@ -154,7 +158,7 @@ impl Requirement<SolidityFormatter> for Memory {
                     formatter.format_static_memory(self.0, buffer)
                 );
                 writeln!(res, "{mapping} {name}_buffer;").unwrap();
-                if formatter.streams_with_iteration.contains(&self.0.out_idx()) {
+                if formatter.streams_with_iteration.contains(&self.0.out_ix()) {
                     let param_struct_fields =
                         parameter
                             .iter()

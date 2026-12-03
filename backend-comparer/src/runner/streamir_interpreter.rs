@@ -7,12 +7,12 @@ use crate::error::Error;
 
 use super::{RunOutput, Runner};
 
-pub(crate) struct NewInterpreter {
+pub(crate) struct StreamIrInterpreter {
     binary: PathBuf,
     spec: PathBuf,
     optimized: bool,
 }
-impl NewInterpreter {
+impl StreamIrInterpreter {
     pub(crate) fn new(binary: &Path, spec: &Path, optimized: bool) -> Result<Self, Error> {
         Ok(Self {
             binary: binary.into(),
@@ -24,7 +24,7 @@ impl NewInterpreter {
 
 /// Runs the rtlola-interpreter on the given specification and trace
 /// and returns the log output.
-impl Runner for NewInterpreter {
+impl Runner for StreamIrInterpreter {
     fn run(&self, trace: &Path, streams: Option<&[String]>) -> Result<RunOutput, Error> {
         let mut cmd = Command::new(&self.binary);
         cmd.arg(&self.spec).arg(trace);
@@ -32,8 +32,10 @@ impl Runner for NewInterpreter {
             cmd.arg("--optimize");
         }
         if let Some(streams) = streams {
+            cmd.arg("--verbosity").arg("silent");
             cmd.arg("--output-streams").arg(streams.join(","));
         }
+        cmd.arg("--output-format").arg("csv");
 
         // run interpeter and capture output
         let output = cmd
@@ -48,7 +50,7 @@ impl Runner for NewInterpreter {
         }
 
         // temporary fix until we have decided how to output parameterized streams with Compiler
-        let stderr = &output.stderr[..];
-        RunOutput::from_reader(stderr)
+        let stdout = &output.stdout[..];
+        RunOutput::from_reader(stdout)
     }
 }

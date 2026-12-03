@@ -4,20 +4,27 @@
 use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::ops::{Add, AddAssign};
+use std::sync::Arc;
 
 use ordered_float::NotNan;
+
+use rtlola_io_plugins::value::Value;
 use rust_decimal::prelude::{FromPrimitive, ToPrimitive, Zero};
 use rust_decimal::Decimal;
 
-use crate::value::Value;
-use crate::Time;
+use crate::memory::Instance;
+use crate::monitor::Time;
 
 pub(crate) trait Aggregation:
-    Clone + Add<Output = Self> + AddAssign + Sized + Debug
+    Send + Sync + Clone + Add<Output = Self> + AddAssign + Sized + Debug
 {
     fn default(ts: Time) -> Self;
 
     fn from_value(v: Value, ts: Time) -> Self;
+
+    fn from_value_instance(v: Value, _i: &Arc<Instance>, ts: Time) -> Self {
+        Self::from_value(v, ts)
+    }
 
     fn lower(&self) -> Value;
 }
@@ -116,6 +123,176 @@ impl<T: FromValue> AddAssign for Min<T> {
     }
 }
 
+/// What argmin and argmax return: the instance for instance aggregations, and the time of the value
+/// in seconds for sliding windows.
+#[derive(Debug, Clone)]
+pub(crate) enum Arg {
+    Instance(Arc<Instance>),
+    Time(Time),
+}
+
+impl Arg {
+    fn lower(self) -> Value {
+        match self {
+            Arg::Instance(inst) => match inst.len() {
+                0 => unreachable!(),
+                1 => inst[0].clone(),
+                2.. => Value::Tuple((*inst).clone().into_boxed_slice()),
+            },
+            Arg::Time(ts) => Value::Float(NotNan::new(ts.as_secs_f64()).unwrap()),
+        }
+    }
+
+    /// Decides between equal values: the earlier time, or the instance with the smaller parameters.
+    fn precedes(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Arg::Time(lhs), Arg::Time(rhs)) => lhs < rhs,
+            (Arg::Instance(lhs), Arg::Instance(rhs)) => lhs < rhs,
+            _ => unreachable!("a window either aggregates times or instances"),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ArgMin<T: FromValue> {
+    i_v: Option<(Arg, Value)>,
+    _phantom: PhantomData<T>,
+}
+
+impl<T: FromValue> Aggregation for ArgMin<T> {
+    fn default(_ts: Time) -> Self {
+        Self {
+            i_v: None,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value(v: Value, ts: Time) -> Self {
+        Self {
+            i_v: Some((Arg::Time(ts), v)),
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value_instance(v: Value, i: &Arc<Instance>, _ts: Time) -> Self {
+        Self {
+            i_v: Some((Arg::Instance(i.clone()), v)),
+            _phantom: PhantomData,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        self.i_v.clone().map_or(Value::None, |(arg, _)| arg.lower())
+    }
+}
+
+impl<T: FromValue> Add for ArgMin<T> {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self::Output {
+        let i_v = match (self.i_v, other.i_v) {
+            (Some(lhs), rhs) | (rhs, Some(lhs)) if lhs.1 == Value::None => rhs,
+            (Some(lhs), Some(rhs))
+                if lhs.1 < rhs.1 || (lhs.1 == rhs.1 && lhs.0.precedes(&rhs.0)) =>
+            {
+                Some(lhs)
+            }
+            (Some(_), Some(rhs)) => Some(rhs),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+        Self {
+            i_v,
+            _phantom: PhantomData,
+        }
+    }
+}
+
+impl<T: FromValue> AddAssign for ArgMin<T> {
+    fn add_assign(&mut self, rhs: Self) {
+        self.i_v = match (self.i_v.take(), rhs.i_v) {
+            (Some(lhs), rhs) | (rhs, Some(lhs)) if lhs.1 == Value::None => rhs,
+            (Some(lhs), Some(rhs))
+                if lhs.1 < rhs.1 || (lhs.1 == rhs.1 && lhs.0.precedes(&rhs.0)) =>
+            {
+                Some(lhs)
+            }
+            (Some(_), Some(rhs)) => Some(rhs),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ArgMax<T: FromValue> {
+    i_v: Option<(Arg, Value)>,
+    _phantom: PhantomData<T>,
+}
+
+impl<T: FromValue> Aggregation for ArgMax<T> {
+    fn default(_ts: Time) -> Self {
+        Self {
+            i_v: None,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value(v: Value, ts: Time) -> Self {
+        Self {
+            i_v: Some((Arg::Time(ts), v)),
+            _phantom: PhantomData,
+        }
+    }
+
+    fn from_value_instance(v: Value, i: &Arc<Instance>, _ts: Time) -> Self {
+        Self {
+            i_v: Some((Arg::Instance(i.clone()), v)),
+            _phantom: PhantomData,
+        }
+    }
+
+    fn lower(&self) -> Value {
+        self.i_v.clone().map_or(Value::None, |(arg, _)| arg.lower())
+    }
+}
+
+impl<T: FromValue> Add for ArgMax<T> {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self::Output {
+        let i_v = match (self.i_v, other.i_v) {
+            (Some(lhs), Some(rhs))
+                if lhs.1 > rhs.1 || (lhs.1 == rhs.1 && lhs.0.precedes(&rhs.0)) =>
+            {
+                Some(lhs)
+            }
+            (Some(_), Some(rhs)) => Some(rhs),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+        Self {
+            i_v,
+            _phantom: PhantomData,
+        }
+    }
+}
+
+impl<T: FromValue> AddAssign for ArgMax<T> {
+    fn add_assign(&mut self, rhs: Self) {
+        self.i_v = match (self.i_v.take(), rhs.i_v) {
+            (Some(lhs), Some(rhs))
+                if lhs.1 > rhs.1 || (lhs.1 == rhs.1 && lhs.0.precedes(&rhs.0)) =>
+            {
+                Some(lhs)
+            }
+            (Some(_), Some(rhs)) => Some(rhs),
+            (Some(v), None) | (None, Some(v)) => Some(v),
+            (None, None) => None,
+        };
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Max<T: FromValue> {
     v: Option<Value>,
@@ -197,8 +374,14 @@ impl<T: FromValue> Aggregation for Avg<T> {
             Value::None => Value::None,
             Value::Unsigned(v) => Value::Unsigned(v / self.num),
             Value::Signed(v) => Value::Signed(v / self.num as i64),
-            Value::Float(v) => Value::Float(NotNan::new(v / self.num as f64).unwrap()),
-            Value::Str(_) | Value::Bool(_) | Value::Tuple(_) => todo!(),
+            Value::Float(v) => Value::Float(v / self.num as f64),
+            Value::Str(_)
+            | Value::Bool(_)
+            | Value::Tuple(_)
+            | Value::Decimal(_)
+            | Value::Bytes(_) => todo!(),
+            #[cfg(feature = "queries")]
+            Value::QueryStatus(_) => todo!(),
         }
     }
 }
@@ -432,7 +615,7 @@ impl<T: FromValue> AddAssign for Integral<T> {
     }
 }
 
-pub(crate) trait FromValue: Debug + Clone + Copy {
+pub(crate) trait FromValue: Debug + Clone + Copy + Send + Sync {
     fn from_value(v: Value) -> Value;
 }
 
@@ -445,7 +628,16 @@ impl FromValue for Unsigned {
             Value::Bool(false) => Value::Unsigned(0),
             Value::Unsigned(_) => v,
             Value::Signed(s) => Value::Unsigned(s as u64),
-            Value::Float(_) | Value::Str(_) | Value::Tuple(_) | Value::None => {
+            Value::Float(_)
+            | Value::Str(_)
+            | Value::Tuple(_)
+            | Value::None
+            | Value::Decimal(_)
+            | Value::Bytes(_) => {
+                unreachable!("{}", v)
+            }
+            #[cfg(feature = "queries")]
+            Value::QueryStatus(_) => {
                 unreachable!("{}", v)
             }
         }
@@ -461,7 +653,16 @@ impl FromValue for Signed {
             Value::Bool(false) => Value::Signed(0),
             Value::Unsigned(v) => Value::Signed(v as i64),
             Value::Signed(_) => v,
-            Value::Float(_) | Value::Str(_) | Value::Tuple(_) | Value::None => {
+            Value::Float(_)
+            | Value::Str(_)
+            | Value::Tuple(_)
+            | Value::None
+            | Value::Decimal(_)
+            | Value::Bytes(_) => {
+                unreachable!("{}", v)
+            }
+            #[cfg(feature = "queries")]
+            Value::QueryStatus(_) => {
                 unreachable!("{}", v)
             }
         }

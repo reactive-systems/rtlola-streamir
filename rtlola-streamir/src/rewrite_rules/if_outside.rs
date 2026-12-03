@@ -121,6 +121,8 @@ impl Guard {
 
 #[cfg(test)]
 mod tests {
+    use rtlola_frontend::mir::Type;
+
     use crate::{
         ir::{expressions::Expr, parse::parse_ir, Guard, StreamReference},
         rewrite_rules::{skip::RemoveSkip, Rewriter},
@@ -192,7 +194,7 @@ mod tests {
     #[test]
     fn test() {
         let expr = Expr {
-            ty: crate::ir::Type::Bool,
+            ty: Type::Bool,
             kind: crate::ir::expressions::ExprKind::WindowAccess {
                 target: StreamReference::In(0),
                 window: crate::ir::WindowReference::Sliding(0),

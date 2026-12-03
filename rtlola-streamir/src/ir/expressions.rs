@@ -1,6 +1,12 @@
 //! Contains the internal representation of stream expressions inside the StreamIR
 
-use super::{StreamReference, Type, WindowReference};
+#[cfg(feature = "queries")]
+use rtlola_frontend::mir::{InputReference, QueryStatus};
+use rtlola_frontend::mir::{IntTy, Type, UIntTy};
+#[cfg(feature = "predict")]
+pub use rtlola_frontend::mir::{PredictReference, PredictionFunction};
+
+use super::{StreamReference, WindowReference};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 /// Represents a stream expression
@@ -76,6 +82,16 @@ pub enum ExprKind {
         /// the default value (for e.g. average, min max window operations)
         default: Option<Box<Expr>>,
     },
+    /// A predict access to an unparameterized stream
+    #[cfg(feature = "predict")]
+    PredictAccess {
+        /// the target of the access
+        target: StreamReference,
+        /// the reference of the prediction operation
+        predict: PredictReference,
+        /// the default value if no value can be predicted yet
+        default: Box<Expr>,
+    },
     /// The cast to another type
     Cast(Type, Box<Expr>),
     /// The access of a parameter of a stream
@@ -88,6 +104,18 @@ pub enum ExprKind {
     TupleAccess(Box<Expr>, usize),
     /// The access to a parameter of a lambda expression
     LambdaParameterAccess(WindowReference, usize),
+    /// A query function
+    #[cfg(feature = "queries")]
+    Query {
+        /// The target input of the query
+        target: InputReference,
+        /// The query string
+        query: String,
+        /// The placeholder expression
+        placeholder: Option<Box<Expr>>,
+        /// Whether the query was marked as unchecked
+        unchecked: bool,
+    },
 }
 
 impl std::hash::Hash for ExprKind {
@@ -119,6 +147,12 @@ pub enum Function {
     Min,
     /// The maximum function
     Max,
+    /// The natural logarithm
+    Ln,
+    /// The logarithm to a given base
+    Log,
+    /// The string format function
+    Format,
 }
 
 /// Represents a constant of a stream expression
@@ -129,15 +163,18 @@ pub enum Constant {
     /// A boolean
     Bool(bool),
     /// An unsigned integer
-    UInt(u64, u16),
+    UInt(u64, UIntTy),
     /// A signed integer
-    Int(i64, u16),
+    Int(i64, IntTy),
     /// A 32-bit floating point number
     Float32(f64),
     /// A 64-bit floating point number
     Float64(f64),
     /// A constant tuple
     Tuple(Vec<Constant>),
+    /// A query status
+    #[cfg(feature = "queries")]
+    QueryStatus(QueryStatus),
 }
 
 /// Represents a binary or unary operation in a stream expression
@@ -311,6 +348,15 @@ impl Expr {
                 .contains_parameter_access()
                 .or_else(|| cons.contains_parameter_access())
                 .or_else(|| alt.contains_parameter_access()),
+            #[cfg(feature = "queries")]
+            ExprKind::Query {
+                target: _,
+                query: _,
+                placeholder,
+                unchecked: _,
+            } => placeholder
+                .as_ref()
+                .and_then(|p| p.contains_parameter_access()),
             ExprKind::IsFresh {
                 target: _,
                 parameters,
@@ -350,6 +396,8 @@ impl Expr {
                 .iter()
                 .find_map(Self::contains_parameter_access)
                 .or_else(|| default.contains_parameter_access()),
+            #[cfg(feature = "predict")]
+            ExprKind::PredictAccess { default, .. } => default.contains_parameter_access(),
             ExprKind::FunctionCall(_, exprs) | ExprKind::Tuple(exprs) => {
                 exprs.iter().find_map(Self::contains_parameter_access)
             }

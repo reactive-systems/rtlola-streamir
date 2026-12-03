@@ -8,11 +8,11 @@ use rtlola_streamir::{
 
 use super::{Closuregen, EvaluationContext, Event};
 
-type CompiledGuardFn<Event> = Box<dyn Fn(&Event, &mut EvaluationContext) -> bool>;
+type CompiledGuardFn<Event> = Box<dyn Fn(&Event, &mut EvaluationContext) -> bool + Send + Sync>;
 pub(crate) struct CompiledGuard<Event>(CompiledGuardFn<Event>);
 
 impl<Event> CompiledGuard<Event> {
-    fn new(f: impl Fn(&Event, &mut EvaluationContext) -> bool + 'static) -> Self {
+    fn new(f: impl Fn(&Event, &mut EvaluationContext) -> bool + 'static + Send + Sync) -> Self {
         Self(Box::new(f))
     }
 
@@ -107,7 +107,7 @@ impl<E: Event + 'static> GuardFormatter for Closuregen<E> {
     }
 
     fn fast_and(&self, inner: Vec<StreamReference>) -> Self::Return {
-        let ac_set = inner.iter().map(|sr| sr.in_idx()).collect::<BitSet>();
+        let ac_set = inner.iter().map(|sr| sr.in_ix()).collect::<BitSet>();
         CompiledGuard::new(move |_, ctx| ac_set.is_subset(ctx.fresh_inputs))
     }
 }

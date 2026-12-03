@@ -26,20 +26,31 @@ impl Interpreter {
 /// and returns the log output.
 impl Runner for Interpreter {
     fn run(&self, trace: &Path, only_output: Option<&[String]>) -> Result<RunOutput, Error> {
-        assert!(only_output.is_none());
-        let output = Command::new(&self.binary)
+        let mut command = Command::new(&self.binary);
+        command
             .arg("monitor")
-            // absolute timestamp in trace
-            .args(["--offline", "absolute"])
+            // relative timestamp in trace
+            .args(["--offline", "relative"])
             // run the interpreter on the given trace
             .arg("--csv-in")
             .arg(trace)
-            // print the same absolute time as in the input
-            .args(["--output-time-format", "absolute"])
-            // print logs about new stream values and triggers
-            .args(["--verbosity", "outputs"])
+            // print the same relative time as in the input
+            .args(["--output-time-format", "relative"])
             // print output in csv format
-            .args(["--output-format", "json"])
+            .args(["--output-format", "json"]);
+
+        if let Some(streams) = only_output {
+            command
+                // print logs about new stream values and triggers
+                .args(["--verbosity", "silent"])
+                .args(streams.iter().flat_map(|v| ["--debug-streams", v]))
+        } else {
+            command
+                // print logs about new stream values and triggers
+                .args(["--verbosity", "outputs"])
+        };
+
+        let output = command
             .arg(&self.spec)
             // run interpeter and capture output
             .output()

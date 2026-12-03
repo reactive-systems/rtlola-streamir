@@ -14,7 +14,7 @@ use super::{ChangeSet, RewriteError, RewriteRule};
 pub struct CombineIf;
 
 impl CombineIf {
-    fn apply(lhs: Stmt, rhs: Stmt) -> Result<Stmt, (Stmt, Stmt)> {
+    fn apply(lhs: Stmt, rhs: Stmt) -> Result<Stmt, Box<(Stmt, Stmt)>> {
         match (lhs, rhs) {
             (
                 Stmt::If(IfStmt {
@@ -32,7 +32,7 @@ impl CombineIf {
                 cons: Box::new(Stmt::seq([*lhs_cons, *rhs_cons])),
                 alt: Box::new(Stmt::seq([*lhs_alt, *rhs_alt])),
             })),
-            (lhs, rhs) => Err((lhs, rhs)),
+            (lhs, rhs) => Err(Box::new((lhs, rhs))),
         }
     }
 }
@@ -47,7 +47,10 @@ impl RewriteRule for CombineIf {
         match stmt {
             Stmt::Seq(inner) => {
                 let old_length = inner.len();
-                let inner: Vec<Stmt> = inner.into_iter().coalesce(Self::apply).collect();
+                let inner: Vec<Stmt> = inner
+                    .into_iter()
+                    .coalesce(|lhs, rhs| Self::apply(lhs, rhs).map_err(|e| *e))
+                    .collect();
                 let cs = if old_length == inner.len() {
                     ChangeSet::default()
                 } else {

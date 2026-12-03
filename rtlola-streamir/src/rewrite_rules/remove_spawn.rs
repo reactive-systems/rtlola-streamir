@@ -32,7 +32,8 @@ impl RewriteRule for RemoveSpawn {
                     has_spawn: true,
                     has_close: _,
                 }
-                | StreamMemory::Instances { .. } => Ok((stmt, ChangeSet::default())),
+                | StreamMemory::Instances { .. }
+                | StreamMemory::BoundedInstances { .. } => Ok((stmt, ChangeSet::default())),
             },
             other => Ok((other, ChangeSet::default())),
         }

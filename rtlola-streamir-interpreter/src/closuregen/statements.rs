@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{sync::Arc, time::Duration};
 
 use bit_set::BitSet;
 use itertools::Itertools;
@@ -12,11 +12,11 @@ use rtlola_streamir::{
 
 use super::{Closuregen, EvaluationContext, Event};
 
-type CompiledStmtFn<Event> = Box<dyn Fn(&Event, &mut EvaluationContext)>;
+type CompiledStmtFn<Event> = Box<dyn Fn(&Event, &mut EvaluationContext) + Send + Sync>;
 pub(crate) struct CompiledStmt<Event>(CompiledStmtFn<Event>);
 
 impl<Event> CompiledStmt<Event> {
-    pub(crate) fn new(f: impl Fn(&Event, &mut EvaluationContext) + 'static) -> Self {
+    pub(crate) fn new(f: impl Fn(&Event, &mut EvaluationContext) + Send + Sync + 'static) -> Self {
         Self(Box::new(f))
     }
 
@@ -86,66 +86,77 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
         local_frequencies: Vec<LocalFreqRef>,
         windows: Vec<WindowReference>,
     ) -> Self::Return {
+        let windows_activate = |f: &dyn Fn(&Self, WindowReference) -> CompiledStmt<E>| {
+            windows
+                .into_iter()
+                .filter(|w| w.needs_spawn())
+                .map(|w| f(self, w))
+                .collect::<CompiledStmt<E>>()
+        };
+
+        let dynamic_queue_update: Vec<_> = local_frequencies
+            .into_iter()
+            .map(|r| self.lr2local_freq[&r])
+            .unique_by(
+                |LocalFreq {
+                     dur,
+                     sr: lsr,
+                     reference: _,
+                 }| {
+                    debug_assert_eq!(*lsr, sr);
+                    *dur
+                },
+            )
+            .collect();
+
+        let spawn_deadlines = |f: &dyn Fn(Duration) -> CompiledStmt<E>| match dynamic_queue_update[..]
+        {
+            [] => CompiledStmt::new(|_, _| {}),
+            [LocalFreq {
+                dur: period,
+                sr: _,
+                reference: _,
+            }] => f(period),
+            [LocalFreq {
+                dur: _period_1,
+                sr: _,
+                reference: _,
+            }, LocalFreq {
+                dur: _period_2,
+                sr: _,
+                reference: _,
+            }] => {
+                unimplemented!("Eval and close must have the same local frequency");
+                // CompiledStmt::new(move |_ev, ctx| {
+                //     ctx.schedule.dynamic_schedule.add_stream(
+                //         ctx.ts + period_1,
+                //         period_1,
+                //         sr,
+                //     );
+                //     ctx.schedule.dynamic_schedule.add_stream(
+                //         ctx.ts + period_2,
+                //         period_2,
+                //         sr,
+                //     );
+                // })
+            }
+            _ => unreachable!(
+                "Found more than two dynamic deadline {:?} in spawn of {sr:?}",
+                &dynamic_queue_update[..]
+            ),
+        };
+
         match sr {
             OutputReference::Unparameterized(idx) => {
-                let dynamic_queue_update: Vec<_> = local_frequencies
-                    .into_iter()
-                    .map(|r| self.lr2local_freq[&r])
-                    .unique_by(
-                        |LocalFreq {
-                             dur,
-                             sr: lsr,
-                             reference: _,
-                         }| {
-                            debug_assert_eq!(*lsr, sr);
-                            *dur
-                        },
-                    )
-                    .collect();
-                let spawn_deadlines = match dynamic_queue_update[..] {
-                    [] => CompiledStmt::new(|_, _| {}),
-                    [LocalFreq {
-                        dur: period,
-                        sr: _,
-                        reference: _,
-                    }] => CompiledStmt::new(move |_ev, ctx| {
+                let spawn_deadlines = spawn_deadlines(&|period| {
+                    CompiledStmt::new(move |_ev, ctx| {
                         ctx.schedule
                             .dynamic_schedule
-                            .add_stream(ctx.ts + period, period, sr);
-                    }),
-                    [LocalFreq {
-                        dur: _period_1,
-                        sr: _,
-                        reference: _,
-                    }, LocalFreq {
-                        dur: _period_2,
-                        sr: _,
-                        reference: _,
-                    }] => {
-                        unimplemented!("Eval and close must have the same local frequency");
-                        // CompiledStmt::new(move |_ev, ctx| {
-                        //     ctx.schedule.dynamic_schedule.add_stream(
-                        //         ctx.ts + period_1,
-                        //         period_1,
-                        //         sr,
-                        //     );
-                        //     ctx.schedule.dynamic_schedule.add_stream(
-                        //         ctx.ts + period_2,
-                        //         period_2,
-                        //         sr,
-                        //     );
-                        // })
-                    }
-                    _ => unreachable!(
-                        "Found more than two dynamic deadline {:?} in spawn of {sr:?}",
-                        &dynamic_queue_update[..]
-                    ),
-                };
-                let windows_activate = windows
-                    .into_iter()
-                    .filter(|w| matches!(w, WindowReference::Sliding(_)))
-                    .map(|w| self.compile_dynamic_spawn(w))
-                    .collect::<CompiledStmt<E>>();
+                            .add_stream(ctx.ts + period, period, idx)
+                    })
+                });
+
+                let windows_activate = windows_activate(&Self::compile_dynamic_spawn);
 
                 CompiledStmt::new(move |ev, ctx| {
                     if ctx.memory.spawn_stream(idx) {
@@ -159,59 +170,24 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                 let compiled_with =
                     with.map(|with| with.into_iter().map(|p| self.expr(p)).collect::<Vec<_>>());
 
-                let dynamic_queue_update: Vec<_> = local_frequencies
-                    .into_iter()
-                    .map(|r| self.lr2local_freq[&r])
-                    .unique_by(
-                        |LocalFreq {
-                             dur,
-                             sr: lsr,
-                             reference: _,
-                         }| {
-                            debug_assert_eq!(*lsr, sr);
-                            *dur
-                        },
-                    )
-                    .collect();
-                let spawn_deadlines = match dynamic_queue_update[..] {
-                    [] => CompiledStmt::new(|_, _| {}),
-                    [LocalFreq {
-                        dur: period,
-                        sr: _,
-                        reference: _,
-                    }] => CompiledStmt::new(move |_ev, ctx| {
+                let spawn_deadlines = spawn_deadlines(&|period| {
+                    CompiledStmt::new(move |_ev, ctx| {
                         ctx.schedule.dynamic_schedule.add_instance(
                             ctx.ts + period,
                             period,
-                            sr,
+                            idx,
                             ctx.parameter.as_ref().unwrap().clone(),
                         );
-                    }),
-                    [LocalFreq {
-                        dur: _period_1,
-                        sr: _,
-                        reference: _,
-                    }, LocalFreq {
-                        dur: _period_2,
-                        sr: _,
-                        reference: _,
-                    }] => {
-                        unimplemented!("Eval and close must have the same local frequency");
-                    }
-                    _ => unreachable!(),
-                };
-                let windows_activate = windows
-                    .into_iter()
-                    .filter(|w| matches!(w, WindowReference::Sliding(_)))
-                    .map(|w| self.compile_instance_spawn(w))
-                    .collect::<CompiledStmt<E>>();
+                    })
+                });
+                let windows_activate = windows_activate(&Self::compile_instance_spawn);
 
                 CompiledStmt::new(move |ev, ctx| {
                     let instance: Vec<_> = compiled_with
                         .as_ref()
                         .map(|with| with.iter().map(|p| p.execute(ctx)).collect())
                         .unwrap_or_default();
-                    let rc = Rc::new(instance);
+                    let rc = Arc::new(instance);
                     if ctx.memory.spawn_instance(idx, rc.clone()) {
                         ctx.parameter = Some(rc);
                         spawn_deadlines.execute(ev, ctx);
@@ -264,7 +240,6 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
             }),
             OutputReference::Parameterized(i) => CompiledStmt::new(move |_, ctx| {
                 ctx.instances[i].close(ctx.parameter.as_ref().unwrap().clone());
-                // TODO parameter
                 ctx.closing_param_local.union_with(&closing_param_local);
             }),
         }
@@ -326,7 +301,7 @@ impl<E: Event + 'static> StmtFormatter for Closuregen<E> {
                 .map(|e| e.execute(ctx))
                 .collect::<Vec<_>>();
             if ctx.memory.instance_is_alive(sr, &instance) {
-                ctx.parameter = Some(Rc::new(instance));
+                ctx.parameter = Some(Arc::new(instance));
                 inner.execute(ev, ctx);
             }
         })

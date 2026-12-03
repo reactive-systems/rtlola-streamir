@@ -1,7 +1,9 @@
 use std::{collections::HashMap, fmt::Write, time::Duration};
 
 use itertools::Itertools;
-use rtlola_frontend::mir::InputReference;
+#[cfg(feature = "predict")]
+use rtlola_frontend::mir::PredictReference;
+use rtlola_frontend::mir::{FixedTy, InputReference, IntTy, Type, UIntTy};
 
 use crate::formatter::{
     expressions::{
@@ -14,8 +16,10 @@ use crate::formatter::{
     StreamIrFormatter,
 };
 
+#[cfg(feature = "predict")]
+use super::windows::PredictionOperation;
 use super::{
-    Expr, Guard, LocalFreq, LocalFreqRef, OutputReference, Stmt, StreamIr, StreamReference, Type,
+    Expr, Guard, LocalFreq, LocalFreqRef, OutputReference, Stmt, StreamIr, StreamReference,
     WindowReference,
 };
 
@@ -25,6 +29,8 @@ pub struct DebugFormatter {
     sr2name: HashMap<StreamReference, String>,
     sr2parameter: HashMap<StreamReference, Vec<String>>,
     window_targets: HashMap<WindowReference, StreamReference>,
+    #[cfg(feature = "predict")]
+    predictions: HashMap<PredictReference, PredictionOperation>,
     lref2lfreq: HashMap<LocalFreqRef, LocalFreq>,
 }
 
@@ -58,6 +64,8 @@ impl DebugFormatter {
             sr2name,
             sr2parameter,
             window_targets,
+            #[cfg(feature = "predict")]
+            predictions: ir.predictions.clone(),
             lref2lfreq,
         }
     }
@@ -71,12 +79,15 @@ impl StreamIrFormatter for DebugFormatter {
     }
 
     fn format(self, ir: StreamIr) -> Self::Return {
-        StreamIrPrinter::new(
-            &self.sr2name,
-            &self.sr2parameter,
-            &self.window_targets,
-            &self.lref2lfreq,
-        )
+        StreamIrPrinter {
+            whitespace_counter: 0,
+            sr2name: &self.sr2name,
+            sr2parameter: &self.sr2parameter,
+            window_targets: &self.window_targets,
+            #[cfg(feature = "predict")]
+            predictions: &self.predictions,
+            lref2lfreq: &self.lref2lfreq,
+        }
         .stmt(ir.stmt)
     }
 }
@@ -86,31 +97,20 @@ struct StreamIrPrinter<'a> {
     sr2name: &'a HashMap<StreamReference, String>,
     sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
     window_targets: &'a HashMap<WindowReference, StreamReference>,
+    #[cfg(feature = "predict")]
+    predictions: &'a HashMap<PredictReference, PredictionOperation>,
     lref2lfreq: &'a HashMap<LocalFreqRef, LocalFreq>,
 }
 
 impl<'a> StreamIrPrinter<'a> {
-    fn new(
-        sr2name: &'a HashMap<StreamReference, String>,
-        sr2parameter: &'a HashMap<StreamReference, Vec<String>>,
-        window_targets: &'a HashMap<WindowReference, StreamReference>,
-        lref2lfreq: &'a HashMap<LocalFreqRef, LocalFreq>,
-    ) -> Self {
-        Self {
-            whitespace_counter: 0,
-            sr2name,
-            sr2parameter,
-            window_targets,
-            lref2lfreq,
-        }
-    }
-
     fn indent(&self) -> Self {
         Self {
             whitespace_counter: self.whitespace_counter + 1,
             sr2name: self.sr2name,
             sr2parameter: self.sr2parameter,
             window_targets: self.window_targets,
+            #[cfg(feature = "predict")]
+            predictions: self.predictions,
             lref2lfreq: self.lref2lfreq,
         }
     }
@@ -378,6 +378,21 @@ impl DefaultExprFormatter for StreamIrPrinter<'_> {
         format!("{sr}.get().defaults(to: {dft})")
     }
 
+    #[cfg(feature = "predict")]
+    fn predict_access(&self, predict: PredictReference, default: Expr) -> String {
+        let PredictionOperation {
+            target,
+            over,
+            pred,
+            future,
+            ..
+        } = self.predictions[&predict];
+        let target = self.name(target);
+        let future = future.as_secs_f64();
+        let dft = self.expr(default);
+        format!("{target}.predict(over: {over}, using: {pred}, for: {future}s).defaults(to: {dft})")
+    }
+
     fn is_fresh(&self, sr: StreamReference, parameters: Vec<Expr>) -> String {
         let sr = self.stream_access(sr, parameters);
         format!("{sr}.is_fresh()")
@@ -413,6 +428,16 @@ impl DefaultExprFormatter for StreamIrPrinter<'_> {
         }
     }
 
+    fn all_aggregation(&self, wref: usize, default: Option<Expr>) -> String {
+        let target_name = self.name(self.window_targets[&WindowReference::All(wref)]);
+        let c = format!("{target_name}.aggregate_all({wref})");
+        if let Some(default) = default {
+            format!("{c}.defaults(to: {})", self.expr(default))
+        } else {
+            c
+        }
+    }
+
     fn parameter_access(&self, sr: StreamReference, p: usize) -> String {
         self.sr2parameter[&sr][p].clone()
     }
@@ -429,6 +454,29 @@ impl DefaultExprFormatter for StreamIrPrinter<'_> {
             self.expr(expr)
         )
     }
+
+    #[cfg(feature = "queries")]
+    fn query(
+        &self,
+        target: InputReference,
+        query: String,
+        placeholder: Option<Box<Expr>>,
+        unchecked: bool,
+    ) -> String {
+        let name = if unchecked {
+            "query_unchecked"
+        } else {
+            "query"
+        };
+        let target = self.name(StreamReference::In(target));
+        match placeholder {
+            Some(p) => format!(
+                "{name}({query:?}, with: {}, into: {target:?})",
+                self.expr(*p)
+            ),
+            None => format!("{name}({query:?}, into: {target:?})"),
+        }
+    }
 }
 
 impl DefaultFunctionFormatter for StreamIrPrinter<'_> {}
@@ -440,11 +488,11 @@ impl DefaultConstantFormatter for StreamIrPrinter<'_> {}
 impl TypeFormatter for StreamIrPrinter<'_> {
     type Return = String;
 
-    fn type_int(&self, bits: u16) -> Self::Return {
+    fn type_int(&self, bits: IntTy) -> Self::Return {
         format!("Int{bits}")
     }
 
-    fn type_uint(&self, bits: u16) -> Self::Return {
+    fn type_uint(&self, bits: UIntTy) -> Self::Return {
         format!("UInt{bits}")
     }
 
@@ -473,16 +521,34 @@ impl TypeFormatter for StreamIrPrinter<'_> {
         format!("({inners})")
     }
 
-    fn type_fixed(&self, bits: u16) -> Self::Return {
+    fn type_fixed(&self, bits: FixedTy) -> Self::Return {
         format!("Fixed{bits}")
     }
 
-    fn type_ufixed(&self, bits: u16) -> Self::Return {
+    fn type_ufixed(&self, bits: FixedTy) -> Self::Return {
         format!("UFixed{bits}")
     }
 
     fn type_bytes(&self) -> Self::Return {
         "Bytes".into()
+    }
+
+    fn type_vec2(&self) -> Self::Return {
+        "Vec2".into()
+    }
+
+    fn type_vec3(&self) -> Self::Return {
+        "Vec3".into()
+    }
+
+    #[cfg(feature = "queries")]
+    fn type_query_id(&self) -> Self::Return {
+        "QueryId".into()
+    }
+
+    #[cfg(feature = "queries")]
+    fn type_query_status(&self) -> Self::Return {
+        "QueryStatus".into()
     }
 }
 

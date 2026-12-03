@@ -1,20 +1,43 @@
-use std::time::Duration;
-
-use anyhow::Context;
-use rtlola_streamir::{parse, ParserConfig};
-
-use crate::{
-    verdict::{TotalIncremental, Verdict},
-    Inputs, Monitor,
+use rtlola_io_plugins::{
+    inputs::VectorFactory,
+    outputs::{TotalIncremental, Verdicts},
+    time::RelativeFloat,
+    value::Value,
 };
 
+use std::{convert::Infallible, time::Duration};
+
+use crate::{config::builder::ConfigBuilder, monitor::Inputs, verdict::verdicts_only_values};
+type Monitor = crate::monitor::Monitor<
+    VectorFactory<Infallible, Vec<Value>>,
+    RelativeFloat,
+    TotalIncremental,
+    RelativeFloat,
+>;
+
 fn setup(spec: &str) -> (Monitor, Monitor) {
-    let config = ParserConfig::for_string(spec.to_string());
-    let streamir = parse(&config).context("parsing spec").unwrap();
-    (
-        Monitor::build(streamir.clone(), true),
-        Monitor::build(streamir, false),
-    )
+    let config = ConfigBuilder::new()
+        .spec_str(spec)
+        .unwrap()
+        .source_time::<RelativeFloat>()
+        .output_time::<RelativeFloat>()
+        .with_vector_events::<Infallible, Vec<Value>>()
+        .with_verdict::<TotalIncremental>();
+    let num_inputs = config.stream_ir().num_inputs();
+    let unoptimized = config.build().monitor_with_data(num_inputs).unwrap();
+    let optimized = ConfigBuilder::new()
+        .spec_str(spec)
+        .unwrap()
+        .source_time::<RelativeFloat>()
+        .output_time::<RelativeFloat>()
+        .with_vector_events::<Infallible, Vec<Value>>()
+        .with_verdict::<TotalIncremental>()
+        .optimize_all()
+        .unwrap()
+        .build()
+        .monitor_with_data(num_inputs)
+        .unwrap();
+    (optimized, unoptimized)
 }
 
 fn accept_event(
@@ -25,13 +48,15 @@ fn accept_event(
     expected: TotalIncremental,
     expected_timed: Option<(Duration, TotalIncremental)>,
 ) {
-    let optimized_verdict = optimized.accept_event(inputs.clone(), ts).only_value();
-    let unoptimized_verdict = unoptimized.accept_event(inputs, ts).only_value();
+    let optimized_verdict =
+        verdicts_only_values(optimized.accept_event(inputs.clone().into(), ts).unwrap());
+    let unoptimized_verdict =
+        verdicts_only_values(unoptimized.accept_event(inputs.into(), ts).unwrap());
     assert_eq!(
         &optimized_verdict, &unoptimized_verdict,
         "mismatch between optimized and unoptimized"
     );
-    let Verdict {
+    let Verdicts {
         timed,
         ts: event_ts,
         event,
@@ -57,7 +82,7 @@ macro_rules! build_input {
             .0
             .into_iter()
             .enumerate()
-            .flat_map(|(i, v)| v.map(|v| (i, v)))
+            .flat_map(|(i, v)| v.map(|v| (i, v.into())))
             .collect()
     };
 }
@@ -71,36 +96,50 @@ macro_rules! build_output {
                 v.map(|v| {
                     (
                         OutputReference::Unparameterized(i),
-                        vec![Change::Value(Option::None, v)],
+                        vec![Change::Value(Option::None, v.into())],
                     )
                 })
             })
             .collect()
     };
     ($unparameterized: expr, $parameterized: expr) => {{
-        let unparameterized =
-            $unparameterized
-                .into_iter()
-                .enumerate()
-                .flat_map(|(i, v): (_, Option<Value>)| {
-                    v.map(|v| (Unparameterized(i), vec![Change::Value(Option::None, v)]))
-                });
+        let unparameterized = $unparameterized
+            .into_iter()
+            .enumerate()
+            .flat_map(|(i, v): (_, Option<Value>)| {
+                v.map(|v| {
+                    (
+                        OutputReference::Unparameterized(i),
+                        vec![Change::Value(Option::None, v.into())],
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
         let parameterized = $parameterized.into_iter().enumerate().flat_map(
             |(i, values): (_, Vec<(Vec<Value>, Value)>)| {
                 if values.is_empty() {
                     Option::None
                 } else {
                     Some((
-                        Parameterized(i),
+                        OutputReference::Parameterized(i),
                         values
                             .into_iter()
-                            .map(|(p, v)| Change::Value(Some(p), v))
+                            .map(|(p, v)| {
+                                Change::Value(
+                                    Some(
+                                        p.into_iter()
+                                            .map(rtlola_io_plugins::value::Value::from)
+                                            .collect(),
+                                    ),
+                                    v.into(),
+                                )
+                            })
                             .collect(),
                     ))
                 }
             },
         );
-        unparameterized.chain(parameterized).collect()
+        unparameterized.into_iter().chain(parameterized).collect()
     }};
 }
 
@@ -110,6 +149,7 @@ macro_rules! accept_event {
         let expected_event_verdict = TotalIncremental {
             inputs: build_input!(inputs),
             outputs: build_output!($verdict),
+            trigger: Vec::new(), // TODO
         };
         accept_event(
             &mut $optimized,
@@ -125,6 +165,7 @@ macro_rules! accept_event {
         let expected_event_verdict = TotalIncremental {
             inputs: build_input!(inputs),
             outputs: build_output!($unparameterized_verdict, $parameterized_verdict),
+            trigger: Vec::new(), // TODO
         };
         accept_event(
             &mut $optimized,
@@ -140,10 +181,12 @@ macro_rules! accept_event {
         let expected_event_verdict = TotalIncremental {
             inputs: build_input!(inputs),
             outputs: build_output!($verdict),
+            trigger: Vec::new(), // TODO
         };
         let expected_timed = TotalIncremental {
             inputs: Vec::new(),
             outputs: build_output!($timed),
+            trigger: Vec::new(), // TODO
         };
         accept_event(
             &mut $optimized,
@@ -159,10 +202,12 @@ macro_rules! accept_event {
         let expected_event_verdict = TotalIncremental {
             inputs: build_input!(inputs),
             outputs: build_output!($unparameterized_verdict, $parameterized_verdict),
+            trigger: Vec::new(), // TODO
         };
         let expected_timed_verdict = TotalIncremental {
             inputs: Vec::new(),
             outputs: build_output!($timed_unparameterized_verdict, $timed_parameterized_verdict),
+            trigger: Vec::new(), // TODO
         };
         accept_event(
             &mut $optimized,
@@ -178,15 +223,14 @@ macro_rules! accept_event {
 mod unparameterized {
     use std::time::Duration;
 
+    use crate::monitor::Inputs;
     use crate::tests::accept_event;
     use crate::tests::setup;
-    use crate::Inputs;
-    use crate::Value::{self, *};
     use ordered_float::NotNan;
+    use rtlola_io_plugins::outputs::{Change, TotalIncremental};
+    use rtlola_io_plugins::value::Value::{self, *};
 
     use rtlola_streamir::ir::OutputReference;
-
-    use crate::verdict::{Change, TotalIncremental};
 
     #[test]
     fn const_output_literals() {
@@ -403,6 +447,66 @@ mod unparameterized {
             }
             values.push((ts, v));
             ts += Duration::from_secs(1);
+        }
+    }
+
+    #[test]
+    fn sliding_windows_argmin_argmax() {
+        let spec = "input a: Int64\n\
+        output first_min @1Hz := a.aggregate(over: 3s, using: argmin).defaults(to: -1.0)\n\
+        output first_max @1Hz := a.aggregate(over: 3s, using: argmax).defaults(to: -1.0)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let secs = |s: f64| Some(Float(NotNan::new(s).unwrap()));
+        accept_event!(
+            optimized,
+            unoptimized,
+            Duration::from_secs_f64(0.5),
+            vec![Some(Signed(5))],
+            vec![Option::None, Option::None]
+        );
+        // The time of the minimum and maximum in the window at the periodic evaluation.  The value
+        // 2 occurs twice in the window at 4s, the earlier occurrence is returned.
+        for (event_ts, value, min_ts, max_ts) in [
+            (1.5, 2, 0.5, 0.5),
+            (2.5, 7, 1.5, 0.5),
+            (3.5, 2, 1.5, 2.5),
+            (4.5, 9, 1.5, 2.5),
+            (5.5, 1, 3.5, 4.5),
+        ] {
+            accept_event!(
+                optimized,
+                unoptimized,
+                Duration::from_secs_f64(event_ts),
+                vec![Some(Signed(value))],
+                vec![Option::None, Option::None],
+                Duration::from_secs_f64(event_ts - 0.5),
+                vec![secs(min_ts), secs(max_ts)]
+            );
+        }
+    }
+
+    #[test]
+    fn all_aggregation_argmin_argmax() {
+        let spec = "input a: Int64\n\
+        output first_min @a := a.aggregate(over_discrete: all, using: argmin).defaults(to: -1.0)\n\
+        output first_max @a := a.aggregate(over_discrete: all, using: argmax).defaults(to: -1.0)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        let secs = |s: f64| Some(Float(NotNan::new(s).unwrap()));
+        // The value 2 occurs again at 3.5s, the earlier occurrence stays the minimum.
+        for (ts, value, min_ts, max_ts) in [
+            (0.5, 5, 0.5, 0.5),
+            (1.5, 2, 1.5, 0.5),
+            (2.5, 7, 1.5, 2.5),
+            (3.5, 2, 1.5, 2.5),
+            (4.5, 1, 4.5, 2.5),
+        ] {
+            accept_event!(
+                optimized,
+                unoptimized,
+                Duration::from_secs_f64(ts),
+                vec![Some(Signed(value))],
+                vec![secs(min_ts), secs(max_ts)]
+            );
         }
     }
 
@@ -926,14 +1030,12 @@ mod unparameterized {
 mod parameterized {
     use std::time::Duration;
 
+    use crate::monitor::Inputs;
     use crate::tests::accept_event;
     use crate::tests::setup;
-    use crate::value::Value;
-    use crate::verdict::Change;
-    use crate::verdict::TotalIncremental;
-    use crate::Inputs;
-    use crate::Value::*;
-    use rtlola_streamir::ir::OutputReference::*;
+    use rtlola_io_plugins::outputs::{Change, TotalIncremental};
+    use rtlola_io_plugins::value::Value::{self, *};
+    use rtlola_streamir::ir::OutputReference;
 
     macro_rules! pverdict {
         ($(($($($p:expr),+ => $v:expr),*)),*)  => {
@@ -1065,7 +1167,7 @@ mod parameterized {
             spawn with i
             eval  @1Hz with o(p).last(or: 0) + 1
             close when i == 10
-        
+
         output o' (p): UInt8
             spawn with i
             eval when i == p with o(3).hold(or: 100)
@@ -1164,7 +1266,7 @@ mod parameterized {
             spawn with i
             eval  @Global(1Hz) with o(p).last(or: 0) + 1
             close when i == 10
-        
+
         output o' (p): UInt8
             spawn with i
             eval when i == p with o(3).hold(or: 100)
@@ -1258,7 +1360,7 @@ mod parameterized {
             spawn with i
             eval  @Global(1Hz) with i.aggregate(over: 2s, using: sum)
             close when i == 10
-        
+
         output local (p): UInt8
             spawn with i
             eval @1Hz with i.aggregate(over: 2s, using: sum)
@@ -1297,7 +1399,7 @@ mod parameterized {
             spawn with i
             eval  @Global(1Hz) with o(p).aggregate(over: 2s, using: sum)
             close when i == 10
-        
+
         output local (p): UInt8
             spawn with i
             eval @1Hz with o(p).aggregate(over: 2s, using: sum)
@@ -1522,5 +1624,106 @@ mod parameterized {
             ],
             pverdict![(Unsigned(4) => Unsigned(2), Unsigned(3) => Unsigned(3), Unsigned(2) => Unsigned(2)), (), ()]
         );
+    }
+
+    #[test]
+    fn instance_argmin_argmax_ties() {
+        let spec = r#"
+        input i: UInt8
+        input v: Int64
+
+        output o(p)
+            spawn with i
+            eval when p == i with v
+
+        output amin @i := o.aggregate(over_instances: all, using: argmin).defaults(to: 0)
+        output amax @i := o.aggregate(over_instances: all, using: argmax).defaults(to: 0)
+        "#;
+
+        let (mut optimized, mut unoptimized) = setup(spec);
+        // Of instances with equal values, the one with the smallest parameter is returned.
+        for (i, v, amin, amax) in [
+            (5, 3, 5, 5),
+            (2, 3, 2, 2),
+            (7, 3, 2, 2),
+            (9, 1, 9, 2),
+            (1, 9, 9, 1),
+        ] {
+            accept_event!(
+                optimized,
+                unoptimized,
+                Duration::from_secs(1),
+                vec![Some(Unsigned(i)), Some(Signed(v))],
+                vec![Some(Unsigned(amin)), Some(Unsigned(amax))],
+                pverdict![(Unsigned(i) => Signed(v))]
+            );
+        }
+    }
+}
+
+#[cfg(feature = "predict")]
+mod predict {
+    use std::time::Duration;
+
+    use ordered_float::NotNan;
+    use rtlola_io_plugins::outputs::{Change, TotalIncremental};
+    use rtlola_io_plugins::value::Value;
+    use rtlola_streamir::ir::OutputReference;
+
+    use crate::monitor::Inputs;
+    use crate::tests::{setup, Monitor};
+    use crate::verdict::verdicts_only_values;
+
+    /// Feeds the value of the single input to both monitors and returns the verdict of the event.
+    fn event(
+        optimized: &mut Monitor,
+        unoptimized: &mut Monitor,
+        ts: f64,
+        value: f64,
+    ) -> TotalIncremental {
+        let inputs = Inputs(vec![Some(Value::Float(NotNan::new(value).unwrap()))]);
+        let ts = Duration::from_secs_f64(ts);
+        let optimized =
+            verdicts_only_values(optimized.accept_event(inputs.clone().into(), ts).unwrap());
+        let unoptimized =
+            verdicts_only_values(unoptimized.accept_event(inputs.into(), ts).unwrap());
+        assert_eq!(
+            optimized, unoptimized,
+            "mismatch between optimized and unoptimized"
+        );
+        optimized.event
+    }
+
+    /// The value of the unparameterized output in the verdict.
+    fn value(verdict: &TotalIncremental, output: usize) -> f64 {
+        let (_, changes) = verdict
+            .outputs
+            .iter()
+            .find(|(o, _)| *o == OutputReference::Unparameterized(output))
+            .expect("output is evaluated");
+        match changes.as_slice() {
+            [Change::Value(None, Value::Float(v))] => v.into_inner(),
+            other => panic!("unexpected changes {other:?}"),
+        }
+    }
+
+    #[test]
+    fn linear_and_polynomial() {
+        let spec = "input a: Float64\n\
+            output lin @a := a.predict(over: 2, using: linear, for: 1s).defaults(to: -1.0)\n\
+            output poly @a := a.predict(over: 3, using: polyreg, for: 1s).defaults(to: -1.0)";
+        let (mut optimized, mut unoptimized) = setup(spec);
+        // a(t) = t², so the polynomial is exact, while the line goes through the last two values.
+        // Before enough values arrived, nothing is predicted.
+        for (t, lin, poly) in [
+            (1.0, -1.0, -1.0),
+            (2.0, 7.0, -1.0),
+            (3.0, 14.0, 16.0),
+            (4.0, 23.0, 25.0),
+        ] {
+            let verdict = event(&mut optimized, &mut unoptimized, t, t * t);
+            assert!((value(&verdict, 0) - lin).abs() < 1e-9, "linear at {t}");
+            assert!((value(&verdict, 1) - poly).abs() < 1e-9, "polyreg at {t}");
+        }
     }
 }

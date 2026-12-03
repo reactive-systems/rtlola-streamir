@@ -10,7 +10,7 @@ use thiserror::Error;
 
 use crate::ir::{
     memory::{Memory, StreamBuffer, StreamMemory},
-    Guard, IfStmt, LivetimeEquivalences, Stmt, StreamIr, StreamReference,
+    Guard, IfStmt, LivetimeEquivalences, Stmt, StreamIr, StreamReference, Tags,
 };
 mod common_guards_outside;
 pub use common_guards_outside::MoveCommonGuardsOutside;
@@ -46,6 +46,8 @@ mod simplify_guard;
 pub use simplify_guard::SimplifyGuard;
 mod skip;
 pub use skip::RemoveSkip;
+mod bounded_parameterized;
+pub use bounded_parameterized::BoundedParameterized;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 /// A global change that can be a side effect from a rewriting rule
@@ -151,6 +153,7 @@ pub trait RewriteRule: std::fmt::Debug {
         &self,
         _sr: StreamReference,
         memory: StreamMemory,
+        _tags: &Tags,
     ) -> Result<(StreamMemory, ChangeSet), RewriteError> {
         Ok((memory, ChangeSet::default()))
     }
@@ -284,12 +287,14 @@ pub trait RewriteRule: std::fmt::Debug {
         &self,
         memory: HashMap<StreamReference, Memory>,
         _livetime_equivalences: &LivetimeEquivalences,
+        stream_tags: &HashMap<StreamReference, Tags>,
     ) -> Result<(HashMap<StreamReference, Memory>, ChangeSet), RewriteError> {
         let mut cs = ChangeSet::default();
         let new_memory = memory
             .into_iter()
             .map(|(sr, Memory { buffer, ty, name })| {
-                let (new_buffer, cur_cs) = self.rewrite_memory(sr, buffer)?;
+                let tags = &stream_tags[&sr];
+                let (new_buffer, cur_cs) = self.rewrite_memory(sr, buffer, tags)?;
                 let new_buffer = match new_buffer {
                     StreamMemory::NoMemory => StreamMemory::NoMemory,
                     StreamMemory::Static(buffer) => {
@@ -316,6 +321,19 @@ pub trait RewriteRule: std::fmt::Debug {
                         StreamMemory::Instances {
                             buffer: new_buffer,
                             parameter,
+                        }
+                    }
+                    StreamMemory::BoundedInstances {
+                        buffer,
+                        parameter,
+                        bound,
+                    } => {
+                        let (new_buffer, cur_cs) = self.rewrite_buffer(sr, buffer)?;
+                        cs += cur_cs;
+                        StreamMemory::BoundedInstances {
+                            buffer: new_buffer,
+                            parameter,
+                            bound,
                         }
                     }
                 };
@@ -389,9 +407,14 @@ impl Rewriter {
                 triggers,
                 accesses,
                 accessed_by,
+                global_tags,
+                stream_tags,
+                #[cfg(feature = "predict")]
+                predictions,
             } = ir;
 
-            let (sr2memory, cs_memory) = rule.apply_memory(sr2memory, &livetime_equivalences)?;
+            let (sr2memory, cs_memory) =
+                rule.apply_memory(sr2memory, &livetime_equivalences, &stream_tags)?;
             let (stmt, cs_stmt) = rule.apply_stmt(stmt, &sr2memory, &livetime_equivalences)?;
 
             ir = StreamIr {
@@ -404,6 +427,10 @@ impl Rewriter {
                 triggers,
                 accesses,
                 accessed_by,
+                global_tags,
+                stream_tags,
+                #[cfg(feature = "predict")]
+                predictions,
             };
             let ChangeSet {
                 local_change,

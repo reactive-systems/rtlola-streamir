@@ -10,7 +10,9 @@ use rtlola_streamir::{
         files::FilesFormatter,
         types::TypeFormatter,
     },
-    ir::{expressions::Expr, OutputReference, StreamReference, Type, WindowReference},
+    ir::{
+        expressions::Expr, IntTy, OutputReference, StreamReference, Type, UIntTy, WindowReference,
+    },
 };
 use std::fmt::Write;
 
@@ -99,14 +101,18 @@ impl DefaultExprFormatter for SolidityFormatter {
         self.add_requirement(tuple);
         expr
     }
+
+    fn all_aggregation(&self, _wref: usize, _default: Option<Expr>) -> String {
+        unimplemented!()
+    }
 }
 
 impl DefaultConstantFormatter for SolidityFormatter {
-    fn constant_int(&self, i: i64, bits: u16) -> String {
+    fn constant_int(&self, i: i64, bits: IntTy) -> String {
         format!("int{bits}({i})")
     }
 
-    fn constant_uint(&self, i: u64, bits: u16) -> String {
+    fn constant_uint(&self, i: u64, bits: UIntTy) -> String {
         format!("uint{bits}({i})")
     }
 }

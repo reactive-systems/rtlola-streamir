@@ -138,7 +138,9 @@ impl RustFormatter {
             .sr2memory
             .iter()
             .map(|(sr, m)| {
-                let Memory { buffer, ty, name } = m;
+                let Memory {
+                    buffer, ty, name, ..
+                } = m;
                 (
                     (*sr, name.clone()),
                     (*sr, ty.clone()),
@@ -250,6 +252,13 @@ impl RustFormatter {
     pub(crate) fn sliding_windows(&self) -> impl Iterator<Item = usize> + '_ {
         self.windows().filter_map(|w| match w {
             WindowReference::Sliding(i) => Some(i),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn all_aggregations(&self) -> impl Iterator<Item = usize> + '_ {
+        self.windows().filter_map(|w| match w {
+            WindowReference::All(i) => Some(i),
             _ => None,
         })
     }

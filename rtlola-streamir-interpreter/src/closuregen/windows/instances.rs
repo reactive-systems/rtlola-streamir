@@ -1,12 +1,13 @@
 use std::fmt::Debug;
 use std::marker::PhantomData;
-use std::rc::Rc;
+use std::sync::Arc;
+
+use rtlola_io_plugins::value::Value;
 
 use crate::closuregen::expressions::CompiledExpr;
 use crate::closuregen::EvaluationContext;
 use crate::memory::Instance;
-use crate::value::Value;
-use crate::Time;
+use crate::monitor::Time;
 
 use super::aggregations::Aggregation;
 use super::InstanceWindowTrait;
@@ -25,8 +26,8 @@ impl<OP: Aggregation, const FRESH: bool> InstanceWindow<OP, FRESH> {
         }
     }
 
-    fn reduce(iter: impl Iterator<Item = Value>, ts: Time) -> Value {
-        iter.map(|v| OP::from_value(v, ts))
+    fn reduce<'a>(iter: impl Iterator<Item = (&'a Arc<Instance>, Value)>, ts: Time) -> Value {
+        iter.map(|(p, v)| OP::from_value_instance(v, p, ts))
             .reduce(|lhs, rhs| lhs + rhs)
             .unwrap_or(OP::default(ts))
             .lower()
@@ -38,17 +39,25 @@ impl<OP: Aggregation> InstanceWindowTrait for InstanceWindow<OP, false> {
         let iter = ctx
             .memory
             .instances(self.sr)
-            .map(|instance| ctx.memory.get_output_instance_value(self.sr, instance, 0));
+            .map(|instance| {
+                (
+                    instance,
+                    ctx.memory.get_output_instance_value(self.sr, instance, 0),
+                )
+            })
+            .filter(|(_, v)| *v != Value::None);
         Self::reduce(iter, ctx.ts)
     }
 }
 
 impl<OP: Aggregation> InstanceWindowTrait for InstanceWindow<OP, true> {
     fn get_value(&self, ctx: &EvaluationContext<'_>) -> Value {
-        let iter = ctx.instances[self.sr]
-            .eval
-            .iter()
-            .map(|instance| ctx.memory.get_output_instance_value(self.sr, instance, 0));
+        let iter = ctx.instances[self.sr].eval.iter().map(|instance| {
+            (
+                instance,
+                ctx.memory.get_output_instance_value(self.sr, instance, 0),
+            )
+        });
         Self::reduce(iter, ctx.ts)
     }
 }
@@ -79,20 +88,22 @@ impl<OP: Aggregation, const FRESH: bool> ConditionalInstanceWindow<OP, FRESH> {
 
     fn reduce<'a>(
         &self,
-        iter: impl Iterator<Item = &'a Rc<Instance>>,
+        iter: impl Iterator<Item = &'a Arc<Instance>>,
         ts: Time,
         sr: usize,
         ctx: &EvaluationContext<'a>,
     ) -> Value {
         iter.filter_map(|instance| {
             *ctx.lambda_parameter.borrow_mut() = Some(instance.clone());
-            self.condition
-                .execute(ctx)
-                .as_bool()
-                .then(|| ctx.memory.get_output_instance_value(sr, instance, 0))
+            self.condition.execute(ctx).as_bool().then(|| {
+                (
+                    instance,
+                    ctx.memory.get_output_instance_value(sr, instance, 0),
+                )
+            })
         })
-        .filter(|v| !matches!(v, Value::None))
-        .map(|v| OP::from_value(v, ts))
+        .filter(|(_, v)| !matches!(v, Value::None))
+        .map(|(p, v)| OP::from_value_instance(v, p, ts))
         .reduce(|lhs, rhs| lhs + rhs)
         .unwrap_or(OP::default(ts))
         .lower()

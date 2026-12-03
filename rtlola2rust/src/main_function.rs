@@ -36,7 +36,7 @@ struct CsvOffline;
 impl CsvOffline {
     pub fn parse_ty_from_str(&self, ty: &Type, str: &str) -> String {
         match ty {
-            Type::Int(_) | Type::Float64 | Type::Float32 | Type::Bool => {
+            Type::Int(_) | Type::Float(_) | Type::Bool => {
                 format!("{str}.parse().unwrap()")
             }
             Type::UInt(b) => format!("{str}.parse::<i64>().unwrap() as u{b}"),

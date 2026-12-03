@@ -242,8 +242,13 @@ impl SolidityFormatter {
             Type::Int(_) | Type::UInt(_) => "0",
             Type::Bool => "false",
             Type::Option(_) | Type::String => unreachable!(),
-            Type::Float32 | Type::Float64 => "0.0",
-            Type::Bytes | Type::Fixed(_) | Type::Tuple(_) | Type::UFixed(_) => {
+            Type::Float(_) => "0.0",
+            Type::Bytes
+            | Type::Fixed(_)
+            | Type::Tuple(_)
+            | Type::UFixed(_)
+            | Type::Vec2
+            | Type::Vec3 => {
                 panic!("unsupported in solidity")
             }
         }

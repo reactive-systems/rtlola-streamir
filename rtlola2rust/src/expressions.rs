@@ -15,7 +15,7 @@ use rtlola_streamir::{
         types::TypeFormatter,
     },
     ir::{
-        expressions::{Expr, Function, Operator},
+        expressions::{Constant, Expr, ExprKind, Function, Operator},
         memory::Parameter,
         windows::{InstanceSelection, WindowKind},
         StreamReference, Type, WindowReference,
@@ -160,10 +160,7 @@ impl DefaultExprFormatter for RustFormatter {
             self.stream_name(window.target)
         );
         if let Some(default) = default {
-            s.push_str(&format!(
-                ".unwrap_or_else(||self.expr({}))",
-                self.expr(default)
-            ));
+            s.push_str(&format!(".unwrap_or_else(||{})", self.expr(default)));
         }
         s
     }
@@ -187,7 +184,7 @@ impl DefaultExprFormatter for RustFormatter {
                 let expr_code = self.expr(expr);
                 format!("(({expr_code}) as {})", self.ty(ty))
             }
-            (Type::Int(_) | Type::UInt(_), Type::Float32 | Type::Float64) => {
+            (Type::Int(_) | Type::UInt(_), Type::Float(_)) => {
                 let expr_code = self.expr(expr);
                 format!("(({expr_code}) as {})", self.ty(ty))
             }
@@ -205,10 +202,10 @@ impl DefaultExprFormatter for RustFormatter {
     fn binary(&self, op: Operator, lhs: Expr, rhs: Expr) -> String {
         match op {
             Operator::Pow => match (&lhs.ty, &rhs.ty) {
-                (Type::Float32 | Type::Float64, Type::Float32 | Type::Float64) => {
+                (Type::Float(_), Type::Float(_)) => {
                     format!("({}).powf({})", self.expr(lhs), self.expr(rhs))
                 }
-                (Type::Float32 | Type::Float64, Type::UInt(_) | Type::Int(_)) => {
+                (Type::Float(_), Type::UInt(_) | Type::Int(_)) => {
                     format!("({}).powi({})", self.expr(lhs), self.expr(rhs))
                 }
                 (Type::UInt(_) | Type::Int(_), Type::UInt(_) | Type::Int(_)) => {
@@ -220,7 +217,8 @@ impl DefaultExprFormatter for RustFormatter {
         }
     }
 
-    fn function_call(&self, function: Function, args: Vec<Expr>) -> String {
+    fn function_call(&self, function: Function, args: Vec<Expr>, ty: &Type) -> String {
+        let arg_tys = args.iter().map(|e| e.ty.clone()).collect::<Vec<_>>();
         match function {
             Function::Sqrt
             | Function::Abs
@@ -229,19 +227,70 @@ impl DefaultExprFormatter for RustFormatter {
             | Function::Cos
             | Function::Arccos
             | Function::Tan
-            | Function::Arctan => {
+            | Function::Arctan
+            | Function::Ln => {
                 let [lhs]: [Expr; 1] = args.try_into().unwrap();
-                format!("({}).{}()", self.expr(lhs), self.function(function))
+                format!(
+                    "({}).{}()",
+                    self.expr(lhs),
+                    self.function(function, &arg_tys, ty)
+                )
             }
             Function::Min | Function::Max => {
                 let [lhs, rhs]: [Expr; 2] = args.try_into().unwrap();
                 format!(
                     "({}).{}({})",
                     self.expr(lhs),
-                    self.function(function),
+                    self.function(function, &arg_tys, ty),
                     self.expr(rhs)
                 )
             }
+            Function::Log => {
+                let [lhs, rhs]: [Expr; 2] = args.try_into().unwrap();
+                format!("({}).log({} as f64)", self.expr(lhs), self.expr(rhs))
+            }
+            Function::Format => {
+                let ExprKind::Constant(Constant::Str(fstr)) = &args[0].kind else {
+                    panic!("format string expected to be static");
+                };
+                let fstr = fstr.replace("{{}}", "{}");
+                format!(
+                    "format!(\"{}\", {})",
+                    fstr,
+                    args.into_iter().skip(1).map(|v| self.expr(v)).join(", ")
+                )
+            }
+        }
+    }
+
+    fn all_aggregation(&self, wref: usize, default: Option<Expr>) -> String {
+        let wref = WindowReference::All(wref);
+        let window = &self.wref2window[&wref];
+        let v = if self.stream_parameter(window.target).is_empty() {
+            format!(
+                "self.{}.{}.get_value(self.{})",
+                WindowMemory.argument_name(self),
+                self.window_name(wref),
+                self.time_argument_name()
+            )
+        } else {
+            format!(
+                "self.{}.{}.get_window(&{}).unwrap().get_value(self.{})",
+                WindowMemory.argument_name(self),
+                self.window_name(wref),
+                self.method_parameters_variable(window.caller),
+                self.time_argument_name()
+            )
+        };
+        if let Some(default) = default {
+            if window.op.returns_option() {
+                format!("{v}.unwrap_or_else(||{})", self.expr(default))
+            } else {
+                // format!("{v}.unwrap_or_else(||{})", self.expr(default))
+                unreachable!()
+            }
+        } else {
+            v
         }
     }
 }
@@ -261,15 +310,15 @@ impl DefaultConstantFormatter for RustFormatter {
 }
 
 impl DefaultFunctionFormatter for RustFormatter {
-    fn function_arccos(&self) -> String {
+    fn function_arccos(&self, _arg_tys: &[Type], _return_ty: &Type) -> String {
         "acos".into()
     }
 
-    fn function_arcsin(&self) -> String {
+    fn function_arcsin(&self, _arg_tys: &[Type], _return_ty: &Type) -> String {
         "asin".into()
     }
 
-    fn function_arctan(&self) -> String {
+    fn function_arctan(&self, _arg_tys: &[Type], _return_ty: &Type) -> String {
         "atan".into()
     }
 }

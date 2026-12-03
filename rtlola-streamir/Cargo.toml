@@ -1,6 +1,6 @@
 [package]
 name = "rtlola-streamir"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = [
   "Jan Baumeister <jan.baumeister@cispa.de>",
@@ -22,9 +22,15 @@ anyhow = "1.0.98"
 clap = { version = "4.5.32", features = ["derive"] }
 disjoint = "0.8.0"
 itertools = "0.14.0"
-rtlola-frontend = { version = "0.8.0", features = [
+rtlola-frontend = { version = "0.9.0", features = [
   "shift_layer",
 ] }
 thiserror = "2.0.12"
 uom = { version = "0.31.1", features = ["rational64"] }
 winnow = "0.7.3"
+
+[features]
+# Enables the `query` function in the frontend
+queries = ["rtlola-frontend/queries"]
+# Enables the `predict` operator in the frontend
+predict = ["rtlola-frontend/predict"]

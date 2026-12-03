@@ -413,7 +413,7 @@ impl FunctionDefinition for QueueCollectAndAddFunction {
             .map(|dl| {
                 format!(
                     "({}, {}) => last.extend(deadline)",
-                    DeadlineEnum::dynamic_variant(*dl, "ref mut last", f),
+                    DeadlineEnum::dynamic_variant(*dl, "last", f),
                     DeadlineEnum::dynamic_variant(*dl, "deadline", f)
                 )
             })
@@ -704,12 +704,14 @@ impl FunctionDefinition for ScheduleClearFunction {
                         StreamMemoryStruct.argument_name(f),
                         f.stream_name(sr)
                     )),
-                    StreamMemory::Instances { .. } => Some(format!(
-                        "StreamReference::{}(p) => {{self.{}.{}.close(p)?;}}",
-                        f.stream_reference_variant(sr),
-                        StreamMemoryStruct.argument_name(f),
-                        f.stream_name(sr)
-                    )),
+                    StreamMemory::Instances { .. } | StreamMemory::BoundedInstances { .. } => {
+                        Some(format!(
+                            "StreamReference::{}(p) => {{self.{}.{}.close(p)?;}}",
+                            f.stream_reference_variant(sr),
+                            StreamMemoryStruct.argument_name(f),
+                            f.stream_name(sr)
+                        ))
+                    }
                 }
             })
             .collect::<Vec<_>>();
