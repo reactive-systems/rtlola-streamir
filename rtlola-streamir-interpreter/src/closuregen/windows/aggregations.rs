@@ -123,9 +123,39 @@ impl<T: FromValue> AddAssign for Min<T> {
     }
 }
 
+/// What argmin and argmax return: the instance for instance aggregations, and the time of the value
+/// in seconds for sliding windows.
+#[derive(Debug, Clone)]
+pub(crate) enum Arg {
+    Instance(Arc<Instance>),
+    Time(Time),
+}
+
+impl Arg {
+    fn lower(self) -> Value {
+        match self {
+            Arg::Instance(inst) => match inst.len() {
+                0 => unreachable!(),
+                1 => inst[0].clone(),
+                2.. => Value::Tuple((*inst).clone().into_boxed_slice()),
+            },
+            Arg::Time(ts) => Value::Float(NotNan::new(ts.as_secs_f64()).unwrap()),
+        }
+    }
+
+    /// Decides between equal values: the earlier time, or the instance with the smaller parameters.
+    fn precedes(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Arg::Time(lhs), Arg::Time(rhs)) => lhs < rhs,
+            (Arg::Instance(lhs), Arg::Instance(rhs)) => lhs < rhs,
+            _ => unreachable!("a window either aggregates times or instances"),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct ArgMin<T: FromValue> {
-    i_v: Option<(Arc<Instance>, Value)>,
+    i_v: Option<(Arg, Value)>,
     _phantom: PhantomData<T>,
 }
 
@@ -137,27 +167,22 @@ impl<T: FromValue> Aggregation for ArgMin<T> {
         }
     }
 
-    fn from_value(_v: Value, _ts: Time) -> Self {
-        unreachable!("Aggregation only supported for parameterized streams; Checked in Frontend")
+    fn from_value(v: Value, ts: Time) -> Self {
+        Self {
+            i_v: Some((Arg::Time(ts), v)),
+            _phantom: PhantomData,
+        }
     }
 
     fn from_value_instance(v: Value, i: &Arc<Instance>, _ts: Time) -> Self {
         Self {
-            i_v: Some((i.clone(), v)),
+            i_v: Some((Arg::Instance(i.clone()), v)),
             _phantom: PhantomData,
         }
     }
 
     fn lower(&self) -> Value {
-        self.i_v
-            .clone()
-            .map(|a| a.0)
-            .map(|inst| match inst.len() {
-                0 => unreachable!(),
-                1 => inst[0].clone(),
-                2.. => Value::Tuple((*inst).clone().into_boxed_slice()),
-            })
-            .unwrap_or(Value::None)
+        self.i_v.clone().map_or(Value::None, |(arg, _)| arg.lower())
     }
 }
 
@@ -167,7 +192,11 @@ impl<T: FromValue> Add for ArgMin<T> {
     fn add(self, other: Self) -> Self::Output {
         let i_v = match (self.i_v, other.i_v) {
             (Some(lhs), rhs) | (rhs, Some(lhs)) if lhs.1 == Value::None => rhs,
-            (Some(lhs), Some(rhs)) if lhs.1 < rhs.1 => Some(lhs),
+            (Some(lhs), Some(rhs))
+                if lhs.1 < rhs.1 || (lhs.1 == rhs.1 && lhs.0.precedes(&rhs.0)) =>
+            {
+                Some(lhs)
+            }
             (Some(_), Some(rhs)) => Some(rhs),
             (Some(v), None) | (None, Some(v)) => Some(v),
             (None, None) => None,
@@ -183,7 +212,11 @@ impl<T: FromValue> AddAssign for ArgMin<T> {
     fn add_assign(&mut self, rhs: Self) {
         self.i_v = match (self.i_v.take(), rhs.i_v) {
             (Some(lhs), rhs) | (rhs, Some(lhs)) if lhs.1 == Value::None => rhs,
-            (Some(lhs), Some(rhs)) if lhs.1 < rhs.1 => Some(lhs),
+            (Some(lhs), Some(rhs))
+                if lhs.1 < rhs.1 || (lhs.1 == rhs.1 && lhs.0.precedes(&rhs.0)) =>
+            {
+                Some(lhs)
+            }
             (Some(_), Some(rhs)) => Some(rhs),
             (Some(v), None) | (None, Some(v)) => Some(v),
             (None, None) => None,
@@ -193,7 +226,7 @@ impl<T: FromValue> AddAssign for ArgMin<T> {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ArgMax<T: FromValue> {
-    i_v: Option<(Arc<Instance>, Value)>,
+    i_v: Option<(Arg, Value)>,
     _phantom: PhantomData<T>,
 }
 
@@ -205,27 +238,22 @@ impl<T: FromValue> Aggregation for ArgMax<T> {
         }
     }
 
-    fn from_value(_v: Value, _ts: Time) -> Self {
-        unreachable!("Aggregation only supported for parameterized streams; Checked in Frontend")
+    fn from_value(v: Value, ts: Time) -> Self {
+        Self {
+            i_v: Some((Arg::Time(ts), v)),
+            _phantom: PhantomData,
+        }
     }
 
     fn from_value_instance(v: Value, i: &Arc<Instance>, _ts: Time) -> Self {
         Self {
-            i_v: Some((i.clone(), v)),
+            i_v: Some((Arg::Instance(i.clone()), v)),
             _phantom: PhantomData,
         }
     }
 
     fn lower(&self) -> Value {
-        self.i_v
-            .clone()
-            .map(|a| a.0)
-            .map(|inst| match inst.len() {
-                0 => unreachable!(),
-                1 => inst[0].clone(),
-                2.. => Value::Tuple((*inst).clone().into_boxed_slice()),
-            })
-            .unwrap_or(Value::None)
+        self.i_v.clone().map_or(Value::None, |(arg, _)| arg.lower())
     }
 }
 
@@ -234,7 +262,11 @@ impl<T: FromValue> Add for ArgMax<T> {
 
     fn add(self, other: Self) -> Self::Output {
         let i_v = match (self.i_v, other.i_v) {
-            (Some(lhs), Some(rhs)) if lhs.1 > rhs.1 => Some(lhs),
+            (Some(lhs), Some(rhs))
+                if lhs.1 > rhs.1 || (lhs.1 == rhs.1 && lhs.0.precedes(&rhs.0)) =>
+            {
+                Some(lhs)
+            }
             (Some(_), Some(rhs)) => Some(rhs),
             (Some(v), None) | (None, Some(v)) => Some(v),
             (None, None) => None,
@@ -249,7 +281,11 @@ impl<T: FromValue> Add for ArgMax<T> {
 impl<T: FromValue> AddAssign for ArgMax<T> {
     fn add_assign(&mut self, rhs: Self) {
         self.i_v = match (self.i_v.take(), rhs.i_v) {
-            (Some(lhs), Some(rhs)) if lhs.1 > rhs.1 => Some(lhs),
+            (Some(lhs), Some(rhs))
+                if lhs.1 > rhs.1 || (lhs.1 == rhs.1 && lhs.0.precedes(&rhs.0)) =>
+            {
+                Some(lhs)
+            }
             (Some(_), Some(rhs)) => Some(rhs),
             (Some(v), None) | (None, Some(v)) => Some(v),
             (None, None) => None,

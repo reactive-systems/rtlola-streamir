@@ -790,7 +790,8 @@ impl From<mir::WindowOperation> for WindowOperation {
             mir::WindowOperation::Covariance => WindowOperation::Covariance,
             mir::WindowOperation::StandardDeviation => WindowOperation::StandardDeviation,
             mir::WindowOperation::NthPercentile(n) => WindowOperation::NthPercentile(n),
-            mir::WindowOperation::ArgMin | mir::WindowOperation::ArgMax => unreachable!(),
+            mir::WindowOperation::ArgMin => WindowOperation::ArgMin,
+            mir::WindowOperation::ArgMax => WindowOperation::ArgMax,
         }
     }
 }

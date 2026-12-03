@@ -10,7 +10,7 @@ use tera::Context;
 use crate::{
     constructs::{RequirementKey, RustType, WindowsKey},
     windows::aggregations::{
-        ArgMinAggregation, AverageAggregation, ConjunctionAggregation, CountAggregation,
+        ArgAggregation, AverageAggregation, ConjunctionAggregation, CountAggregation,
         DisjunctionAggregation, IntegralAggregation, MaxAggregation, MinAggregation,
         VarianceAggregation,
     },
@@ -45,10 +45,11 @@ impl RustFormatter {
                 param_ty,
             ),
             WindowOperation::Variance => VarianceAggregation::ty(self, window.ty.clone(), param_ty),
-            WindowOperation::ArgMin => {
-                ArgMinAggregation::ty(self, self.lola_stream_type(window.target).clone(), param_ty)
+            WindowOperation::ArgMin | WindowOperation::ArgMax => ArgAggregation {
+                max: window.op == WindowOperation::ArgMax,
+                time: !matches!(w, WindowReference::Instance(_)),
             }
-            WindowOperation::ArgMax => todo!(),
+            .ty(self, self.lola_stream_type(window.target).clone(), param_ty),
             WindowOperation::Product
             | WindowOperation::Last
             | WindowOperation::Covariance

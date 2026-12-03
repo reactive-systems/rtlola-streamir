@@ -1,6 +1,6 @@
 #[derive(Debug, Clone)]
 struct ArgMinAggregation<BucketType, ParamTy>(PhantomData<BucketType>, PhantomData<ParamTy>);
-impl<Value: Copy + Debug + PartialOrd, ParamTy: Copy> WindowAggregation
+impl<Value: Copy + Debug + PartialOrd, ParamTy: Copy + PartialOrd> WindowAggregation
     for ArgMinAggregation<Value, ParamTy>
 {
     type BucketType = Option<(Value, Self::ParameterType)>;
@@ -11,7 +11,8 @@ impl<Value: Copy + Debug + PartialOrd, ParamTy: Copy> WindowAggregation
     fn aggregate(value1: Self::BucketType, value2: Self::BucketType) -> Self::BucketType {
         match (value1, value2) {
             (None, v) | (v, None) => v,
-            (Some(v1), Some(v2)) if v1.0 > v2.0 => Some(v2),
+            // Of equal values, the instance with the smaller parameters is returned.
+            (Some(v1), Some(v2)) if v2.0 < v1.0 || (v2.0 == v1.0 && v2.1 < v1.1) => Some(v2),
             (Some(v1), Some(_)) => Some(v1),
         }
     }

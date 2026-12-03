@@ -75,6 +75,8 @@ pub enum WindowsKey {
     MemoryConstructor,
     AggregationTrait,
     Aggregation(WindowOperation),
+    /// The variant of argmin and argmax that returns the time of the value instead of the instance
+    TimeAggregation(WindowOperation),
     SlidingBuffer,
     ParameterizedSlidingBuffer,
     AllBuffer,

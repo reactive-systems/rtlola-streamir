@@ -257,22 +257,42 @@ impl Requirement<RustFormatter> for VarianceAggregation {
     }
 }
 
-pub(crate) struct ArgMinAggregation;
+/// Argmin (or argmax if `max`), returning the instance for instance aggregations and the time of the
+/// value in seconds for all other windows (if `time`).
+pub(crate) struct ArgAggregation {
+    pub(crate) max: bool,
+    pub(crate) time: bool,
+}
 
-impl ArgMinAggregation {
-    pub(crate) fn ty(f: &RustFormatter, target_type: Type, param_ty: RustType) -> String {
-        f.add_requirement(Self);
-        format!(
-            "ArgMinAggregation<{}, {}>",
-            f.rust_ty(param_ty),
-            f.ty(target_type),
-        )
+impl ArgAggregation {
+    pub(crate) fn ty(self, f: &RustFormatter, target_type: Type, param_ty: RustType) -> String {
+        let name = self.name();
+        f.add_requirement(self);
+        format!("{name}<{}, {}>", f.ty(target_type), f.rust_ty(param_ty))
+    }
+
+    fn name(&self) -> &'static str {
+        match (self.max, self.time) {
+            (false, false) => "ArgMinAggregation",
+            (true, false) => "ArgMaxAggregation",
+            (false, true) => "ArgMinTimeAggregation",
+            (true, true) => "ArgMaxTimeAggregation",
+        }
     }
 }
 
-impl Requirement<RustFormatter> for ArgMinAggregation {
+impl Requirement<RustFormatter> for ArgAggregation {
     fn key(&self) -> <RustFormatter as FilesFormatter>::Key {
-        RequirementKey::Windows(WindowsKey::Aggregation(WindowOperation::ArgMin))
+        let op = if self.max {
+            WindowOperation::ArgMax
+        } else {
+            WindowOperation::ArgMin
+        };
+        if self.time {
+            RequirementKey::Windows(WindowsKey::TimeAggregation(op))
+        } else {
+            RequirementKey::Windows(WindowsKey::Aggregation(op))
+        }
     }
 
     fn file(&self, formatter: &RustFormatter) -> std::path::PathBuf {
@@ -281,10 +301,13 @@ impl Requirement<RustFormatter> for ArgMinAggregation {
 
     fn format(self, formatter: &RustFormatter) -> String {
         formatter.add_requirement(AggregationTrait);
-        formatter
-            .tera
-            .render("windows/argmin.rs", &Context::new())
-            .unwrap()
+        let template = match (self.max, self.time) {
+            (false, false) => "windows/argmin.rs",
+            (true, false) => "windows/argmax.rs",
+            (false, true) => "windows/argmin_time.rs",
+            (true, true) => "windows/argmax_time.rs",
+        };
+        formatter.tera.render(template, &Context::new()).unwrap()
     }
 }
 
